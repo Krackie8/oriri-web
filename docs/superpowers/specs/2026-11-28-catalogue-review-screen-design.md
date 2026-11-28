@@ -42,7 +42,16 @@ Once a week Ren works through what the Saturday sweep found and decides on each 
   - The Places API (New) returns **at most 5 reviews** per place, chosen by Google. "Reviews mentioning women, staff or atmosphere first" therefore orders those 5; it cannot search all of them. The card links to the full listing on Google for the rest. *(This narrows the 11-27 goal. It is a limit of the source, not a choice.)*
   - Reviews and photos must be shown with their attributions: the author's name, and Google's attribution, as Google's display rules require. The builder confirms the current wording before shipping.
   - Photo URLs from Google are short-lived. They are fetched when the card opens and never stored.
-  - Each card that opens costs one paid Place Details call (photos and reviews are the higher-priced fields) plus a call per photo shown. At roughly 15 to 30 finds a week this is small, but it is Khairul's money and his billing account. The builder states the per-card cost from Google's current price list in the PR.
+  - **Google must cost nothing for now** (Khairul, 2026-11-28: the platform stays at no cost until it has traction).
+    - On Google's price list of 2026-11-28, a card costs about $0.048: one Place Details call at the Enterprise + Atmosphere rate ($25 per 1,000), 3 photos ($7 per 1,000 each) and one static map ($2 per 1,000).
+    - Each month, Google allows 1,000 Place Details calls, 1,000 photos and 10,000 static maps for free.
+    - **The `admin` function keeps a monthly count of each kind of call.** It stops before the free allowance runs out, at **900 Place Details calls, 900 photos and 9,000 maps** per calendar month (UTC). That leaves room for Khairul's own tests and for months that Google counts slightly differently.
+    - A call is counted before it is made, whether or not Google answers, so the count can only run high, never low.
+    - Once a cap is reached, the card says so (§7). The rest of the card, and every decision, still works.
+    - At 15 to 30 finds a week (about 65 to 130 cards a month), the caps are never reached in a normal month. Photos would be the first limit, at about 300 cards.
+    - **A card reuses what it fetched while Admin stays open.** Reopening a card in the same visit, or reopening it after Undo, makes no new call. Nothing is kept after the page closes.
+    - **Backstop on Google's side (Khairul's step):** a per-day quota on each API in the Google Cloud console, plus a budget alert at $1. The app's cap is the guarantee; the quota catches a bug in it.
+    - The free allowance is per billing account. If anything else on Khairul's account uses Places or Static Maps, the caps are lowered by that much.
 - **The map** uses Google's Maps Static API on the same key, so the key needs that API enabled as well as Places. Without it the card shows the distance and an "Open in Google Maps" link, with no map image.
 - **Phone first.** It works at 360px wide and on a laptop. The project's guidelines apply: text at least 14px, no italics, the wellness palette, and the pill and field styles already used in `EventsScreen.tsx`.
 
@@ -200,6 +209,7 @@ the updates it made. What you've already approved stays.
 - **Nothing waiting:** "Nothing to review. The next sweep runs on Saturday."
 - **Google not connected** (no key set): the photo strip reads "Photos and reviews show here once Google is connected", with a link to the listing when one exists. The map falls back to the "Open in Google Maps" link.
 - **Google didn't answer** (an error or a timeout): "Photos and reviews didn't load. Try again." The rest of the card still works, and she can still decide.
+- **The month's free allowance is used up:** "Photos and reviews are paused until 1 Dec, to keep Google free." The month shown is the next one. The listing link still shows. When only the map cap is reached, the map falls back to the "Open in Google Maps" link. When only the photo cap is reached, the photo strip carries this line and the reviews still show.
 - **A find decided elsewhere** (in another tab, or by Khairul): the route answers "That's no longer here." The card moves on and the list refreshes.
 - **An expired sign-in:** as on the other Admin screens.
 
@@ -212,11 +222,13 @@ The Catalogue tile turns on. Its line reads "N to review", with the blush pill w
 New read routes:
 - `GET /admin/catalogue/review`: the groups with their rows, the total, and the date line's run or runs. Stored data only.
 - `GET /admin/catalogue/places/:placeId`: one card's stored data: hours, activities with their price sources, signals, position and the nearest area centre with its distance.
-- `GET /admin/catalogue/places/:placeId/live`: photos (short-lived URLs plus attributions) and up to 5 reviews (text, author, relative time, and whether each mentions the words above), ordered as in §2. It answers `notConnected` when no key is set and `unavailable` when Google fails. Nothing from it is stored or logged beyond the request line.
+- `GET /admin/catalogue/places/:placeId/live`: photos (short-lived URLs plus attributions) and up to 5 reviews (text, author, relative time, and whether each mentions the words above), ordered as in §2. It answers `notConnected` when no key is set, `unavailable` when Google fails, and `paused` (with the date it resumes) when the Place Details cap is reached. Nothing from it is stored or logged beyond the request line.
 - `GET /admin/catalogue/runs/latest`: the latest run's status, times and counts, plus the live figures for the undo confirm line.
 
 New write route:
 - `POST /admin/catalogue/decisions/:reviewId/undo`: takes back one decision (§5).
+
+**The monthly count** lives in a new table `bestie.google_usage (month date, kind text, calls integer, primary key (month, kind))`, where `kind` is `details`, `photo` or `map`. It is locked to `service_role` like the other tables. One SQL function reserves calls atomically: it adds `n` to the count only if the result stays at or under the cap, and says whether it did. It stores counts only, never anything from Google.
 
 **Taking a decision back needs one additive migration:**
 - `catalogue_reviews.decision` gains the value `undone`, plus a new nullable column `undoes bigint` pointing at the row it takes back. A check makes `undoes` required when the decision is `undone`, and forbidden otherwise. The log stays append-only: undo adds rows and never changes one.

@@ -5,7 +5,7 @@
 **Goal:** Ren can open the Catalogue tile on her phone, see everything waiting for review, open each find as a card with live Google photos, reviews and a map, and approve, edit then approve, reject with a reason, release or remove. She can undo a decision straight after making it, and see and undo the week's run.
 
 **Architecture:**
-- **Database:** one additive migration. It lets `catalogue_reviews` record an undo (`undone`, `undoes`), groups the rows one call writes (`decision_group`, set by a trigger, so the four live decide functions stay untouched), and adds one SQL function that undoes the caller's latest decision on a target.
+- **Database:** one additive migration. It adds the `google_usage` count and its reserve function, and it lets `catalogue_reviews` record an undo (`undone`, `undoes`), groups the rows one call writes (`decision_group`, set by a trigger, so the four live decide functions stay untouched), and adds one SQL function that undoes the caller's latest decision on a target.
 - **`admin` function:** read routes (the review list, a place card, the latest run) as plain SQL in a new `catalogueRead.ts`; a live Google route in `placesLive.ts` that stores nothing; and undo routes added to `catalogue.ts`.
 - **Site:** a new `CatalogueScreen.tsx` (the list, cards, Reject sheet, Edit form, the message with Undo, and the run), with its words in `catalogueView.ts`. The tile turns on.
 - **Not touched:** the engine (`server/`) apart from one added export in `server/areas.ts`, the four live decide functions, `undo_catalogue_run`, the sweep, and adding places by hand.
@@ -27,6 +27,7 @@
   - Nothing from Google is stored or logged.
   - At most **3 photos** per card and **5 reviews** (Google's own maximum).
   - The list never calls Google.
+  - **Google must stay free.** The monthly caps are **900 Place Details calls, 900 photos and 9,000 maps** per UTC calendar month, held in one constant `GOOGLE_CAPS` in `placesLive.ts`. A call is reserved before it is made, and is never released.
 - **Review words** that put a review first, in one constant: `women, woman, ladies, lady, female, comfortable, safe, staff, instructor, atmosphere, calm, vibe`. Matching is case-insensitive and on whole words.
 - **Reject chips, in this order, with these words:** Not women-friendly · Doesn't feel right · Too far · Wrong price · Closed · Already listed · Not a fit · Other. They map to `not_women_friendly`, `doesnt_feel_right`, `too_far`, `wrong_price`, `closed`, `duplicate`, `not_a_fit`, `other`.
 - **Run `counts` shape:** `{ found, changed, closed, held, failed }`, whole numbers. A missing or malformed key reads "not recorded".
@@ -40,11 +41,11 @@
 
 ## Review Focus
 
-1. **A double tap on Undo, or Undo after the 2 minutes.** The second call or the late call changes nothing and gets the words for its case ("That's already been undone." / "That can't be undone any more."). Owner: Task 1 twin test, Task 4 vitest.
-2. **Undo after the sweep changed a field the decision edited** (for example an edited price the sweep then updated). It is refused with "That's changed since, so it can't be undone here." and nothing is written. Owner: Task 1 twin test.
-3. **Google answers with no photos, no reviews, or fields missing** (a new place often has none). The card shows "No photos on Google yet" or "No reviews on Google yet". It never shows a blank or an error. Owner: Task 3 vitest.
-4. **Google is slow or down.** The live route gives up after **6 seconds** and answers `unavailable`. The card still lets her decide. Owner: Task 3 vitest.
-5. **A run whose `counts` is null or half-written** (a failed run). Each line reads "not recorded", or the whole block reads "This run stopped before it finished". Never 0. Owner: Task 5 vitest.
+1. **Many cards opened in one month** (a long review session, or a bug that refetches). The count never passes a cap, and the card says photos are paused rather than failing. Owner: Task 1 twin test, Task 3 vitest.
+2. **A double tap on Undo, or Undo after the 2 minutes.** The second call or the late call changes nothing and gets the words for its case ("That's already been undone." / "That can't be undone any more."). Owner: Task 1 twin test, Task 4 vitest.
+3. **Undo after the sweep changed a field the decision edited** (for example an edited price the sweep then updated). It is refused with "That's changed since, so it can't be undone here." and nothing is written. Owner: Task 1 twin test.
+4. **Google answers with no photos, no reviews, or fields missing** (a new place often has none). The card shows "No photos on Google yet" or "No reviews on Google yet". It never shows a blank or an error. Owner: Task 3 vitest.
+5. **Google is slow or down.** The live route gives up after **6 seconds** and answers `unavailable`. The card still lets her decide. Owner: Task 3 vitest.
 
 ---
 
@@ -76,6 +77,7 @@
   - `decision` now also allows `'undone'`. Drop `catalogue_reviews_decision_check` and re-add it with the old six values plus `'undone'`.
   - `undoes bigint references bestie.catalogue_reviews(id)`, with the check `catalogue_reviews_undoes_rule: (decision = 'undone') = (undoes is not null)`.
   - `decision_group uuid`, set by the trigger `catalogue_reviews_group` (before insert, for each row) to `md5('catalogue:' || txid_current()::text)::uuid` when it arrives null. Every row one decide call writes shares it, because each call is one transaction.
+- Produces `bestie.google_usage (month date, kind text check (kind in ('details','photo','map')), calls integer not null default 0 check (calls >= 0), primary key (month, kind))`, locked to `service_role` with RLS forced. It also produces `bestie.reserve_google_calls(p_kind text, p_n integer, p_cap integer) returns boolean`. For the current UTC month, this upserts and adds `p_n` only when `calls + p_n <= p_cap`, in one statement, and returns whether it did.
 - Produces `bestie.undo_catalogue_decision(p_actor uuid, p_target text, p_place uuid, p_item uuid, p_content uuid) returns text`. It returns one of `'undone' | 'alreadyUndone' | 'tooLate' | 'notYours' | 'changedSince' | 'notFound'`.
 
 - [ ] **Step 1: Write the failing twin tests**, each a `pg_temp.check` or `pg_temp.raises` call:
@@ -97,7 +99,13 @@
     - A place whose `name` was changed after an edited approve returns `'changedSince'`.
     - A target with no decision returns `'notFound'`.
     - A row with `reason = 'bad_run'` is never picked: undoing a run's rejection returns `'notFound'`.
-  - `anon` and `authenticated` cannot execute the function (`42501`).
+  - `anon` and `authenticated` cannot execute either function (`42501`).
+  - **The Google count:**
+    - `reserve_google_calls('photo', 3, 900)` from 0 returns true and stores 3.
+    - From 898, it returns false and the count stays 898.
+    - From 897, it returns true and stores 900.
+    - Two reservations in a row both count.
+    - An unknown kind raises `23514`.
 
 - [ ] **Step 2: Run** `bash supabase/twin/run.sh`. Expected: it fails at the first new check, because the column doesn't exist.
 
@@ -175,12 +183,17 @@ type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone';
 **Interfaces:**
 - Consumes: `PlaceCard.position` and the stored `places.source` and `source_id`. The handler reads them through `deps.placeSource(id): Promise<{ source: string; sourceId: string; lat: number | null; lng: number | null } | null>`.
 - Produces:
-  - `type Live = { state: 'live'; photos: { url: string; by: string[] }[]; reviews: { text: string; author: string; when: string; mentions: boolean }[]; mapImage: string | null; listingUrl: string | null } | { state: 'notConnected' } | { state: 'unavailable' } | { state: 'notOnGoogle' }`
+  - `type Live = { state: 'paused'; until: string } | { state: 'live'; photosPaused: boolean; mapPaused: boolean; photos: { url: string; by: string[] }[]; reviews: { text: string; author: string; when: string; mentions: boolean }[]; mapImage: string | null; listingUrl: string | null } | { state: 'notConnected' } | { state: 'unavailable' } | { state: 'notOnGoogle' }`
   - `orderReviews(rs): same[]`: the reviews that mention a review word come first, then the rest, each part keeping Google's order (newest first).
   - `mentions(text: string): boolean`
   - `liveFor(sourceId, pos, key, fetch): Promise<Live>`
   - `getPlaceLive(c, deps)`
-  - `LiveDeps { placeSource(id); key: string | null; fetch: typeof fetch }`
+  - `LiveDeps { placeSource(id); key: string | null; fetch: typeof fetch; reserve(kind: 'details' | 'photo' | 'map', n: number, cap: number): Promise<boolean>; now: () => Date }`
+  - `GOOGLE_CAPS = { details: 900, photo: 900, map: 9000 }`
+- **Reserving:**
+  - Reserve 1 `details` before the details call. If refused, answer `paused` with `until` = the first day of the next UTC month, and make no call.
+  - Reserve the photo count (at most 3) before the photo calls. If refused, `photosPaused: true` and no photo calls.
+  - Reserve 1 `map` before the map call. If refused, `mapPaused: true` and `mapImage: null`.
 - **The calls:**
   - Place Details: `GET https://places.googleapis.com/v1/places/{sourceId}` with `X-Goog-Api-Key` and `X-Goog-FieldMask: photos,reviews,googleMapsUri`.
   - Each of the first 3 photos: `GET https://places.googleapis.com/v1/{photo.name}/media?maxWidthPx=800&skipHttpRedirect=true`, which gives `{ photoUri }`.
@@ -197,6 +210,10 @@ type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone';
   - Details answering 403 or 500 gives `unavailable`.
   - A map call failing gives `mapImage: null` with the photos still there.
   - A non-UUID id gives 404.
+  - A refused `details` reservation gives `{ state: 'paused', until: '2026-12-01' }` (for `now` = 2026-11-28) with zero fetches. For `now` = 2026-12-31T23:00Z, `until` is `'2027-01-01'`.
+  - A refused photo reservation gives `photosPaused: true`, the reviews still there, and no photo fetch.
+  - A refused map reservation gives `mapPaused: true`, `mapImage: null`, and no map fetch.
+  - Every fetch is preceded by a reservation for it: count the calls on the fake `reserve` against the fake `fetch`.
 
 - [ ] **Step 2: Run** `npx -y pnpm@10.34.3 test supabase/functions/admin/placesLive.test.ts`. Expected: FAIL.
 
@@ -238,7 +255,7 @@ type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone';
   - `POST /admin/catalogue/places/:placeId/activities/:itemId/undo`
   - `POST /admin/catalogue/events/:itemId/undo`
   - `POST /admin/catalogue/content/:contentId/undo`
-- **Wiring:** `AdminDeps` gains `catalogueRead: CatalogueReadDeps` and `placesLive: LiveDeps`. `index.tsx` wires them with `asServiceRole`, `Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null` and the global `fetch`.
+- **Wiring:** `AdminDeps` gains `catalogueRead: CatalogueReadDeps` and `placesLive: LiveDeps`. `index.tsx` wires them with `asServiceRole`, `Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null`, the global `fetch`, `reserve` calling `select bestie.reserve_google_calls($1, $2::int, $3::int) as ok` through `asServiceRole`, and `now: () => new Date()`.
 - **Route shape:** the spec's `/decisions/:reviewId/undo` becomes per-target undo routes. The live decide functions return text, not a review id, and changing their return type would mean replacing functions that are already live. *(Builder's call, within "exact JSON of the new routes".)*
 
 - [ ] **Step 1: Write the failing tests:**
@@ -284,6 +301,7 @@ type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone';
   - `runLines(counts)`: five `{ label, value }` lines, each value a number or "not recorded". The labels are "New finds", "Your places updated", "Marked closed", "Content held" and "Couldn't read", mapping to `found`, `changed`, `closed`, `held` and `failed`.
   - `runHeading(run)`: "Still running", "This run stopped before it finished", "You undid this run on 30 Nov", or "Finished 06:42".
   - `undoRunConfirm(run)`: "Undo Saturday's run? 11 waiting finds will be rejected and 9 updates put back."
+  - `pausedLine(until)`: "Photos and reviews are paused until 1 Dec, to keep Google free." `photosPausedLine(until)` is "Photos are paused until 1 Dec, to keep Google free."
   - `undoRunResult(r)`: "Run undone. 11 finds rejected, 9 updates put back.", plus " 2 updates were left because they've changed since." when anything was skipped.
 
 - [ ] **Step 1: Write the failing tests**, one per function. Cover the exact strings above, the 0 / 1 / many cases, and a malformed `counts` (`null`, `{found:'x'}`, a missing key).
@@ -311,6 +329,8 @@ type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone';
   - Tapping the hours line shows the whole week.
   - The live block loads after the card. While it loads, keep its space with plain tiles. For `notConnected`, show "Photos and reviews show here once Google is connected" and the listing link. For `unavailable`, show "Photos and reviews didn't load. Try again." with a Try again button.
   - Each review shows its author and the words "from Google". Each photo shows its `by` names.
+  - **Keep each place's `Live` answer in memory** (a `Map` in the screen, keyed by place id) for as long as the screen is mounted. Reopening a card, or reopening it after Undo, uses the kept answer and makes no call. Try again after `unavailable` is the only refetch. Nothing goes to `localStorage` or `sessionStorage`.
+  - For `paused`, show `pausedLine` and the listing link. For `photosPaused`, show `photosPausedLine` in the photo strip. For `mapPaused`, show the "Open in Google Maps" link.
 - [ ] **Step 2: Check it at phone width.**
   - Write an **uncommitted** scratch entry in the session scratchpad that renders `CatalogueScreen` against a fake client with the fixtures from Task 5's tests.
   - Open it in the Browser pane at 360×800.
@@ -325,8 +345,8 @@ type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone';
   - `catalogue_reviews` row count and existing check names.
   - No trigger named `catalogue_reviews_group`.
   - `bestie.undo_catalogue_decision` absent.
-- [ ] **Ask Khairul:** push and open a PR; apply `20261128000100` to live; redeploy `admin` through `deploy-function.yml`; add the secret `GOOGLE_MAPS_API_KEY`. The secret is his step, once his key has the Places API (New) and the Maps Static API enabled. Without it the screen ships showing `notConnected`.
+- [ ] **Ask Khairul:** push and open a PR; apply `20261128000100` to live; redeploy `admin` through `deploy-function.yml`; add the secret `GOOGLE_MAPS_API_KEY`. Before the key goes in, Khairul sets a per-day quota on Places API (New) and the Maps Static API in the Google Cloud console, and a $1 budget alert, as the backstop. The secret is his step, once his key has the Places API (New) and the Maps Static API enabled. Without it the screen ships showing `notConnected`.
 - [ ] **After deploy:**
   - Smoke the new routes: 401 without a token, and 404 for a non-admin.
   - Khairul signs in on `new.oriri.me`, opens Catalogue, and sees "Nothing to review" or the held content.
-  - The PR states the per-card Google cost from Google's current price list, and links the current attribution rules.
+  - The PR states the caps and the per-card Google cost from Google's current price list, and links the current attribution rules.
