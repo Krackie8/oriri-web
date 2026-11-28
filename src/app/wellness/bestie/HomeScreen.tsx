@@ -101,10 +101,10 @@ const BUILT_IN: Partial<Record<PillarName, Place[]>> = {
 
 /** Sample places, shown only with ?demo=1 so Ren can preview the layout before adding real ones. */
 const DEMO: Place[] = [
-  { id: 'demo-1', note: "Small classes and the instructors actually correct your form. Go for the 7am.", title: 'Sample Reformer Studio', category: 'Move', area: 'Al Quoz', price: 'From AED 120', link: 'https://example.com', pinned: true },
-  { id: 'demo-2', note: "Free, friendly and finishes with coffee. Perfect if you're new to running.", title: 'Sample Run Club', category: 'Move', area: 'Kite Beach', price: 'Free', instagram: '@example' },
-  { id: 'demo-3', note: "The best iced matcha in Dubai, and quiet enough to work from.", title: 'Sample Matcha Café', category: 'Meal', area: 'Jumeirah', price: 'AED 40–80', link: 'https://example.com' },
-  { id: 'demo-4', note: "Build-your-own bowls that keep me full all afternoon.", title: 'Sample Salad Bar', category: 'Meal', area: 'DIFC', price: 'AED 50–90' },
+  { id: 'demo-1', note: "Small classes and the instructors actually correct your form. Go for the 7am.", title: 'Sample Reformer Studio', category: 'Move', area: 'Al Quoz', link: 'https://example.com', pinned: true },
+  { id: 'demo-2', note: "Friendly and finishes with coffee. Perfect if you're new to running.", title: 'Sample Run Club', category: 'Move', area: 'Kite Beach', instagram: '@example' },
+  { id: 'demo-3', note: "The best iced matcha in Dubai, and quiet enough to work from.", title: 'Sample Matcha Café', category: 'Meal', area: 'Jumeirah', link: 'https://example.com' },
+  { id: 'demo-4', note: "Build-your-own bowls that keep me full all afternoon.", title: 'Sample Salad Bar', category: 'Meal', area: 'DIFC' },
   { id: 'demo-5', note: "Tiny habits, big change. Read one chapter a day.", title: 'Sample Book: Atomic Habits', category: 'Mindset', area: 'Book', link: 'https://example.com' },
   { id: 'demo-6', note: "Sunrise flow on the beach, then breakfast together. Come alone, leave with friends.", title: 'Sample Sunrise Yoga Meetup', category: 'Meetup', area: 'Organiser · monthly', instagram: '@example' },
 ];

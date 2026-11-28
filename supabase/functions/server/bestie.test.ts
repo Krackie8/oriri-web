@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkIn, todayPlan, createMemoryBestieStore, BESTIE_ENGINE_VERSION, type DayPlan } from './bestie'
+import { checkIn, todayPlan, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan } from './bestie'
 import { sunsetAt } from './morning'
 
 const MEMBER = { id: 'm1' }
@@ -180,5 +180,13 @@ describe('the why line of a light version', () => {
   it('names her time when time is what ran out', async () => {
     const p = await plan(setup(), { energy: 'low', minutes: 30, budgetAed: 0 })
     expect(p.suggestions.filter((s) => s.light).some((s) => /short on time/i.test(s.why))).toBe(true)
+  })
+})
+
+describe('the why line and prices (DEC-026)', () => {
+  it('why line names her budget, not a price', () => {
+    const item = (costAed: number) => ({ id: 'x', light: false, pillars: ['move'], goals: [], outdoor: false, kind: 'workout', costAed }) as never
+    const input = { energy: 'steady', minutes: 60, budgetAed: 250, goal: null, area: 'Deira' } as never
+    for (const cost of [0, 120]) expect(why(item(cost), input, '2026-11-16', false)).toBe('Fits your 60 minutes and your budget.')
   })
 })

@@ -242,7 +242,7 @@ function reasonFor(o: Option, i: PlanInputs, ren: boolean): string {
   const goalLine = goal
     ? ({ Recharge: 'It helps you recharge.', Focus: 'It helps you focus.', Glow: 'Good for that glow.', Connect: 'Easy to do with a friend.', Unwind: 'It helps you unwind.' } as Record<Goal, string>)[goal]
     : '';
-  const money_ = o.range ? (i.budget > 0 ? `${rangeLabel(o.range)}, inside your ${money(i.budget)}.` : '') : i.budget === 0 ? 'Free, as you asked.' : 'Free.';
+  const money_ = i.budget > 0 ? 'Fits your budget.' : '';
   return [energyLine[o.kind], goalLine, money_, ren ? 'One of Ren’s picks.' : ''].filter(Boolean).join(' ');
 }
 

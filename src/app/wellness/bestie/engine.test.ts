@@ -124,3 +124,16 @@ describe('swapItem', () => {
     expect(swapItem(base, plan(), 'not-an-item', [], WINTER)).toBeNull()
   })
 })
+
+describe('why lines and prices (DEC-026)', () => {
+  it('why line never names a catalogue price', () => {
+    for (const energy of ENERGIES)
+      for (const minutes of DURATIONS)
+        for (const budget of [0, 100, 500]) {
+          const whys = plan({ energy, minutes, budget }).items.map((x) => x.reason)
+          for (const w of whys) expect(w).not.toMatch(/AED \d|Free/)
+        }
+    const p = plan({ budget: 500, minutes: 240 })
+    expect(p.items.some((x) => x.reason.includes('Fits your budget.'))).toBe(true)
+  })
+})
