@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   placeParams, activityParams, eventParams, contentParams, undoParams, undoFromJson, decideResultFrom, PLACE_SQL,
+  UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom,
 } from './catalogueQuery'
 
 const A = '00000000-0000-4000-8000-000000000001'
@@ -67,5 +68,24 @@ describe('results', () => {
   it('an unknown undo result throws', () => {
     expect(() => undoFromJson({ result: 'x' })).toThrow()
     expect(() => undoFromJson(null)).toThrow()
+  })
+})
+
+describe('undo decision', () => {
+  it('the SQL is the one function call', () => {
+    expect(UNDO_DECISION_SQL).toBe('select bestie.undo_catalogue_decision($1::uuid, $2, $3::uuid, $4::uuid, $5::uuid) as result')
+  })
+  it('passes nulls for the ids the target does not use', () => {
+    expect(undoDecisionParams(A, 'place', { placeId: P })).toEqual([A, 'place', P, null, null])
+    expect(undoDecisionParams(A, 'place_activity', { placeId: P, itemId: I })).toEqual([A, 'place_activity', P, I, null])
+    expect(undoDecisionParams(A, 'event', { itemId: I })).toEqual([A, 'event', null, I, null])
+    expect(undoDecisionParams(A, 'content', { contentId: P })).toEqual([A, 'content', null, null, P])
+  })
+  it('a known result passes, anything else throws', () => {
+    for (const r of ['undone', 'alreadyUndone', 'tooLate', 'notYours', 'changedSince', 'notFound']) {
+      expect(undoDecisionResultFrom(r)).toBe(r)
+    }
+    expect(() => undoDecisionResultFrom('boom')).toThrow()
+    expect(() => undoDecisionResultFrom(undefined)).toThrow()
   })
 })

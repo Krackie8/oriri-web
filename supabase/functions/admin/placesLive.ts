@@ -163,6 +163,7 @@ export async function liveFor(
     }
   } finally {
     clearTimeout(timer)
+    ctl.abort() // photo fetches can't outlive the request
   }
 }
 
@@ -178,6 +179,8 @@ export async function getPlaceLive(c: Context, deps: LiveDeps): Promise<Response
     const src = await deps.placeSource(id)
     if (!src) return c.json({ problem: "That's no longer here." }, 404)
     if (src.source !== 'google') return c.json({ data: { state: 'notOnGoogle' } satisfies Live }, 200)
+    // Nothing to ask Google about: no reserve, no fetch.
+    if (!src.sourceId) return c.json({ data: { state: 'unavailable' } satisfies Live }, 200)
     const pos = src.lat !== null && src.lng !== null ? { lat: src.lat, lng: src.lng } : null
     const live = await liveFor(src.sourceId, pos, deps.key, deps.fetch, { reserve: deps.reserve, now: deps.now })
     return c.json({ data: live }, 200)

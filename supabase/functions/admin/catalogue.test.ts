@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import {
   answerFor, cleanActivityDecision, cleanContentDecision, cleanEventDecision, cleanPlaceDecision,
   decideActivityHandler, decideContentHandler, decideEventHandler, decidePlaceHandler, undoRunHandler,
+  undoAnswerFor, undoPlaceHandler, undoActivityHandler, undoEventHandler, undoContentHandler, type UndoDecisionResult,
   type CatalogueDeps, type DecideResult, type UndoResult,
 } from './catalogue'
 
@@ -117,6 +118,7 @@ function harness(result: DecideResult = 'decided', undo?: UndoResult) {
     decideActivity: async (...a) => { calls.push(['activity', ...a]); return result },
     decideEvent: async (...a) => { calls.push(['event', ...a]); return result },
     decideContent: async (...a) => { calls.push(['content', ...a]); return result },
+    undoDecision: async (...a) => { calls.push(['undoDecision', ...a]); return 'undone' },
     undoRun: async (...a) => { calls.push(['undo', ...a]); return undo ?? { result: 'undone', rejected: 1, restored: 2, skipped: [] } },
   }
   const app = new Hono()
@@ -125,6 +127,10 @@ function harness(result: DecideResult = 'decided', undo?: UndoResult) {
   app.post('/event/:itemId', (c) => decideEventHandler(c, deps, user))
   app.post('/content/:contentId', (c) => decideContentHandler(c, deps, user))
   app.post('/run/:runId/undo', (c) => undoRunHandler(c, deps, user))
+  app.post('/u/place/:placeId', (c) => undoPlaceHandler(c, deps, user))
+  app.post('/u/place/:placeId/activity/:itemId', (c) => undoActivityHandler(c, deps, user))
+  app.post('/u/event/:itemId', (c) => undoEventHandler(c, deps, user))
+  app.post('/u/content/:contentId', (c) => undoContentHandler(c, deps, user))
   const post = (path: string, body: unknown) =>
     app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   return { calls, post }
@@ -186,5 +192,43 @@ describe('handlers', () => {
     const sr = await harness('decided', { ...ok, result: 'stillRunning' }).post(`/run/${U1}/undo`, {})
     expect(sr.status).toBe(409)
     expect(await sr.json()).toEqual({ problem: "That run is still going. Try again when it's finished." })
+  })
+})
+
+describe('undoAnswerFor', () => {
+  const CANT = "That can't be undone any more."
+  const rows: [UndoDecisionResult, number, unknown][] = [
+    ['undone', 200, { ok: true }],
+    ['alreadyUndone', 409, { problem: "That's already been undone." }],
+    ['tooLate', 409, { problem: CANT }],
+    ['notYours', 409, { problem: CANT }],
+    ['changedSince', 409, { problem: "That's changed since, so it can't be undone here." }],
+    ['notFound', 404, { problem: GONE }],
+  ]
+  it.each(rows)('%s', (result, status, body) => {
+    expect(undoAnswerFor(result)).toEqual({ status, body })
+  })
+})
+
+describe('undo decision handlers', () => {
+  it('each passes the actor, target and its path ids', async () => {
+    const h = harness()
+    expect((await h.post(`/u/place/${U1}`, {})).status).toBe(200)
+    await h.post(`/u/place/${U1}/activity/${U2}`, {})
+    await h.post(`/u/event/${U2}`, {})
+    await h.post(`/u/content/${U1}`, {})
+    expect(h.calls).toEqual([
+      ['undoDecision', 'u-1', 'place', { placeId: U1 }],
+      ['undoDecision', 'u-1', 'place_activity', { placeId: U1, itemId: U2 }],
+      ['undoDecision', 'u-1', 'event', { itemId: U2 }],
+      ['undoDecision', 'u-1', 'content', { contentId: U1 }],
+    ])
+  })
+  it('a non-UUID path is 404 and calls nothing', async () => {
+    const h = harness()
+    const res = await h.post('/u/place/nope', {})
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ problem: GONE })
+    expect(h.calls).toHaveLength(0)
   })
 })

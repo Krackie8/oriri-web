@@ -11,7 +11,10 @@ import { loadOverview, dubaiDate, type OverviewDeps } from './overview.ts'
 import { cleanQuery, isUuid, toDetail, toListItem, type MembersDeps } from './members.ts'
 import { requestSignInLink, redirectToFor, ipKey, SIGN_IN_FLOOR_MS, SIGN_IN_WORK_TIMEOUT_MS, type SignInLinkDeps } from './signInLink.ts'
 import { getTeam, addToTeam, removeFromTeam, type TeamDeps } from './team.ts'
-import { decidePlaceHandler, decideActivityHandler, decideEventHandler, decideContentHandler, undoRunHandler, type CatalogueDeps } from './catalogue.ts'
+import { decidePlaceHandler, decideActivityHandler, decideEventHandler, decideContentHandler, undoRunHandler,
+  undoPlaceHandler, undoActivityHandler, undoEventHandler, undoContentHandler, type CatalogueDeps } from './catalogue.ts'
+import { getReview, getPlaceCard, getLatestRun, type CatalogueReadDeps } from './catalogueRead.ts'
+import { getPlaceLive, type LiveDeps } from './placesLive.ts'
 import { getEvents, createEvent, updateEvent, deleteEvent, getBookings, removeBooking, uploadPhoto, type EventsDeps } from './events.ts'
 
 export type { SignInLinkDeps }
@@ -26,7 +29,7 @@ export type { TeamDeps }
 
 export type { EventsDeps }
 
-export type { CatalogueDeps }
+export type { CatalogueDeps, CatalogueReadDeps, LiveDeps }
 
 export interface AdminUser {
   id: string
@@ -44,6 +47,8 @@ export interface AdminDeps {
   team: TeamDeps
   events: EventsDeps
   catalogue: CatalogueDeps
+  catalogueRead: CatalogueReadDeps
+  placesLive: LiveDeps
 }
 
 const ALLOWED_ORIGINS = [
@@ -189,6 +194,14 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/catalogue/places/:placeId/activities/:itemId/decision', admin((c, user) => decideActivityHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/events/:itemId/decision', admin((c, user) => decideEventHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/content/:contentId/decision', admin((c, user) => decideContentHandler(c, deps.catalogue, user)))
+  app.get('/admin/catalogue/review', admin((c) => getReview(c, deps.catalogueRead)))
+  app.get('/admin/catalogue/runs/latest', admin((c) => getLatestRun(c, deps.catalogueRead)))
+  app.get('/admin/catalogue/places/:placeId', admin((c) => getPlaceCard(c, deps.catalogueRead)))
+  app.get('/admin/catalogue/places/:placeId/live', admin((c) => getPlaceLive(c, deps.placesLive)))
+  app.post('/admin/catalogue/places/:placeId/undo', admin((c, user) => undoPlaceHandler(c, deps.catalogue, user)))
+  app.post('/admin/catalogue/places/:placeId/activities/:itemId/undo', admin((c, user) => undoActivityHandler(c, deps.catalogue, user)))
+  app.post('/admin/catalogue/events/:itemId/undo', admin((c, user) => undoEventHandler(c, deps.catalogue, user)))
+  app.post('/admin/catalogue/content/:contentId/undo', admin((c, user) => undoContentHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/runs/:runId/undo', admin((c, user) => undoRunHandler(c, deps.catalogue, user)))
   return app
 }

@@ -41,13 +41,13 @@ function fakeReserve(refuse: string[] = []) {
 }
 const NOW = () => new Date('2026-11-28T10:00:00Z')
 
-function run(over: Partial<LiveDeps> & { source?: string; refuse?: string[] } = {}, id = ID) {
+function run(over: Partial<LiveDeps> & { source?: string; sourceId?: string; refuse?: string[] } = {}, id = ID) {
   const f = fakeFetch()
   const r = fakeReserve(over.refuse)
-  const { source, refuse: _refuse, ...rest } = over
+  const { source, sourceId, refuse: _refuse, ...rest } = over
   void _refuse
   const deps: LiveDeps = {
-    placeSource: async () => ({ source: source ?? 'google', sourceId: 'X', lat: POS.lat, lng: POS.lng }),
+    placeSource: async () => ({ source: source ?? 'google', sourceId: sourceId ?? 'X', lat: POS.lat, lng: POS.lng }),
     key: KEY, fetch: f.fn, reserve: r.fn, now: NOW, ...rest,
   }
   const app = new Hono()
@@ -129,6 +129,17 @@ describe('liveFor', () => {
       const f = fakeFetch({ details: () => json({ error: 'x' }, status) })
       expect(await liveFor('X', POS, KEY, f.fn, opts())).toEqual({ state: 'unavailable' })
     }
+  })
+  it('aborts the request when it finishes, so photo fetches cannot outlive it', async () => {
+    const signals: AbortSignal[] = []
+    const base = fakeFetch()
+    const fn = (async (input: unknown, init?: { signal?: AbortSignal }) => {
+      if (init?.signal) signals.push(init.signal)
+      return (base.fn as unknown as (i: unknown, n?: unknown) => Promise<Response>)(input, init)
+    }) as unknown as typeof fetch
+    await liveFor('X', POS, KEY, fn, opts())
+    expect(signals.length).toBeGreaterThan(0)
+    expect(signals.every((s) => s.aborted)).toBe(true)
   })
   it('is unavailable after 6 seconds when fetch never resolves', async () => {
     vi.useFakeTimers()
@@ -217,6 +228,12 @@ describe('getPlaceLive', () => {
     const text = await res.text()
     expect(text).not.toContain(KEY)
     expect(JSON.parse(text).data.state).toBe('live')
+  })
+  it('answers unavailable for a google place with no source id, without reserving or fetching', async () => {
+    const t = run({ sourceId: '' })
+    expect(await (await t.go()).json()).toEqual({ data: { state: 'unavailable' } })
+    expect(t.f.calls).toHaveLength(0)
+    expect(t.r.log).toHaveLength(0)
   })
   it('answers notConnected with no key', async () => {
     const t = run({ key: null })

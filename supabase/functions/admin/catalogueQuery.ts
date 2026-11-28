@@ -7,7 +7,8 @@
  * Anything other than a known result string throws (the route then answers 500 with no detail).
  */
 import type {
-  ActivityDecisionBody, ContentDecisionBody, DecideResult, EventDecisionBody, PlaceDecisionBody, UndoResult,
+  ActivityDecisionBody, ContentDecisionBody, DecideResult, EventDecisionBody, PlaceDecisionBody, UndoDecisionResult, UndoIds,
+  UndoResult, UndoTarget,
 } from './catalogue.ts'
 
 export const PLACE_SQL = 'select bestie.decide_place($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb) as result'
@@ -70,4 +71,16 @@ export function undoFromJson(v: unknown): UndoResult {
     restored: Number(o.restored ?? 0),
     skipped: skipped.map((s) => ({ changeId: s.change_id, field: s.field })),
   }
+}
+
+export const UNDO_DECISION_SQL = 'select bestie.undo_catalogue_decision($1::uuid, $2, $3::uuid, $4::uuid, $5::uuid) as result'
+
+/** The ids the target doesn't use go as null. */
+export const undoDecisionParams = (actor: string, target: UndoTarget, ids: UndoIds): unknown[] =>
+  [actor, target, ids.placeId ?? null, ids.itemId ?? null, ids.contentId ?? null]
+
+const UNDO_DECISION_RESULTS: readonly string[] = ['undone', 'alreadyUndone', 'tooLate', 'notYours', 'changedSince', 'notFound']
+export function undoDecisionResultFrom(v: unknown): UndoDecisionResult {
+  if (typeof v !== 'string' || !UNDO_DECISION_RESULTS.includes(v)) throw new Error('undo gave no known result')
+  return v as UndoDecisionResult
 }
