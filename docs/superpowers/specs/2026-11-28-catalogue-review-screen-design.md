@@ -1,6 +1,6 @@
 # Catalogue review: Ren's screen (design)
 
-**Date:** 2026-11-28 · **Status:** draft, awaiting Khairul's approval · **Part of:** #100 piece 4 (Admin Catalogue), step 2
+**Date:** 2026-11-28 · **Status:** approved by Khairul, 2026-11-28 · **Part of:** #100 piece 4 (Admin Catalogue), step 2
 **Builds on:** `2026-11-27-catalogue-review-design.md` (the data shape, now live as `15e58fc`) and `2026-11-22-admin-revamp-design.md` (Home of tiles). Where this document changes either, it says so.
 **Mockups:** `.superpowers/brainstorm/84-1795871395/content/list-and-card.html` and `decide-flows.html` (not committed; the sketches below carry what they settled).
 
