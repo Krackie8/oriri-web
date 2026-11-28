@@ -15,6 +15,8 @@ import { decidePlaceHandler, decideActivityHandler, decideEventHandler, decideCo
   undoPlaceHandler, undoActivityHandler, undoEventHandler, undoContentHandler, type CatalogueDeps } from './catalogue.ts'
 import { getReview, getPlaceCard, getLatestRun, type CatalogueReadDeps } from './catalogueRead.ts'
 import { getPlaceLive, type LiveDeps } from './placesLive.ts'
+import { sweepAuth } from './sweepAuth.ts'
+import { openSweepRun, finishSweepRun, getAreas, sweepKnown, getDue, type SweepRunsDeps } from './sweepRuns.ts'
 import { getEvents, createEvent, updateEvent, deleteEvent, getBookings, removeBooking, uploadPhoto, type EventsDeps } from './events.ts'
 
 export type { SignInLinkDeps }
@@ -30,6 +32,12 @@ export type { TeamDeps }
 export type { EventsDeps }
 
 export type { CatalogueDeps, CatalogueReadDeps, LiveDeps }
+
+/** The sweep door: the shared secret (null when unset) and what the sweep routes call. */
+export interface SweepDeps {
+  token: string | null
+  runs: SweepRunsDeps
+}
 
 export interface AdminUser {
   id: string
@@ -49,6 +57,7 @@ export interface AdminDeps {
   catalogue: CatalogueDeps
   catalogueRead: CatalogueReadDeps
   placesLive: LiveDeps
+  sweep: SweepDeps
 }
 
 const ALLOWED_ORIGINS = [
@@ -203,5 +212,13 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/catalogue/events/:itemId/undo', admin((c, user) => undoEventHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/content/:contentId/undo', admin((c, user) => undoContentHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/runs/:runId/undo', admin((c, user) => undoRunHandler(c, deps.catalogue, user)))
+  // The Saturday sweep: SWEEP_TOKEN only (sweepAuth), never an admin JWT, so none of these use admin(...).
+  const sweep = (handle: (c: Context) => Promise<Response> | Response) => async (c: Context) =>
+    sweepAuth(c, deps.sweep.token) ?? handle(c)
+  app.post('/admin/sweep/runs', sweep((c) => openSweepRun(c, deps.sweep.runs)))
+  app.post('/admin/sweep/runs/:runId/finish', sweep((c) => finishSweepRun(c, deps.sweep.runs)))
+  app.get('/admin/sweep/areas', sweep((c) => getAreas(c, deps.sweep.runs)))
+  app.post('/admin/sweep/known', sweep((c) => sweepKnown(c, deps.sweep.runs)))
+  app.get('/admin/sweep/due', sweep((c) => getDue(c, deps.sweep.runs)))
   return app
 }

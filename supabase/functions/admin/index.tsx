@@ -12,6 +12,7 @@ import { TEAM_LIST_SQL, TEAM_GRANT_SQL, TEAM_REMOVE_SQL, TEAM_CHANGES_SQL } from
 import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams, activityParams, eventParams, contentParams, undoParams, decideResultFrom, undoFromJson, UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom } from './catalogueQuery.ts'
 import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
 import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
+import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
 import type { EventKind, StoredEvent } from './events.ts'
 
 const WELLNESS_BUCKET = 'make-a278ea32-wellness'
@@ -192,6 +193,25 @@ const app = createAdminApp({
     review: async () => (await asServiceRole(REVIEW_SQL, []))[0]?.result ?? null,
     placeCard: async (id) => (await asServiceRole(PLACE_CARD_SQL, [id]))[0]?.result ?? null,
     latestRun: async () => (await asServiceRole(LATEST_RUN_SQL, []))[0]?.result ?? null,
+  },
+  // The Saturday sweep door: only the weekly cloud task calls it, with SWEEP_TOKEN (sweepAuth.ts).
+  sweep: {
+    token: Deno.env.get('SWEEP_TOKEN') || null,
+    runs: {
+      openRun: async (model) => {
+        const id = (await asServiceRole(OPEN_RUN_SQL, [model]))[0]?.id
+        if (typeof id !== 'string') throw new Error('open gave no id')
+        return id
+      },
+      finishRun: async (id, f) => {
+        const result = (await asServiceRole(FINISH_RUN_SQL, finishParams(id, f)))[0]?.result
+        if (result !== 'finished' && result !== 'notRunning' && result !== 'notFound') throw new Error('finish gave no result')
+        return result
+      },
+      areaCounts: async () => areaCountsFrom(await asServiceRole(AREA_COUNTS_SQL, [])),
+      known: async (cs) => knownFrom(cs, (await asServiceRole(KNOWN_PLACES_SQL, [])) as { name: string; website: string | null }[]),
+      due: async (limit) => dueFrom(await asServiceRole(DUE_SQL, [limit])),
+    },
   },
   // Live photos, reviews and map from Google: nothing from Google is stored (placesLive.ts).
   placesLive: {
