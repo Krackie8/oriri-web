@@ -49,6 +49,32 @@ select pg_temp.check((select count(*) from bestie.catalogue_reviews) = :reviews_
 select pg_temp.check((bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e2c1') ->> 'held')::int = 0,
   'a second undo answers held = 0');
 
+-- A person's decision on content survives the undo; so does a skip when a restore would break a check.
+insert into bestie.catalogue_runs (id, model, status, finished_at)
+  values ('00000000-0000-0000-0000-00000000e2c4', 'test-model', 'done', now());
+insert into bestie.content_items (id, catalogue_item_id, source, source_id, title, url, screen, run_id) values
+  ('00000000-0000-0000-0000-00000000e2f4', '00000000-0000-0000-0000-00000000e2d1', 'manual', 'sw-c4', 'Released by hand', 'https://example.test/d', 'held', '00000000-0000-0000-0000-00000000e2c4'),
+  ('00000000-0000-0000-0000-00000000e2f5', '00000000-0000-0000-0000-00000000e2d1', 'manual', 'sw-c5', 'Removed by hand', 'https://example.test/e', 'held', '00000000-0000-0000-0000-00000000e2c4'),
+  ('00000000-0000-0000-0000-00000000e2f6', '00000000-0000-0000-0000-00000000e2d1', 'manual', 'sw-c6', 'Run passed it', 'https://example.test/f', 'passed', '00000000-0000-0000-0000-00000000e2c4');
+select pg_temp.check(bestie.decide_content('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e2f4', 'released', null) = 'decided', 'a person releases a held item');
+select pg_temp.check(bestie.decide_content('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e2f5', 'removed', null) = 'decided', 'a person removes a held item');
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area)
+  values ('00000000-0000-0000-0000-00000000e2e5', 'manual', 'sw-5', 'Price Studio', 25.2, 55.27, 'approved', 'Marina');
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, status, run_id)
+  select '00000000-0000-0000-0000-00000000e2e5', id, 100, 150, 'approved', '00000000-0000-0000-0000-00000000e2c4'
+  from bestie.catalogue_items where slug = 'yoga';
+insert into bestie.catalogue_changes (run_id, place_id, catalogue_item_id, field, old_value, new_value)
+  select '00000000-0000-0000-0000-00000000e2c4', '00000000-0000-0000-0000-00000000e2e5', id, 'price_min_aed', '500', '100'
+  from bestie.catalogue_items where slug = 'yoga';
+select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e2c4') as undo2 \gset
+select pg_temp.check((:'undo2'::jsonb ->> 'result') = 'undone' and (:'undo2'::jsonb ->> 'held')::int = 1, 'held counts only what the run itself passed');
+select pg_temp.check((select screen = 'passed' from bestie.content_items where id = '00000000-0000-0000-0000-00000000e2f4'), 'content released by hand stays passed');
+select pg_temp.check((select screen = 'removed' from bestie.content_items where id = '00000000-0000-0000-0000-00000000e2f5'), 'content removed by hand stays removed');
+select pg_temp.check((select screen = 'held' from bestie.content_items where id = '00000000-0000-0000-0000-00000000e2f6'), 'content the run passed is held again');
+select pg_temp.check(jsonb_array_length(:'undo2'::jsonb -> 'skipped') = 1 and (:'undo2'::jsonb -> 'skipped' -> 0 ->> 'field') = 'price_min_aed'
+  and (select price_min_aed = 100 from bestie.place_activities where place_id = '00000000-0000-0000-0000-00000000e2e5'),
+  'a price restore that would break a check is skipped and the undo still returns undone');
+
 -- ===== sweep_daily =====
 insert into bestie.places (id, source, source_id, name, lat, lng, status, area, fetched_at) values
   ('00000000-0000-0000-0000-00000000e2e2', 'google', 'sw-2', 'Old Google', 25.2, 55.27, 'approved', 'Marina', now() - interval '31 days'),
@@ -69,12 +95,8 @@ select pg_temp.check((select status = 'running' from bestie.catalogue_runs where
 select pg_temp.check((bestie.sweep_daily() ->> 'cleared')::int = 0, 'a second sweep clears nothing');
 
 -- ===== Who can call =====
-reset role;
-set role anon;
-select pg_temp.raises($q$select bestie.sweep_daily()$q$, '42501', 'anon cannot call sweep_daily');
-reset role;
-set role authenticated;
-select pg_temp.raises($q$select bestie.sweep_daily()$q$, '42501', 'authenticated cannot call sweep_daily');
-reset role;
+select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_daily()', 'execute'), 'anon cannot call sweep_daily');
+select pg_temp.check(not has_function_privilege('authenticated', 'bestie.sweep_daily()', 'execute'), 'authenticated cannot call sweep_daily');
+select pg_temp.check(has_function_privilege('service_role', 'bestie.sweep_daily()', 'execute'), 'service_role can call sweep_daily');
 
 do $$ begin raise notice 'SWEEP TESTS PASSED'; end $$;

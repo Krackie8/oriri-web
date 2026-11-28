@@ -87,7 +87,7 @@ begin
   -- the run's new_value (compared as jsonb); otherwise nothing is found and the change is skipped.
   -- The two price bounds of one (place, item) changed by this run go back as a pair: both only when
   -- both still hold what the run wrote, else both are skipped. Each restore runs in its own block, so
-  -- one that would break a check (min above max, approved with no position) is skipped and the rest
+  -- one that would break a check (a price bound that would cross the other) is skipped and the rest
   -- go ahead. These blocks take no new locks out of order: every place is already locked above.
   for c in select * from bestie.catalogue_changes where run_id = p_run order by id desc loop
     continue when c.id = any(v_paired);
@@ -154,8 +154,11 @@ begin
     end if;
   end loop;
 
-  -- Content the run let through goes back to held. No review row: nobody decided it.
-  update bestie.content_items set screen = 'held', updated_at = now() where run_id = p_run and screen = 'passed';
+  -- Content the run itself let through goes back to held. No review row: nobody decided it. Content a person
+  -- released or removed by hand has a review row and stays as they left it.
+  update bestie.content_items set screen = 'held', updated_at = now()
+    where run_id = p_run and screen = 'passed'
+      and not exists (select 1 from bestie.catalogue_reviews r where r.target = 'content' and r.content_item_id = content_items.id);
   get diagnostics v_held = row_count;
 
   update bestie.catalogue_runs set status = 'undone', undone_at = now(), undone_by = p_actor where id = p_run;
