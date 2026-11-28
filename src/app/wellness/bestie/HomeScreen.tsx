@@ -13,6 +13,7 @@ import { sourceLabel, withUtm } from '../analytics/utm';
 import { checkEmail } from '../../utils/emailCheck';
 import { unsplash } from '../components/ui';
 import PhoneShowcase from './PhoneShowcase';
+import { placeMeta } from './placeView';
 
 export default function HomeScreen() {
   return (
@@ -226,7 +227,7 @@ const visitLabel = (place: Place, pillar: PillarKey) =>
 function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
   const [hover, setHover] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const meta = [place.area, place.price].filter(Boolean).join(' · ');
+  const meta = placeMeta(place);
   const note = (place.note || '').trim();
   const href = place.internal ? '' : placeHref(place, pillar);
   const track = () => {
