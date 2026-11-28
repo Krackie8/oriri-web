@@ -69,6 +69,21 @@ export function distanceKm(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
+/** The short name of each area: the part in brackets when there is one ("JLT"), otherwise the name. */
+export const AREA_SHORT: Readonly<Record<keyof typeof AREA_CENTRES, string>> = Object.fromEntries(
+  Object.keys(AREA_CENTRES).map((name) => [name, /\(([^)]+)\)\s*$/.exec(name)?.[1] ?? name]),
+) as Record<keyof typeof AREA_CENTRES, string>
+
+/** The Home area whose centre is closest to a point, with the distance in km (1 decimal). */
+export function nearestCentre(p: LatLng): { area: string; short: string; km: number } {
+  let best = { area: '', km: Infinity }
+  for (const [area, centre] of Object.entries(AREA_CENTRES)) {
+    const km = distanceKm(p, centre)
+    if (km < best.km) best = { area, km }
+  }
+  return { area: best.area, short: AREA_SHORT[best.area as keyof typeof AREA_CENTRES], km: Math.round(best.km * 10) / 10 }
+}
+
 /** One-way travel time in minutes: 3 minutes per km, never under 10. */
 export function travelMin(km: number): number {
   return Math.max(10, Math.round(3 * km))

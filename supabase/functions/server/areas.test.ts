@@ -40,3 +40,15 @@ describe('the area map', () => {
     expect(centreOf('Atlantis')).toBeNull()
   })
 })
+
+describe('nearestCentre', () => {
+  it('names the closest area, its short name and the distance', async () => {
+    const { nearestCentre } = await import('./areas')
+    expect(nearestCentre({ lat: 25.07, lng: 55.145 })).toMatchObject({ area: 'Jumeirah Lake Towers (JLT)', short: 'JLT', km: 0 })
+  })
+  it('AREA_SHORT keeps plain names and takes the bracket when there is one', async () => {
+    const { AREA_SHORT } = await import('./areas')
+    expect(AREA_SHORT['Dubai Marina']).toBe('Dubai Marina')
+    expect(AREA_SHORT['Jumeirah Beach Residence (JBR)']).toBe('JBR')
+  })
+})
