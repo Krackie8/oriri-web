@@ -75,18 +75,24 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
     [currentGen],
   )
 
-  /** Asks for the list; returns it, or null when it failed or the answer is stale. */
+  /** Asks for the list; returns it, or null when it failed or the answer is stale.
+   *  Only the latest request's answer is shown, so overlapping reloads can't leave an older count on screen. */
+  const listAsk = useRef(0)
   const reloadList = useCallback(
     async (showLoading: boolean): Promise<ReviewList | null> => {
+      const ask = ++listAsk.current
       if (showLoading) setLoad({ kind: 'loading' })
       const a = await guarded(() => client.catalogueReview())
       if (a.stale) return null
+      const latest = ask === listAsk.current
       if (a.value.ok) {
-        finds.current = findsOf(a.value.data)
-        setLoad({ kind: 'ready', list: a.value.data })
+        if (latest) {
+          finds.current = findsOf(a.value.data)
+          setLoad({ kind: 'ready', list: a.value.data })
+        }
         return a.value.data
       }
-      if (showLoading) setLoad({ kind: 'error' })
+      if (showLoading && latest) setLoad({ kind: 'error' })
       return null
     },
     [client, guarded],
