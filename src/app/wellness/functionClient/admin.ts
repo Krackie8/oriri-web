@@ -96,6 +96,47 @@ export function eventProblem(e: FunctionError): EventProblem {
   return { kind: 'other' }
 }
 
+/* ── Catalogue review (#100 piece 4): mirrors of supabase/functions/admin catalogueRead.ts, placesLive.ts and catalogue.ts ── */
+export type RejectReason = 'not_women_friendly' | 'doesnt_feel_right' | 'too_far' | 'wrong_price' | 'closed' | 'duplicate' | 'not_a_fit' | 'other'
+export type Decision = 'approved' | 'edited_approved' | 'rejected'
+
+export type ReviewRun = { id: string; startedAt: string }
+export type ListPlace = { id: string; name: string; areaText: string | null; short: string | null; km: number | null; activities: string[]; foundAt: string; runId: string | null }
+export type ListActivity = { placeId: string; itemId: string; placeName: string; title: string; priceMinAed: number; priceMaxAed: number; durationMin: number | null; foundAt: string; runId: string | null }
+export type ListEvent = { id: string; title: string; timeNote: string | null; endsOn: string | null; sourceUrl: string | null; placeId: string | null; placeName: string | null; foundAt: string; runId: string | null }
+export type ListContent = { id: string; title: string; kind: 'Video' | 'Podcast' | 'Recipe' | 'Other'; url: string; heldBecause: string | null; foundAt: string }
+export type ReviewList = { total: number; places: ListPlace[]; activities: ListActivity[]; events: ListEvent[]; content: ListContent[]; runs: ReviewRun[] }
+export type CardActivity = { itemId: string; title: string; status: 'pending' | 'approved' | 'rejected'; priceMinAed: number; priceMaxAed: number; durationMin: number | null; priceSource: string | null }
+export type PlaceCard = { id: string; name: string; status: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
+export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; waitingNow: number; changesNow: number; undoneAt: string | null }
+
+export type LiveReview = { text: string; author: string; when: string; mentions: boolean }
+export type Live =
+  | { state: 'paused'; until: string }
+  | { state: 'live'; photosPaused: boolean; mapPaused: boolean; photos: { url: string; by: string[] }[]; reviews: LiveReview[]; mapImage: string | null; listingUrl: string | null }
+  | { state: 'notConnected' }
+  | { state: 'unavailable' }
+  | { state: 'notOnGoogle' }
+
+export interface PlaceDecisionBody { decision: Decision; reason?: RejectReason; note?: string
+  activities: { catalogueItemId: string; approve: boolean; priceMinAed?: number; priceMaxAed?: number; durationMin?: number }[]
+  edits?: { name?: string; area?: string; signals?: { id: string; text: string }[] } }
+export interface ActivityDecisionBody { decision: Decision; reason?: RejectReason; note?: string
+  edits?: { priceMinAed?: number; priceMaxAed?: number; durationMin?: number } }
+export interface EventDecisionBody { decision: Decision; reason?: RejectReason; note?: string
+  edits?: { title?: string; timeNote?: string; endsOn?: string } }
+export interface ContentDecisionBody { decision: 'released' | 'removed'; note?: string }
+export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning' | 'notFound'
+  rejected: number; restored: number; skipped: { changeId: number; field: string }[] }
+export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
+export interface UndoIds { placeId?: string; itemId?: string; contentId?: string }
+
+/** The server's own words for a failed catalogue call ({ problem }); null when there were none. */
+export function catalogueProblem(e: FunctionError): string | null {
+  const p = (e.details as { problem?: unknown } | null | undefined)?.problem
+  return typeof p === 'string' ? p : null
+}
+
 export interface AdminMe {
   isAdmin: boolean
   firstName: string | null
@@ -170,6 +211,64 @@ export function createAdmin(core: Core) {
 
     async removeBooking(kind: EventKind, id: string, email: string): Promise<Result<void>> {
       const r = await core.request('DELETE', `/events/${kind}/${encodeURIComponent(id)}/bookings/${encodeURIComponent(email)}`)
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    async catalogueReview(): Promise<Result<ReviewList>> {
+      const r = await core.request<{ data: ReviewList }>('GET', '/catalogue/review')
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    async placeCard(id: string): Promise<Result<PlaceCard>> {
+      const r = await core.request<{ data: PlaceCard }>('GET', `/catalogue/places/${encodeURIComponent(id)}`)
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    async placeLive(id: string): Promise<Result<Live>> {
+      const r = await core.request<{ data: Live }>('GET', `/catalogue/places/${encodeURIComponent(id)}/live`)
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    /** null data = the catalogue has never run. */
+    async latestRun(): Promise<Result<LatestRun | null>> {
+      const r = await core.request<{ data: LatestRun | null }>('GET', '/catalogue/runs/latest')
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    async decidePlace(id: string, body: PlaceDecisionBody): Promise<Result<void>> {
+      const r = await core.request('POST', `/catalogue/places/${encodeURIComponent(id)}/decision`, { body })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    async decideActivity(placeId: string, itemId: string, body: ActivityDecisionBody): Promise<Result<void>> {
+      const r = await core.request('POST', `/catalogue/places/${encodeURIComponent(placeId)}/activities/${encodeURIComponent(itemId)}/decision`, { body })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    async decideEvent(id: string, body: EventDecisionBody): Promise<Result<void>> {
+      const r = await core.request('POST', `/catalogue/events/${encodeURIComponent(id)}/decision`, { body })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    async decideContent(id: string, body: ContentDecisionBody): Promise<Result<void>> {
+      const r = await core.request('POST', `/catalogue/content/${encodeURIComponent(id)}/decision`, { body })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    async undoRun(runId: string): Promise<Result<UndoResult>> {
+      const r = await core.request<UndoResult>('POST', `/catalogue/runs/${encodeURIComponent(runId)}/undo`)
+      return r.ok ? { ok: true, data: r.data } : r
+    },
+
+    /** Undoes one decision: a place, one activity of a place, an event or a piece of content. */
+    async undoDecision(target: UndoTarget, ids: UndoIds): Promise<Result<void>> {
+      const e = encodeURIComponent
+      const path =
+        target === 'place' ? `/catalogue/places/${e(ids.placeId ?? '')}/undo`
+        : target === 'place_activity' ? `/catalogue/places/${e(ids.placeId ?? '')}/activities/${e(ids.itemId ?? '')}/undo`
+        : target === 'event' ? `/catalogue/events/${e(ids.itemId ?? '')}/undo`
+        : `/catalogue/content/${e(ids.contentId ?? '')}/undo`
+      const r = await core.request('POST', path)
       return r.ok ? { ok: true, data: undefined } : r
     },
 
