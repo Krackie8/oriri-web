@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AREA_CENTRES, NEARBY_KM, centreOf, distanceKm, travelMin } from './areas'
+import { AREA_CENTRES, AREA_SHORT, NEARBY_KM, centreOf, distanceKm, nearestCentre, travelMin } from './areas'
 import { HOME_AREAS } from './join'
 
 describe('the area map', () => {

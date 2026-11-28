@@ -60,7 +60,7 @@ describe('latestRunFrom', () => {
 function appWith(deps: CatalogueReadDeps) {
   const app = new Hono()
   app.get('/review', (c) => getReview(c, deps))
-  app.get('/places/:id', (c) => getPlaceCard(c, deps))
+  app.get('/places/:placeId', (c) => getPlaceCard(c, deps))
   app.get('/run', (c) => getLatestRun(c, deps))
   return app
 }
@@ -75,6 +75,11 @@ describe('handlers', () => {
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ problem: "That's no longer here." })
     expect(d.placeCard).not.toHaveBeenCalled()
+  })
+  it('getPlaceCard: reads the placeId param', async () => {
+    const d = deps({ placeCard: vi.fn(async () => ({ id: ID, name: 'A', status: 'pending', activities: [], signals: [] })) })
+    expect((await appWith(d).request(`/places/${ID}`)).status).toBe(200)
+    expect(d.placeCard).toHaveBeenCalledWith(ID)
   })
   it('getPlaceCard: a null result is 404', async () => {
     expect((await appWith(deps()).request(`/places/${ID}`)).status).toBe(404)
@@ -91,8 +96,10 @@ describe('handlers', () => {
     expect(res.status).toBe(200)
     expect((await res.json()).data.total).toBe(0)
   })
-  it('getLatestRun: none is 404; a run answers { data }', async () => {
-    expect((await appWith(deps()).request('/run')).status).toBe(404)
+  it('getLatestRun: no run at all is 200 with null data; a run answers { data }', async () => {
+    const none = await appWith(deps()).request('/run')
+    expect(none.status).toBe(200)
+    expect(await none.json()).toEqual({ data: null })
     const d = deps({ latestRun: async () => ({ id: ID, status: 'done', startedAt: 's', finishedAt: null, counts: {}, waitingNow: 0, changesNow: 0, undoneAt: null }) })
     expect((await (await appWith(d).request('/run')).json()).data.id).toBe(ID)
   })

@@ -89,18 +89,19 @@ from bestie.places pl
 where pl.id = $1::uuid`
 
 /**
- * The newest run. waitingNow = its finds still waiting (places, activities, events); changesNow = the
- * changes it made to existing places; undoneAt = when its first bad_run row was written. No row when
+ * The newest run. waitingNow = its finds still waiting as Ren sees them (pending places, pending activities of approved places, pending events); changesNow = the
+ * changes it made to existing places; undoneAt = catalogue_runs.undone_at. No row when
  * no run has happened.
  */
 export const LATEST_RUN_SQL = `select json_build_object(
   'id', r.id, 'status', r.status, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'counts', r.counts,
   'waitingNow',
     (select count(*) from bestie.places where run_id = r.id and status = 'pending')
-    + (select count(*) from bestie.place_activities where run_id = r.id and status = 'pending')
+    + (select count(*) from bestie.place_activities pa join bestie.places pl on pl.id = pa.place_id
+        where pa.run_id = r.id and pa.status = 'pending' and pl.status = 'approved')
     + (select count(*) from bestie.catalogue_items where run_id = r.id and status = 'pending'),
   'changesNow', (select count(*) from bestie.catalogue_changes where run_id = r.id),
-  'undoneAt', (select min(decided_at) from bestie.catalogue_reviews where run_id = r.id and reason = 'bad_run')
+  'undoneAt', r.undone_at
 ) as result
 from bestie.catalogue_runs r
 order by r.started_at desc, r.id desc
@@ -206,7 +207,7 @@ export async function getReview(c: Context, deps: CatalogueReadDeps): Promise<Re
 }
 
 export async function getPlaceCard(c: Context, deps: CatalogueReadDeps): Promise<Response> {
-  const id = c.req.param('id') ?? c.req.param('placeId') ?? ''
+  const id = c.req.param('placeId') ?? ''
   if (!isUuid(id)) return gone(c)
   try {
     const card = placeCardFrom(await deps.placeCard(id))
@@ -216,7 +217,6 @@ export async function getPlaceCard(c: Context, deps: CatalogueReadDeps): Promise
 
 export async function getLatestRun(c: Context, deps: CatalogueReadDeps): Promise<Response> {
   try {
-    const run = latestRunFrom(await deps.latestRun())
-    return run ? c.json({ data: run }, 200) : gone(c)
+    return c.json({ data: latestRunFrom(await deps.latestRun()) }, 200) // null: a catalogue that has never run
   } catch (err) { return failed(c, 'latest run', err) }
 }
