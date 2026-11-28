@@ -54,9 +54,9 @@ begin
   with r as (
     insert into bestie.google_usage as u (month, kind, calls)
       select date_trunc('month', now() at time zone 'utc')::date, p_kind, p_n
-      where p_n <= p_cap
+      where p_n > 0 and p_n <= p_cap
       on conflict (month, kind) do update set calls = u.calls + p_n
-        where u.calls + p_n <= p_cap
+        where p_n > 0 and u.calls + p_n <= p_cap
       returning 1)
   select exists (select 1 from r) into v_ok;
   return v_ok;
@@ -104,6 +104,19 @@ begin
     order by r.id desc limit 1;
   if not found then return 'notFound'; end if;
   if exists (select 1 from bestie.catalogue_reviews u where u.undoes = v_row.id) then return 'alreadyUndone'; end if;
+  -- An activity decided inside a place decision cannot be taken back alone: that would leave a pending
+  -- activity under a rejected place, or an approved place with none. It escalates to the whole group,
+  -- exactly as if the place row had been picked. An activity decided alone stays undoable on its own.
+  if v_row.target = 'place_activity' then
+    select r.* into g from bestie.catalogue_reviews r
+      where r.decision_group = v_row.decision_group and r.target = 'place' and r.place_id = v_row.place_id
+        and r.decision <> 'undone'
+      order by r.id limit 1;
+    if found then
+      v_row := g;
+      if exists (select 1 from bestie.catalogue_reviews u where u.undoes = v_row.id) then return 'alreadyUndone'; end if;
+    end if;
+  end if;
   if v_row.decided_by is distinct from p_actor then return 'notYours'; end if;
   if v_row.decided_at < now() - interval '2 minutes' or v_row.decision_group is null then return 'tooLate'; end if;
 
@@ -192,7 +205,7 @@ begin
             and r.decision <> 'undone' and not (r.id = any (v_ids))
             and not exists (select 1 from bestie.catalogue_reviews u where u.undoes = r.id)
           order by r.id desc limit 1;
-        update bestie.places set reviewed_at = v_rem_at, reviewed_by = v_rem_by where id = g.place_id;
+        update bestie.places set reviewed_at = v_rem_at, reviewed_by = v_rem_by, updated_at = now() where id = g.place_id;
       end if;
     elsif g.target = 'event' then
       update bestie.catalogue_items set

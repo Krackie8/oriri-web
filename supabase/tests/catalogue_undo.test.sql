@@ -31,13 +31,16 @@ insert into bestie.places (id, source, source_id, name, lat, lng, area, run_id)
   from (values (1, '00000000-0000-0000-0000-00000000e1e1'::uuid), (2, '00000000-0000-0000-0000-00000000e1e2'::uuid),
                (4, '00000000-0000-0000-0000-00000000e1e4'::uuid), (5, '00000000-0000-0000-0000-00000000e1e5'::uuid),
                (6, '00000000-0000-0000-0000-00000000e1e6'::uuid), (7, '00000000-0000-0000-0000-00000000e1e7'::uuid),
-               (9, '00000000-0000-0000-0000-00000000e1e9'::uuid)) p(n, id);
+               (9, '00000000-0000-0000-0000-00000000e1e9'::uuid),
+               (10, '00000000-0000-0000-0000-00000000e1ea'::uuid), (11, '00000000-0000-0000-0000-00000000e1eb'::uuid),
+               (12, '00000000-0000-0000-0000-00000000e1ec'::uuid)) p(n, id);
 insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, run_id)
   select p.id, i.id, 100, 150,
          case when p.id = '00000000-0000-0000-0000-00000000e1e6' then '00000000-0000-0000-0000-00000000e1c2'::uuid else '00000000-0000-0000-0000-00000000e1c1'::uuid end
   from (values ('00000000-0000-0000-0000-00000000e1e1'::uuid), ('00000000-0000-0000-0000-00000000e1e2'::uuid),
                ('00000000-0000-0000-0000-00000000e1e4'::uuid), ('00000000-0000-0000-0000-00000000e1e6'::uuid),
-               ('00000000-0000-0000-0000-00000000e1e9'::uuid)) p(id)
+               ('00000000-0000-0000-0000-00000000e1e9'::uuid), ('00000000-0000-0000-0000-00000000e1ea'::uuid),
+               ('00000000-0000-0000-0000-00000000e1eb'::uuid), ('00000000-0000-0000-0000-00000000e1ec'::uuid)) p(id)
   cross join bestie.catalogue_items i where i.slug in ('reformer', 'yoga');
 insert into bestie.catalogue_items (id, title, pillars, kind, status, run_id) values
   ('00000000-0000-0000-0000-00000000e1d1', 'Undo event', '{meet_up}', 'event', 'pending', '00000000-0000-0000-0000-00000000e1c1');
@@ -125,8 +128,10 @@ select pg_temp.check((select count(*) = 1 from bestie.catalogue_reviews where pl
 update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e1c2';
 select pg_temp.check((bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e1a1', '00000000-0000-0000-0000-00000000e1c2')) ->> 'result' = 'undone', 'run e1c2 undone');
 select pg_temp.check((select count(*) >= 1 from bestie.catalogue_reviews where place_id = '00000000-0000-0000-0000-00000000e1e6' and reason = 'bad_run'), 'the run wrote a bad_run rejection');
+select count(*) as before_n from bestie.catalogue_reviews \gset
 select pg_temp.check(bestie.undo_catalogue_decision('00000000-0000-0000-0000-00000000e1a1', 'place', '00000000-0000-0000-0000-00000000e1e6', null, null) = 'notFound',
   'a bad_run rejection is never undone: notFound');
+select pg_temp.check((select count(*) from bestie.catalogue_reviews) = :before_n, 'the bad_run refusal writes nothing');
 
 -- ===== Undo one activity: the place keeps the review of its latest remaining decision =====
 select pg_temp.check(bestie.decide_place('00000000-0000-0000-0000-00000000e1a1', '00000000-0000-0000-0000-00000000e1e9', 'approved', null, null,
@@ -144,6 +149,30 @@ select pg_temp.check((select p.status = 'approved' and p.reviewed_at = r.decided
   from bestie.places p, bestie.catalogue_reviews r
   where p.id = '00000000-0000-0000-0000-00000000e1e9' and r.id = (select min(id) from bestie.catalogue_reviews where place_id = '00000000-0000-0000-0000-00000000e1e9')),
   'the place review fields are those of the latest remaining decision');
+
+-- ===== An activity decided inside a place decision escalates to the whole group =====
+select pg_temp.check(bestie.decide_place('00000000-0000-0000-0000-00000000e1a1', '00000000-0000-0000-0000-00000000e1ea', 'approved', null, null,
+  jsonb_build_array(jsonb_build_object('catalogue_item_id', :'reformer', 'approve', true), jsonb_build_object('catalogue_item_id', :'yoga', 'approve', true)), null) = 'decided',
+  'e1ea approved');
+select pg_temp.check(bestie.undo_catalogue_decision('00000000-0000-0000-0000-00000000e1a1', 'place_activity', '00000000-0000-0000-0000-00000000e1ea', :'reformer', null) = 'undone',
+  'undoing one activity of an approved-place group returns undone');
+select pg_temp.check((select status = 'pending' and approved_at is null and reviewed_at is null from bestie.places where id = '00000000-0000-0000-0000-00000000e1ea'), 'the place is pending again');
+select pg_temp.check((select count(*) = 2 and bool_and(status = 'pending') from bestie.place_activities where place_id = '00000000-0000-0000-0000-00000000e1ea'), 'all its activities are pending again');
+select pg_temp.check((select count(*) = 3 and bool_and(u.undoes = r.id) from bestie.catalogue_reviews u join bestie.catalogue_reviews r on r.id = u.undoes
+  where u.decision = 'undone' and u.place_id = '00000000-0000-0000-0000-00000000e1ea'), 'one undone row per group row');
+
+select pg_temp.check(bestie.decide_place('00000000-0000-0000-0000-00000000e1a1', '00000000-0000-0000-0000-00000000e1eb', 'rejected', 'closed', null, null, null) = 'decided', 'e1eb rejected');
+select pg_temp.check(bestie.undo_catalogue_decision('00000000-0000-0000-0000-00000000e1a1', 'place_activity', '00000000-0000-0000-0000-00000000e1eb', :'yoga', null) = 'undone',
+  'undoing one activity of a rejected-place group returns undone');
+select pg_temp.check((select status = 'pending' from bestie.places where id = '00000000-0000-0000-0000-00000000e1eb'), 'the rejected place is pending again');
+select pg_temp.check((select count(*) = 2 and bool_and(status = 'pending') from bestie.place_activities where place_id = '00000000-0000-0000-0000-00000000e1eb'), 'its activities are pending again');
+select pg_temp.check((select count(*) = 3 from bestie.catalogue_reviews where decision = 'undone' and place_id = '00000000-0000-0000-0000-00000000e1eb'), 'one undone row per group row (rejected)');
+
+-- Undoing a rejected place directly.
+select pg_temp.check(bestie.decide_place('00000000-0000-0000-0000-00000000e1a1', '00000000-0000-0000-0000-00000000e1ec', 'rejected', 'too_far', null, null, null) = 'decided', 'e1ec rejected');
+select pg_temp.check(bestie.undo_catalogue_decision('00000000-0000-0000-0000-00000000e1a1', 'place', '00000000-0000-0000-0000-00000000e1ec', null, null) = 'undone', 'undoing a rejected place');
+select pg_temp.check((select status = 'pending' and reviewed_at is null from bestie.places where id = '00000000-0000-0000-0000-00000000e1ec')
+  and (select count(*) = 2 and bool_and(status = 'pending') from bestie.place_activities where place_id = '00000000-0000-0000-0000-00000000e1ec'), 'the place and its activities are pending again');
 
 -- ===== Events and content =====
 select pg_temp.check(bestie.decide_event('00000000-0000-0000-0000-00000000e1a1', '00000000-0000-0000-0000-00000000e1d1', 'rejected', 'not_a_fit', null, null) = 'decided', 'event rejected');
@@ -172,6 +201,9 @@ select pg_temp.check(bestie.reserve_google_calls('details', 2, 10) and bestie.re
 select pg_temp.check((select calls = 4 from bestie.google_usage where kind = 'details'), 'and both count');
 select pg_temp.check(not bestie.reserve_google_calls('map', 11, 10), 'a first reservation over the cap is refused');
 select pg_temp.check(not exists (select 1 from bestie.google_usage where kind = 'map'), 'and stores nothing');
+select bestie.reserve_google_calls('photo', 1, 900) \gset
+select pg_temp.check(not bestie.reserve_google_calls('photo', -1, 900), 'a negative reservation is refused');
+select pg_temp.check((select calls = 1 from bestie.google_usage where kind = 'photo'), 'and changes nothing');
 select pg_temp.raises($q$select bestie.reserve_google_calls('street', 1, 10)$q$, '23514', 'an unknown kind is refused');
 
 -- ===== Who can call: service_role only =====
