@@ -52,6 +52,9 @@ function timeOf(v: unknown): Time | null {
   return Number.isInteger(t.day) && Number.isInteger(t.hour) && Number.isInteger(t.minute) ? (t as unknown as Time) : null
 }
 const clock = (t: Time): string => `${t.hour}:${String(t.minute).padStart(2, '0')}`
+const isMidnight = (t: Time): boolean => t.hour === 0 && t.minute === 0
+/** A closing time: midnight when it closes at 0:00 on another day. */
+const closeWord = (open: Time, close: Time): string => (isMidnight(close) && close.day !== open.day ? 'midnight' : clock(close))
 
 /** Today's opening hours from Google's regularOpeningHours, read as stored. Today is the Dubai day of `now`. */
 export function todayHours(openingHours: unknown, now: Date): string {
@@ -69,8 +72,13 @@ export function todayHours(openingHours: unknown, now: Date): string {
   }
   if (parsed.some((p) => p.close === null)) return 'Open 24 hours'
   const today = dubai(now).getUTCDay()
-  const spans = parsed.filter((p) => p.open.day === today).map((p) => `${clock(p.open)}–${clock(p.close as Time)}`)
-  return spans.length === 0 ? 'Closed today' : `Open today ${spans.join(', ')}`
+  const spans = parsed.filter((p) => p.open.day === today).map((p) => `${clock(p.open)}–${closeWord(p.open, p.close as Time)}`)
+  if (spans.length === 0) {
+    // Opened yesterday and still open after midnight: the only period touching today.
+    const spill = parsed.find((p) => p.open.day === (today + 6) % 7 && (p.close as Time).day === today && !isMidnight(p.close as Time))
+    return spill ? `Open today until ${clock(spill.close as Time)}` : 'Closed today'
+  }
+  return `Open today ${spans.join(', ')}`
 }
 
 /** The week's lines Google wrote ("Monday: 9 AM–5 PM"), or null when there are none. */
@@ -108,7 +116,7 @@ export function doneMessage(name: string, decision: Decision | 'released' | 'rem
 /** The five lines of a run's counts; a value that isn't a number reads "not recorded". */
 export function runLines(counts: unknown): { label: string; value: number | string }[] {
   const c = rec(counts)
-  const v = (k: string): number | string => (typeof c[k] === 'number' && Number.isFinite(c[k]) ? (c[k] as number) : NOT_RECORDED)
+  const v = (k: string): number | string => (Number.isInteger(c[k]) && (c[k] as number) >= 0 ? (c[k] as number) : NOT_RECORDED)
   return [
     { label: 'New finds', value: v('found') },
     { label: 'Your places updated', value: v('changed') },
@@ -120,8 +128,9 @@ export function runLines(counts: unknown): { label: string; value: number | stri
 
 export function runHeading(run: { status: string; finishedAt: string | null; undoneAt: string | null }): string {
   if (run.status === 'running') return 'Still running'
+  if (run.undoneAt) return `You undid this run on ${dayMonth(run.undoneAt)}`
   if (run.status === 'failed') return 'This run stopped before it finished'
-  if (run.status === 'undone' || run.undoneAt) return run.undoneAt ? `You undid this run on ${dayMonth(run.undoneAt)}` : 'You undid this run'
+  if (run.status === 'undone') return 'You undid this run'
   return run.finishedAt ? `Finished ${timeWord(run.finishedAt)}` : 'Finished'
 }
 
@@ -138,7 +147,8 @@ export function photosPausedLine(until: string): string {
   return `Photos are paused until ${plainDayMonth(until)}, to keep Google free.`
 }
 
-export function undoRunResult(r: { rejected: number; restored: number; skipped: unknown[] }): string {
+export function undoRunResult(r: { result?: string; rejected: number; restored: number; skipped: unknown[] }): string {
+  if (r.result === 'alreadyUndone') return 'This run was already undone.'
   const base = `Run undone. ${countWord(r.rejected, 'find', 'finds')} rejected, ${countWord(r.restored, 'update', 'updates')} put back.`
   if (r.skipped.length === 0) return base
   return r.skipped.length === 1

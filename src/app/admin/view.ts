@@ -52,7 +52,7 @@ export function decideScreen(hasSession: boolean | null, gen: number, me: MeResu
 /** Where Team's "sign in again" link leaves a note, so Team opens after sign-in. */
 export const AFTER_SIGN_IN_KEY = 'oriri-admin-after'
 
-export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const MONTHS: readonly string[] = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DUBAI_MS = 4 * 60 * 60 * 1000
 
 /** A UTC instant shifted so its UTC fields read as Dubai wall-clock (UTC+4, no DST). */

@@ -69,6 +69,17 @@ describe('todayHours', () => {
     const periods = [sat(7, 21), { open: { day: 0, hour: 8, minute: 0 }, close: { day: 0, hour: 9, minute: 0 } }]
     expect(todayHours({ periods }, new Date(SUN_DUBAI_EARLY))).toBe('Open today 8:00–9:00')
   })
+  it('says midnight for a close at 0:00 the next day', () => {
+    const p = { open: { day: 6, hour: 22, minute: 0 }, close: { day: 0, hour: 0, minute: 0 } }
+    expect(todayHours({ periods: [p] }, now)).toBe('Open today 22:00–midnight')
+  })
+  it('says until for a period that opened yesterday and is the only one touching today', () => {
+    const fri = { open: { day: 5, hour: 22, minute: 0 }, close: { day: 6, hour: 2, minute: 0 } }
+    expect(todayHours({ periods: [fri] }, now)).toBe('Open today until 2:00')
+    // a close at exactly midnight ends before today starts
+    const thu = { open: { day: 5, hour: 22, minute: 0 }, close: { day: 6, hour: 0, minute: 0 } }
+    expect(todayHours({ periods: [thu] }, now)).toBe('Closed today')
+  })
   it('says not found for null, junk or an empty list', () => {
     expect(todayHours(null, now)).toBe('Hours not found')
     expect(todayHours('x', now)).toBe('Hours not found')
@@ -159,6 +170,8 @@ describe('runLines', () => {
     expect(runLines({ found: 4 })[0]).toEqual({ label: 'New finds', value: 4 })
     expect(runLines({ found: 4 })[1]).toEqual({ label: 'Your places updated', value: 'not recorded' })
     expect(runLines({ found: NaN })[0].value).toBe('not recorded')
+    expect(runLines({ found: 1.5 })[0].value).toBe('not recorded')
+    expect(runLines({ found: -1 })[0].value).toBe('not recorded')
   })
 })
 
@@ -169,6 +182,9 @@ describe('runHeading', () => {
     expect(runHeading({ ...base, status: 'failed' })).toBe('This run stopped before it finished')
     expect(runHeading({ ...base, status: 'undone', undoneAt: '2026-11-30T08:00:00Z' })).toBe('You undid this run on 30 Nov')
     expect(runHeading({ ...base, status: 'done', finishedAt: '2026-11-28T02:42:00Z' })).toBe('Finished 06:42')
+  })
+  it('puts an undone failed run first as undone', () => {
+    expect(runHeading({ ...base, status: 'failed', undoneAt: '2026-11-30T08:00:00Z' })).toBe('You undid this run on 30 Nov')
   })
   it('copes with a missing time', () => {
     expect(runHeading({ ...base, status: 'done' })).toBe('Finished')
@@ -198,6 +214,9 @@ describe('undoRunResult', () => {
   it('says what was undone', () => {
     expect(undoRunResult({ rejected: 11, restored: 9, skipped: [] })).toBe('Run undone. 11 finds rejected, 9 updates put back.')
     expect(undoRunResult({ rejected: 1, restored: 1, skipped: [] })).toBe('Run undone. 1 find rejected, 1 update put back.')
+  })
+  it('says so when the run was already undone', () => {
+    expect(undoRunResult({ result: 'alreadyUndone', rejected: 0, restored: 0, skipped: [] })).toBe('This run was already undone.')
   })
   it('adds what was left', () => {
     const s = [{ changeId: 1, field: 'a' }, { changeId: 2, field: 'b' }]
