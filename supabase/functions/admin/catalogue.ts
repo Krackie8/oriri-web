@@ -31,12 +31,17 @@ export type DecideResult = 'decided' | 'notPending' | 'notHeld' | 'needsActivity
 export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning' | 'notFound'
   rejected: number; restored: number; skipped: { changeId: number; field: string }[] }
 
+export type UndoDecisionResult = 'undone' | 'alreadyUndone' | 'tooLate' | 'notYours' | 'changedSince' | 'notFound'
+export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
+export interface UndoIds { placeId?: string; itemId?: string; contentId?: string }
+
 export interface CatalogueDeps {
   decidePlace(actor: string, placeId: string, body: PlaceDecisionBody): Promise<DecideResult>
   decideActivity(actor: string, placeId: string, itemId: string, body: ActivityDecisionBody): Promise<DecideResult>
   decideEvent(actor: string, itemId: string, body: EventDecisionBody): Promise<DecideResult>
   decideContent(actor: string, contentId: string, body: ContentDecisionBody): Promise<DecideResult>
   undoRun(actor: string, runId: string): Promise<UndoResult>
+  undoDecision(actor: string, target: UndoTarget, ids: UndoIds): Promise<UndoDecisionResult>
 }
 
 const LIMITS = { note: 280, signal: 140, name: 200, area: 200, timeNote: 60 }
@@ -200,6 +205,19 @@ export function answerFor(result: DecideResult): { status: number; body: { ok: t
   }
 }
 
+/** HTTP status and the words Ren sees when she undoes a decision. notYours reads like tooLate on purpose. */
+export function undoAnswerFor(r: UndoDecisionResult): { status: number; body: { ok: true } | { problem: string } } {
+  const said = (status: number, problem: string) => ({ status, body: { problem } })
+  switch (r) {
+    case 'undone': return { status: 200, body: { ok: true } }
+    case 'alreadyUndone': return said(409, "That's already been undone.")
+    case 'tooLate':
+    case 'notYours': return said(409, "That can't be undone any more.")
+    case 'changedSince': return said(409, "That's changed since, so it can't be undone here.")
+    case 'notFound': return said(404, GONE)
+  }
+}
+
 /* ── Routes ──────────────────────────────────────────────────────────────── */
 
 const failed = (c: Context, what: string, err: unknown) => {
@@ -253,3 +271,26 @@ export async function undoRunHandler(c: Context, deps: CatalogueDeps, user: Admi
     return c.json(r, 200)
   } catch (err) { return failed(c, 'undo run', err) }
 }
+
+async function undoDecision(
+  c: Context, names: string[], run: (ids: string[]) => Promise<UndoDecisionResult>,
+): Promise<Response> {
+  const path = ids(c, names)
+  if (!path) return gone(c)
+  try {
+    const a = undoAnswerFor(await run(path))
+    return c.json(a.body, a.status as 200)
+  } catch (err) { return failed(c, 'undo decision', err) }
+}
+
+export const undoPlaceHandler = (c: Context, deps: CatalogueDeps, user: AdminUser): Promise<Response> =>
+  undoDecision(c, ['placeId'], ([p]) => deps.undoDecision(user.id, 'place', { placeId: p }))
+
+export const undoActivityHandler = (c: Context, deps: CatalogueDeps, user: AdminUser): Promise<Response> =>
+  undoDecision(c, ['placeId', 'itemId'], ([p, i]) => deps.undoDecision(user.id, 'place_activity', { placeId: p, itemId: i }))
+
+export const undoEventHandler = (c: Context, deps: CatalogueDeps, user: AdminUser): Promise<Response> =>
+  undoDecision(c, ['itemId'], ([i]) => deps.undoDecision(user.id, 'event', { itemId: i }))
+
+export const undoContentHandler = (c: Context, deps: CatalogueDeps, user: AdminUser): Promise<Response> =>
+  undoDecision(c, ['contentId'], ([i]) => deps.undoDecision(user.id, 'content', { contentId: i }))

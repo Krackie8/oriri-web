@@ -18,6 +18,8 @@ function fakeDeps(): AdminDeps {
     },
     me: {},
     catalogue: {} as AdminDeps['catalogue'],
+    catalogueRead: {} as AdminDeps['catalogueRead'],
+    placesLive: {} as AdminDeps['placesLive'],
   }
 }
 
@@ -149,5 +151,68 @@ describe('catalogue routes', () => {
     const res = await post(deps, routes[4], 'admin-token', {})
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ problem: "That run is still going. Try again when it's finished." })
+  })
+})
+
+describe('catalogue read, live and undo routes', () => {
+  const PL = '00000000-0000-4000-8000-000000000002'
+  const IT = '00000000-0000-4000-8000-000000000003'
+  const gets = [
+    '/admin/catalogue/review',
+    `/admin/catalogue/places/${PL}`,
+    `/admin/catalogue/places/${PL}/live`,
+    '/admin/catalogue/runs/latest',
+  ]
+  const posts = [
+    `/admin/catalogue/places/${PL}/undo`,
+    `/admin/catalogue/places/${PL}/activities/${IT}/undo`,
+    `/admin/catalogue/events/${IT}/undo`,
+    `/admin/catalogue/content/${IT}/undo`,
+  ]
+  const build = () => {
+    const catalogue = { undoDecision: vi.fn(async () => 'undone') }
+    const catalogueRead = {
+      review: vi.fn(async () => null), placeCard: vi.fn(async () => null), latestRun: vi.fn(async () => null),
+    }
+    const placesLive = { placeSource: vi.fn(async () => null), reserve: vi.fn(async () => true), key: null, fetch: vi.fn(), now: () => new Date() }
+    return { catalogue, catalogueRead, placesLive,
+      deps: { ...fakeDeps(), catalogue, catalogueRead, placesLive } as unknown as AdminDeps }
+  }
+  const call = (deps: AdminDeps, method: string, path: string, token?: string) =>
+    createAdminApp(deps).request(path, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  const untouched = (b: ReturnType<typeof build>) => {
+    for (const group of [b.catalogue, b.catalogueRead, b.placesLive]) {
+      for (const fn of Object.values(group)) if (typeof fn === 'function' && 'mock' in fn) expect(fn).not.toHaveBeenCalled()
+    }
+  }
+  for (const [method, list] of [['GET', gets], ['POST', posts]] as const) {
+    for (const path of list) {
+      it(`${method} ${path.replace(/[0-9a-f-]{36}/g, ':id')}: 401 with no token, 403 for a non-admin`, async () => {
+        const b = build()
+        expect((await call(b.deps, method, path)).status).toBe(401)
+        expect((await call(b.deps, method, path, 'member-token')).status).toBe(403)
+        untouched(b)
+      })
+    }
+  }
+  it('a non-UUID path is 404 and calls no dep', async () => {
+    const b = build()
+    for (const path of ['/admin/catalogue/places/nope', '/admin/catalogue/places/nope/live']) {
+      expect((await call(b.deps, 'GET', path, 'admin-token')).status).toBe(404)
+    }
+    for (const path of ['/admin/catalogue/places/nope/undo', '/admin/catalogue/places/nope/activities/nope/undo',
+      '/admin/catalogue/events/nope/undo', '/admin/catalogue/content/nope/undo']) {
+      expect((await call(b.deps, 'POST', path, 'admin-token')).status).toBe(404)
+    }
+    untouched(b)
+  })
+  it('runs/latest is not read as a place id, and an admin reaches the deps', async () => {
+    const b = build()
+    const res = await call(b.deps, 'GET', '/admin/catalogue/runs/latest', 'admin-token')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ data: null })
+    expect(b.catalogueRead.latestRun).toHaveBeenCalledOnce()
+    expect((await call(b.deps, 'POST', posts[2], 'admin-token')).status).toBe(200)
+    expect(b.catalogue.undoDecision).toHaveBeenCalledWith(ADMIN.id, 'event', { itemId: IT })
   })
 })

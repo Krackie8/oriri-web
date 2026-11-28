@@ -1,6 +1,7 @@
 import React from 'react'
 import type { Overview } from '../wellness/functionClient/admin'
 import { TILES } from './tiles'
+import { toReviewLine } from './catalogueView'
 import { countWord, eventsTileLine, greeting, dubaiHour, short, summaryLine } from './view'
 
 interface Props {
@@ -10,10 +11,12 @@ interface Props {
   teamCount: number | null
   /** The Events tile's counts, once Events has answered. */
   eventsTile: { comingUp: number; bookings: number; fresh: boolean } | null
+  /** How many finds wait in Catalogue review, once it has answered. */
+  catalogueTotal: number | null
   onOpen: (key: string) => void
 }
 
-export default function HomeScreen({ firstName, overview, teamCount, eventsTile, onOpen }: Props) {
+export default function HomeScreen({ firstName, overview, teamCount, eventsTile, catalogueTotal, onOpen }: Props) {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl text-wb-ink">{greeting(dubaiHour(), firstName)}</h1>
@@ -24,14 +27,15 @@ export default function HomeScreen({ firstName, overview, teamCount, eventsTile,
             t.key === 'members' && overview ? `${short(overview.members.total)} ${overview.members.total === 1 ? 'Member' : 'Members'}`
             : t.key === 'team' && teamCount !== null ? countWord(teamCount, 'admin', 'admins')
             : t.key === 'events' && eventsTile ? eventsTileLine(eventsTile)
+            : t.key === 'catalogue' && catalogueTotal !== null ? toReviewLine(catalogueTotal)
             : null
-          const pill = t.key === 'events' && eventsTile?.fresh === true
+          const pill = (t.key === 'events' && eventsTile?.fresh === true) || (t.key === 'catalogue' && catalogueTotal !== null && catalogueTotal > 0)
           return t.live ? (
             <button
               key={t.key}
               type="button"
               onClick={() => onOpen(t.key)}
-              aria-label={pill ? `${t.label}, new bookings` : undefined}
+              aria-label={pill ? (t.key === 'catalogue' ? `${t.label}, ${line}` : `${t.label}, new bookings`) : undefined}
               className="relative aspect-square rounded-2xl bg-wb-shell border border-wb-sand px-2 flex items-center justify-center text-center text-base text-wb-ink hover:border-wb-taupe transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C98A90]"
             >
               {pill && <span aria-hidden className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: '#C98A90' }} />}

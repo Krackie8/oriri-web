@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAdminClient, teamProblem, type Overview } from './admin'
+import { catalogueProblem, createAdminClient, teamProblem, type Overview } from './admin'
 import { createCore } from './core'
 import { createFakeTransport, type FakeHandler } from './fakeTransport'
 
@@ -190,5 +190,71 @@ describe('admin events calls', () => {
     expect(eventProblem({ status: 409, message: '', details: { error: 'stale' } })).toEqual({ kind: 'stale' })
     expect(eventProblem({ status: 500, message: '', details: { error: 'x' } })).toEqual({ kind: 'other' })
     expect(eventProblem({ status: 0, message: '' })).toEqual({ kind: 'other' })
+  })
+})
+
+describe('admin catalogue review', () => {
+  const ok = (data: unknown) => reply(200, { data })
+  const done = reply(200, { ok: true })
+
+  it('reads the list, a card, live and the latest run', async () => {
+    const { admin, fake } = build({
+      'GET /catalogue/review': ok({ total: 0 }),
+      'GET /catalogue/places/p%201': ok({ id: 'p 1' }),
+      'GET /catalogue/places/p1/live': ok({ state: 'notConnected' }),
+      'GET /catalogue/runs/latest': ok(null),
+    })
+    expect(await admin.catalogueReview()).toEqual({ ok: true, data: { total: 0 } })
+    expect(await admin.placeCard('p 1')).toEqual({ ok: true, data: { id: 'p 1' } })
+    expect(await admin.placeLive('p1')).toEqual({ ok: true, data: { state: 'notConnected' } })
+    expect(await admin.latestRun()).toEqual({ ok: true, data: null })
+    expect(fake.calls.map((c) => c.path)).toEqual(['/catalogue/review', '/catalogue/places/p%201', '/catalogue/places/p1/live', '/catalogue/runs/latest'])
+  })
+
+  it('posts each decision to its route with the body as numbers', async () => {
+    const { admin, fake } = build({
+      'POST /catalogue/places/p/decision': done,
+      'POST /catalogue/places/p/activities/i/decision': done,
+      'POST /catalogue/events/e/decision': done,
+      'POST /catalogue/content/c/decision': done,
+    })
+    const edits = { priceMinAed: 150, priceMaxAed: 180, durationMin: 50 }
+    expect(await admin.decidePlace('p', { decision: 'approved', activities: [] })).toEqual({ ok: true, data: undefined })
+    expect((await admin.decideActivity('p', 'i', { decision: 'edited_approved', edits })).ok).toBe(true)
+    expect((await admin.decideEvent('e', { decision: 'rejected', reason: 'other' })).ok).toBe(true)
+    expect((await admin.decideContent('c', { decision: 'released' })).ok).toBe(true)
+    expect(fake.calls[1].body).toEqual({ decision: 'edited_approved', edits })
+    expect(typeof (fake.calls[1].body as { edits: { priceMinAed: unknown } }).edits.priceMinAed).toBe('number')
+  })
+
+  it('undoes a run and returns the counts as they come', async () => {
+    const r = { result: 'undone', rejected: 2, restored: 1, skipped: [] }
+    const { admin, fake } = build({ 'POST /catalogue/runs/r1/undo': reply(200, r) })
+    expect(await admin.undoRun('r1')).toEqual({ ok: true, data: r })
+    expect(fake.calls[0].method).toBe('POST')
+  })
+
+  it('undoes a decision by target', async () => {
+    const { admin, fake } = build({
+      'POST /catalogue/places/p/undo': done,
+      'POST /catalogue/places/p/activities/i/undo': done,
+      'POST /catalogue/events/e/undo': done,
+      'POST /catalogue/content/c/undo': done,
+    })
+    await admin.undoDecision('place', { placeId: 'p' })
+    await admin.undoDecision('place_activity', { placeId: 'p', itemId: 'i' })
+    await admin.undoDecision('event', { itemId: 'e' })
+    await admin.undoDecision('content', { contentId: 'c' })
+    expect(fake.calls.map((c) => c.path)).toEqual(['/catalogue/places/p/undo', '/catalogue/places/p/activities/i/undo', '/catalogue/events/e/undo', '/catalogue/content/c/undo'])
+  })
+
+  it("catalogueProblem reads the server's words, else null", async () => {
+    const { admin } = build({ 'POST /catalogue/events/e/decision': reply(409, { problem: 'Someone already decided this one.' }), 'GET /catalogue/review': reply(500, 'x') })
+    const r = await admin.decideEvent('e', { decision: 'approved' })
+    expect(!r.ok && catalogueProblem(r.error)).toBe('Someone already decided this one.')
+    const r2 = await admin.catalogueReview()
+    expect(!r2.ok && catalogueProblem(r2.error)).toBeNull()
+    expect(catalogueProblem({ status: 0, message: 'x' })).toBeNull()
+    expect(catalogueProblem({ status: 400, message: 'x', details: { problem: 3 } })).toBeNull()
   })
 })

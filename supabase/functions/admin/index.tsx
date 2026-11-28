@@ -9,7 +9,9 @@ import { OVERVIEW_SQL } from './overviewQuery.ts'
 import { testEmailsFrom } from './overview.ts'
 import { MEMBERS_LIST_SQL, MEMBER_DETAIL_SQL } from './membersQuery.ts'
 import { TEAM_LIST_SQL, TEAM_GRANT_SQL, TEAM_REMOVE_SQL, TEAM_CHANGES_SQL } from './teamQuery.ts'
-import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams, activityParams, eventParams, contentParams, undoParams, decideResultFrom, undoFromJson } from './catalogueQuery.ts'
+import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams, activityParams, eventParams, contentParams, undoParams, decideResultFrom, undoFromJson, UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom } from './catalogueQuery.ts'
+import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
+import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
 import type { EventKind, StoredEvent } from './events.ts'
 
 const WELLNESS_BUCKET = 'make-a278ea32-wellness'
@@ -183,6 +185,22 @@ const app = createAdminApp({
     decideContent: async (actor, contentId, body) =>
       decideResultFrom((await asServiceRole(CONTENT_SQL, contentParams(actor, contentId, body)))[0]?.result),
     undoRun: async (actor, runId) => undoFromJson((await asServiceRole(UNDO_SQL, undoParams(actor, runId)))[0]?.result),
+    undoDecision: async (actor, target, ids) =>
+      undoDecisionResultFrom((await asServiceRole(UNDO_DECISION_SQL, undoDecisionParams(actor, target, ids)))[0]?.result),
+  },
+  catalogueRead: {
+    review: async () => (await asServiceRole(REVIEW_SQL, []))[0]?.result ?? null,
+    placeCard: async (id) => (await asServiceRole(PLACE_CARD_SQL, [id]))[0]?.result ?? null,
+    latestRun: async () => (await asServiceRole(LATEST_RUN_SQL, []))[0]?.result ?? null,
+  },
+  // Live photos, reviews and map from Google: nothing from Google is stored (placesLive.ts).
+  placesLive: {
+    placeSource: async (id) => placeSourceFrom((await asServiceRole(PLACE_SOURCE_SQL, [id]))[0]),
+    key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null,
+    fetch: globalThis.fetch,
+    reserve: async (kind, n, cap) =>
+      (await asServiceRole('select bestie.reserve_google_calls($1, $2::int, $3::int) as ok', [kind, n, cap]))[0]?.ok === true,
+    now: () => new Date(),
   },
   me: {
     displayName: async (id) => {

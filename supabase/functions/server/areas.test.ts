@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AREA_CENTRES, NEARBY_KM, centreOf, distanceKm, travelMin } from './areas'
+import { AREA_CENTRES, AREA_SHORT, NEARBY_KM, centreOf, distanceKm, nearestCentre, travelMin } from './areas'
 import { HOME_AREAS } from './join'
 
 describe('the area map', () => {
@@ -38,5 +38,17 @@ describe('the area map', () => {
   it('unknown areas have no centre', () => {
     expect(centreOf('Somewhere else')).toBeNull()
     expect(centreOf('Atlantis')).toBeNull()
+  })
+})
+
+describe('nearestCentre', () => {
+  it('names the closest area, its short name and the distance', async () => {
+    const { nearestCentre } = await import('./areas')
+    expect(nearestCentre({ lat: 25.07, lng: 55.145 })).toMatchObject({ area: 'Jumeirah Lake Towers (JLT)', short: 'JLT', km: 0 })
+  })
+  it('AREA_SHORT keeps plain names and takes the bracket when there is one', async () => {
+    const { AREA_SHORT } = await import('./areas')
+    expect(AREA_SHORT['Dubai Marina']).toBe('Dubai Marina')
+    expect(AREA_SHORT['Jumeirah Beach Residence (JBR)']).toBe('JBR')
   })
 })
