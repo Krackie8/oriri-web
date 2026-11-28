@@ -104,7 +104,7 @@ export function PhotoStrip({ state, listing, onRetry }: { state: LiveState; list
             {live.photos.map((p) => (
               <li key={p.url} className="min-w-0">
                 <img src={p.url} alt="" className="aspect-square w-full rounded-2xl object-cover" />
-                {p.by.length > 0 && <p className="mt-1 truncate text-sm text-wb-taupe">{p.by.join(', ')}</p>}
+                {p.by.length > 0 && <p className="mt-1 break-words text-sm text-wb-taupe">{p.by.join(', ')}</p>}
               </li>
             ))}
           </ul>

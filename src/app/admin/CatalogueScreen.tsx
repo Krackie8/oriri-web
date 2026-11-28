@@ -53,6 +53,7 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
   const viewRef = useRef(view)
   viewRef.current = view
   const opened = useRef(0)
+  const messageId = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const liveKept = useRef(new Map<string, Promise<Live>>())
 
@@ -106,7 +107,8 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
 
   const say = useCallback((text: string, undo: Message['undo']) => {
     if (timer.current) clearTimeout(timer.current)
-    const id = Date.now()
+    messageId.current += 1
+    const id = messageId.current
     setMessage({ text, undo, id })
     timer.current = setTimeout(() => setMessage((m) => (m?.id === id ? null : m)), MESSAGE_MS)
   }, [])
@@ -137,20 +139,30 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
       if (v.kind !== 'find') return null
       const current = v.find
       const before = finds.current
+      // Ren may go back or open another find while this is in flight: only move on if she's still here.
+      const stillHere = () => {
+        const now = viewRef.current
+        return now.kind === 'find' && now.opened === v.opened
+      }
       const a = await guarded(call)
       if (a.stale) return null
       const fresh = await reloadList(false)
       const after = fresh ? findsOf(fresh) : before.filter((f) => keyOf(f) !== keyOf(current))
       if (a.value.ok) {
         say(text, { of: undoOf, find: current })
-        open(nextFind(current, before, after))
+        if (stillHere()) open(nextFind(current, before, after))
         return null
       }
       const problem = catalogueProblem(a.value.error) ?? TRY_AGAIN
       // Decided elsewhere: it's no longer waiting, so move on and say why.
       if (fresh && !after.some((f) => keyOf(f) === keyOf(current))) {
         say(problem, null)
-        open(nextFind(current, before, after))
+        if (stillHere()) open(nextFind(current, before, after))
+        return null
+      }
+      // She has left the card, so its own problem line is gone: say it in the message instead.
+      if (!stillHere()) {
+        say(problem, null)
         return null
       }
       return problem
@@ -181,7 +193,7 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
   const ctx = useMemo<CardContext>(() => ({ client, guarded, live, decide }), [client, guarded, live, decide])
 
   const bar = message && (
-    <div role="status" className="fixed inset-x-0 top-0 z-40 bg-wb-ink px-4 py-3 text-white">
+    <div role="status" className="fixed inset-x-0 top-0 z-40 bg-wb-ink px-4 pb-3 pt-[max(env(safe-area-inset-top),12px)] text-white">
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-4">
         <p className="min-w-0 text-base break-words">{message.text}</p>
         {message.undo && (

@@ -34,7 +34,7 @@ export default function RejectSheet({ onCancel, onReject }: { onCancel: () => vo
         aria-modal="true"
         aria-labelledby="reject-q"
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-wb-paper px-6 pb-6 pt-5"
+        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-wb-paper px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-5"
       >
         <h2 id="reject-q" className="text-xl text-wb-ink">
           Why not this one?

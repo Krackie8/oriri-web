@@ -70,7 +70,7 @@ export function BottomBar({ children, problem }: { children: React.ReactNode; pr
     <>
       <div aria-hidden className="mt-10" style={{ height }} />
       <div ref={bar} className="fixed inset-x-0 bottom-0 z-10 border-t border-wb-sand bg-wb-paper">
-        <div className="mx-auto max-w-3xl px-6 pb-4 pt-3">
+        <div className="mx-auto max-w-3xl px-6 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
           {problem && (
             <p role="alert" className="mb-3 text-base text-wb-ink">
               {problem}

@@ -47,6 +47,10 @@ describe('placeApproveBody', () => {
       activities: [{ catalogueItemId: 'a1', approve: true, priceMinAed: 150, priceMaxAed: 200 }, { catalogueItemId: 'a2', approve: true }],
     })
   })
+  it('stored surrounding spaces are not a change', () => {
+    const spaced = { ...card, name: ' Core ', signals: [{ ...card.signals[0], text: 'Ladies-only mornings ' }] }
+    expect(placeApproveBody(spaced, both, placeDraftOf(spaced)).decision).toBe('approved')
+  })
   it('ignores changes to an unticked activity', () => {
     const d = placeDraftOf(card)
     d.acts.a2 = { min: '1', max: '2', mins: '' }

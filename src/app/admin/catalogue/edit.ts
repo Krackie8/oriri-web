@@ -64,12 +64,12 @@ export function placeApproveBody(card: PlaceCard, ticked: ReadonlySet<string>, d
   const edits: NonNullable<PlaceDecisionBody['edits']> = {}
   if (draft) {
     const name = draft.name.trim()
-    if (name !== card.name) edits.name = name
+    if (name !== card.name.trim()) edits.name = name
     const area = draft.area.trim()
-    if (area !== (card.areaText ?? '') && area !== '') edits.area = area
+    if (area !== (card.areaText ?? '').trim() && area !== '') edits.area = area
     const signals = card.signals
       .map((s) => ({ id: s.id, text: (draft.signals[s.id] ?? s.text).trim(), was: s.text }))
-      .filter((s) => s.text !== s.was)
+      .filter((s) => s.text !== s.was.trim())
       .map(({ id, text }) => ({ id, text }))
     if (signals.length) edits.signals = signals
   }
@@ -87,9 +87,9 @@ export function eventApproveBody(e: Pick<ListEvent, 'title' | 'timeNote' | 'ends
   const edits: NonNullable<EventDecisionBody['edits']> = {}
   if (draft) {
     const title = draft.title.trim()
-    if (title !== e.title) edits.title = title
+    if (title !== e.title.trim()) edits.title = title
     const timeNote = draft.timeNote.trim()
-    if (timeNote !== (e.timeNote ?? '') && timeNote !== '') edits.timeNote = timeNote
+    if (timeNote !== (e.timeNote ?? '').trim() && timeNote !== '') edits.timeNote = timeNote
     if (draft.endsOn !== (e.endsOn ?? '') && draft.endsOn !== '') edits.endsOn = draft.endsOn
   }
   return Object.keys(edits).length ? { decision: 'edited_approved', edits } : { decision: 'approved' }
