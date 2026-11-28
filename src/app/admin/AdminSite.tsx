@@ -4,6 +4,7 @@ import { adminClient } from '../wellness/functionClient/adminClient'
 import type { Overview } from '../wellness/functionClient/admin'
 import HomeScreen from './HomeScreen'
 import LoginScreen from './LoginScreen'
+import CatalogueScreen from './CatalogueScreen'
 import EventsScreen from './EventsScreen'
 import MembersScreen from './MembersScreen'
 import OverviewScreen from './OverviewScreen'
@@ -19,9 +20,10 @@ export default function AdminSite() {
   const [gen, setGen] = useState(0)
   const [me, setMe] = useState<MeResult>({ kind: 'pending' })
   const [firstName, setFirstName] = useState<string | null>(null)
-  const [screen, setScreen] = useState<'home' | 'overview' | 'members' | 'team' | 'events'>('home')
+  const [screen, setScreen] = useState<'home' | 'overview' | 'members' | 'team' | 'events' | 'catalogue'>('home')
   const [teamCount, setTeamCount] = useState<number | null>(null)
   const [eventsTile, setEventsTile] = useState<{ comingUp: number; bookings: number; fresh: boolean } | null>(null)
+  const [catalogueTotal, setCatalogueTotal] = useState<number | null>(null)
   const [numbers, setNumbers] = useState<Numbers>({ kind: 'loading' })
   const [menu, setMenu] = useState(false)
   // Counts session changes. A late answer for an older session is dropped.
@@ -55,6 +57,7 @@ export default function AdminSite() {
     setNumbers({ kind: 'loading' })
     setTeamCount(null)
     setEventsTile(null)
+    setCatalogueTotal(null)
     if (userId === null) {
       setScreen('home')
       setMenu(false)
@@ -117,6 +120,10 @@ export default function AdminSite() {
     void adminClient.events().then((r) => {
       if (live && g === genRef.current) setEventsTile(r.ok ? r.data.tile : null)
     })
+    // The Catalogue tile's count: the same total the list shows. Stays "Catalogue" if it fails.
+    void adminClient.catalogueReview().then((r) => {
+      if (live && g === genRef.current) setCatalogueTotal(r.ok ? r.data.total : null)
+    })
     return () => {
       live = false
     }
@@ -178,13 +185,16 @@ export default function AdminSite() {
         <TeamScreen currentGen={currentGen} />
       ) : screen === 'events' ? (
         <EventsScreen currentGen={currentGen} />
+      ) : screen === 'catalogue' ? (
+        <CatalogueScreen currentGen={currentGen} />
       ) : (
         <HomeScreen
           firstName={firstName}
           overview={current}
           teamCount={teamCount}
           eventsTile={eventsTile}
-          onOpen={(key) => (key === 'overview' || key === 'members' || key === 'team' || key === 'events') && setScreen(key)}
+          catalogueTotal={catalogueTotal}
+          onOpen={(key) => (key === 'overview' || key === 'members' || key === 'team' || key === 'events' || key === 'catalogue') && setScreen(key)}
         />
       )
   }

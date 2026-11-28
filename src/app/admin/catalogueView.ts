@@ -155,3 +155,51 @@ export function undoRunResult(r: { result?: string; rejected: number; restored: 
     ? `${base} 1 update was left because it's changed since.`
     : `${base} ${r.skipped.length} updates were left because they've changed since.`
 }
+
+/* ── List rows and card captions (Task 6) ── */
+const joinDots = (parts: (string | null | undefined)[]): string => parts.filter((p): p is string => !!p).join(' · ')
+
+/** "JLT · Reformer, Mat Pilates · 2.1 km": stored data only. */
+export function placeRowLine(p: { short: string | null; areaText: string | null; activities: string[]; km: number | null }): string {
+  return joinDots([p.short ?? p.areaText, p.activities.length ? p.activities.join(', ') : null, p.km === null ? null : `${p.km.toFixed(1)} km`])
+}
+
+export function activityRowLine(a: { placeName: string; priceMinAed: number; priceMaxAed: number; durationMin: number | null }): string {
+  return joinDots([a.placeName, priceLine(a)])
+}
+
+export function untilLine(endsOn: string): string {
+  return `until ${plainDayMonth(endsOn)}`
+}
+
+export function eventRowLine(e: { timeNote: string | null; endsOn: string | null; placeName: string | null }): string {
+  return joinDots([e.timeNote, e.endsOn ? untilLine(e.endsOn) : null, e.placeName])
+}
+
+export function contentRowLine(c: { kind: string; heldBecause: string | null }): string {
+  return joinDots([c.kind, c.heldBecause])
+}
+
+export type GroupKey = 'places' | 'activities' | 'events' | 'content'
+const GROUP_NOUNS: Record<GroupKey, [string, string]> = {
+  places: ['place', 'places'], activities: ['activity', 'activities'], events: ['event', 'events'], content: ['held', 'held'],
+}
+/** "1 of 6 places", counted within the group she is in. */
+export function positionLine(index: number, count: number, group: GroupKey): string {
+  const [one, many] = GROUP_NOUNS[group]
+  return `${index + 1} of ${count} ${count === 1 ? one : many}`
+}
+
+export function groupHeading(label: string, n: number): string {
+  return `${label} · ${n}`
+}
+
+/** "Saturday 28 Nov", by the Dubai day a run started. */
+export function runDay(startedAt: string): string {
+  return `${weekdayOf(startedAt)} ${dayMonth(startedAt)}`
+}
+
+/** The day a monthly Google cap resets (UTC month), as "2026-12-01". */
+export function nextMonthStart(now: Date): string {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10)
+}

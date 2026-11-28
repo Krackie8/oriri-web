@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   REJECT_CHIPS, approveLabel, distanceLine, doneMessage, foundLine, pausedLine, photosPausedLine, priceLine,
   runHeading, runLines, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
+  placeRowLine, activityRowLine, eventRowLine, untilLine, contentRowLine, positionLine, runDay, nextMonthStart, groupHeading,
 } from './catalogueView'
 
 // 28 Nov 2026 is a Saturday.
@@ -225,4 +226,40 @@ describe('undoRunResult', () => {
     expect(undoRunResult({ rejected: 0, restored: 0, skipped: [s[0]] })).toBe(
       "Run undone. 0 finds rejected, 0 updates put back. 1 update was left because it's changed since.")
   })
+})
+
+describe('list and card lines (Task 6)', () => {
+  it('a place row: area, activities, distance', () => {
+    expect(placeRowLine({ short: 'JLT', areaText: 'Cluster T', activities: ['Reformer', 'Mat Pilates'], km: 2.14 })).toBe('JLT · Reformer, Mat Pilates · 2.1 km')
+    expect(placeRowLine({ short: null, areaText: 'Cluster T', activities: [], km: null })).toBe('Cluster T')
+    expect(placeRowLine({ short: null, areaText: null, activities: [], km: null })).toBe('')
+  })
+  it('an activity row: its place and price', () => {
+    expect(activityRowLine({ placeName: 'Core', priceMinAed: 80, priceMaxAed: 95, durationMin: 45 })).toBe('Core · AED 80–95 per person · 45 min')
+  })
+  it('an event row: when, until, where', () => {
+    expect(eventRowLine({ timeNote: 'Fridays 7pm', endsOn: '2026-12-20', placeName: 'Core' })).toBe('Fridays 7pm · until 20 Dec · Core')
+    expect(eventRowLine({ timeNote: null, endsOn: null, placeName: null })).toBe('')
+  })
+  it('until reads the date as written', () => expect(untilLine('2026-12-01')).toBe('until 1 Dec'))
+  it('a content row: kind and why it was held', () => {
+    expect(contentRowLine({ kind: 'Video', heldBecause: 'Mentions a diet' })).toBe('Video · Mentions a diet')
+    expect(contentRowLine({ kind: 'Podcast', heldBecause: null })).toBe('Podcast')
+  })
+  it('the position within a group', () => {
+    expect(positionLine(0, 6, 'places')).toBe('1 of 6 places')
+    expect(positionLine(0, 1, 'places')).toBe('1 of 1 place')
+    expect(positionLine(1, 3, 'activities')).toBe('2 of 3 activities')
+    expect(positionLine(0, 1, 'events')).toBe('1 of 1 event')
+    expect(positionLine(0, 2, 'content')).toBe('1 of 2 held')
+  })
+  it("the run's day, in Dubai", () => {
+    expect(runDay(SAT_DUBAI_MORNING)).toBe('Saturday 28 Nov')
+    expect(runDay(SUN_DUBAI_EARLY)).toBe('Sunday 29 Nov')
+  })
+  it('the first of next month, in UTC', () => {
+    expect(nextMonthStart(new Date('2026-11-28T10:00:00Z'))).toBe('2026-12-01')
+    expect(nextMonthStart(new Date('2026-12-31T23:00:00Z'))).toBe('2027-01-01')
+  })
+  it('a group heading', () => expect(groupHeading('New places', 6)).toBe('New places · 6'))
 })

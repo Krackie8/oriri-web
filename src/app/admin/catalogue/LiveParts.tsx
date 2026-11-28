@@ -1,0 +1,157 @@
+/**
+ * The parts of a card that come live from Google: the photo strip, the map and the reviews.
+ * They load after the card; while they do, plain tiles keep their space.
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import type { Live, PlaceCard } from '../../wellness/functionClient/admin'
+import { distanceLine, nextMonthStart, pausedLine, photosPausedLine } from '../catalogueView'
+import { ExtLink, PILL, BLUSH, mapsLink, type CardContext } from './shared'
+
+export type LiveState = { kind: 'loading' } | { kind: 'ready'; live: Live }
+
+/** The place's Live answer, from the screen's kept copy when it has one. */
+export function useLive(ctx: CardContext, placeId: string | null): { state: LiveState; retry: () => void } {
+  const [state, setState] = useState<LiveState>({ kind: 'loading' })
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const ask = useCallback(
+    async (again: boolean) => {
+      if (!placeId) return
+      setState({ kind: 'loading' })
+      const live = await ctx.live(placeId, again)
+      if (alive.current && live) setState({ kind: 'ready', live })
+    },
+    [ctx, placeId],
+  )
+  useEffect(() => {
+    void ask(false)
+  }, [ask])
+  return { state, retry: () => void ask(true) }
+}
+
+export const listingOf = (card: Pick<PlaceCard, 'listingUrl'> | null, s: LiveState): string | null =>
+  card?.listingUrl ?? (s.kind === 'ready' && s.live.state === 'live' ? s.live.listingUrl : null)
+
+const Tile = ({ className = '' }: { className?: string }) => <div aria-hidden className={`rounded-2xl bg-wb-stone ${className}`} />
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-2xl border border-wb-sand bg-wb-shell px-5 py-4">{children}</div>
+}
+
+export function PhotoStrip({ state, listing, onRetry }: { state: LiveState; listing: string | null; onRetry: () => void }) {
+  if (state.kind === 'loading') {
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        <Tile className="aspect-square" />
+        <Tile className="aspect-square" />
+        <Tile className="aspect-square" />
+      </div>
+    )
+  }
+  const live = state.live
+  const listingLink = listing ? (
+    <p className="mt-2">
+      <ExtLink href={listing}>Google listing</ExtLink>
+    </p>
+  ) : null
+  switch (live.state) {
+    case 'notOnGoogle':
+      return null
+    case 'notConnected':
+      return (
+        <Note>
+          <p className="text-base text-wb-soft">Photos and reviews show here once Google is connected</p>
+          {listingLink}
+        </Note>
+      )
+    case 'unavailable':
+      return (
+        <Note>
+          <p role="alert" className="text-base text-wb-soft">
+            Photos and reviews didn't load. Try again.
+          </p>
+          <button type="button" onClick={onRetry} className={`mt-3 ${PILL}`} style={BLUSH}>
+            Try again
+          </button>
+        </Note>
+      )
+    case 'paused':
+      return (
+        <Note>
+          <p className="text-base text-wb-soft">{pausedLine(live.until)}</p>
+          {listingLink}
+        </Note>
+      )
+    case 'live':
+      if (live.photosPaused) {
+        return (
+          <Note>
+            <p className="text-base text-wb-soft">{photosPausedLine(nextMonthStart(new Date()))}</p>
+            {listingLink}
+          </Note>
+        )
+      }
+      if (live.photos.length === 0) return null
+      return (
+        <div>
+          <p className="mb-2 text-right text-sm text-wb-taupe">live, from Google</p>
+          <ul className="grid grid-cols-3 gap-2">
+            {live.photos.map((p) => (
+              <li key={p.url} className="min-w-0">
+                <img src={p.url} alt="" className="aspect-square w-full rounded-2xl object-cover" />
+                {p.by.length > 0 && <p className="mt-1 truncate text-sm text-wb-taupe">{p.by.join(', ')}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+  }
+}
+
+export function MapPart({ card, state }: { card: Pick<PlaceCard, 'position' | 'nearest'>; state: LiveState }) {
+  const image = state.kind === 'ready' && state.live.state === 'live' ? state.live.mapImage : null
+  return (
+    <div>
+      {state.kind === 'loading' && card.position ? (
+        <Tile className="h-32 w-full" />
+      ) : image ? (
+        <img src={image} alt="Map of where it is" className="h-32 w-full rounded-2xl object-cover" />
+      ) : card.position ? (
+        <ExtLink href={mapsLink(card.position)}>Open in Google Maps</ExtLink>
+      ) : null}
+      <p className="mt-2 text-base text-wb-ink">{distanceLine(card.position ? card.nearest : null)}</p>
+      {!card.position && <p className="text-sm text-wb-soft">A place needs a map position before it can be approved.</p>}
+    </div>
+  )
+}
+
+export function Reviews({ state, listing }: { state: LiveState; listing: string | null }) {
+  if (state.kind === 'loading') return <Tile className="mt-4 h-24 w-full" />
+  const live = state.live
+  if (live.state !== 'live' || live.reviews.length === 0) return null
+  return (
+    <div className="mt-6">
+      <p className="text-sm text-wb-taupe">Reviews from Google, newest that mention women, staff or atmosphere first</p>
+      <ul className="mt-3 space-y-4">
+        {live.reviews.map((r, i) => (
+          <li key={i}>
+            <p className="text-base text-wb-ink break-words">“{r.text}”</p>
+            <p className="mt-1 text-sm text-wb-taupe">
+              {[r.author, r.when, 'from Google'].filter(Boolean).join(' · ')}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {listing && (
+        <p className="mt-4">
+          <ExtLink href={listing}>See all reviews on Google</ExtLink>
+        </p>
+      )}
+    </div>
+  )
+}
