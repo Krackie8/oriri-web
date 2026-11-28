@@ -1,6 +1,6 @@
 # The Saturday sweep (design)
 
-**Date:** 2026-11-28 · **Status:** draft, awaiting Khairul's approval · **Part of:** #100 piece 4, step 3 (day plan revamp, step 2)
+**Date:** 2026-11-28 · **Status:** approved by Khairul, 2026-11-28 · **Part of:** #100 piece 4, step 3 (day plan revamp, step 2)
 **Builds on:**
 - `2026-11-22-day-plan-revamp-design.md` (the Catalogue, the sweep's first shape);
 - `2026-11-27-catalogue-review-design.md` (the data shape, DEC-023);
