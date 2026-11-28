@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { itemMeta } from './swapView'
+import type { SwapOption } from '../functionClient'
+
+const base: SwapOption = {
+  catalogueItemId: 'c1', slug: 'yoga', title: 'Yoga', pillars: ['move'], minutes: 60, costAed: 120, light: false, outdoor: false, why: 'Fits your budget.',
+}
 
 describe('itemMeta', () => {
   it('shows time and light, never a price', () => {
-    const base = { minutes: 60, light: false, costAed: 120 }
     expect(itemMeta(base)).toBe('1 hr')
-    expect(itemMeta({ ...base, costAed: 0 })).not.toMatch(/AED|Free/)
-    expect(itemMeta({ ...base, minutes: 30, light: true })).toBe('30 min · light')
+    const free: SwapOption = { ...base, costAed: 0 }
+    expect(itemMeta(free)).not.toMatch(/AED|free/i)
+    expect(itemMeta(base)).not.toMatch(/AED|free|120/i)
+    const light: SwapOption = { ...base, minutes: 30, light: true }
+    expect(itemMeta(light)).toBe('30 min · light')
   })
 })

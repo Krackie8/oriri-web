@@ -131,7 +131,7 @@ describe('why lines and prices (DEC-026)', () => {
       for (const minutes of DURATIONS)
         for (const budget of [0, 100, 500]) {
           const whys = plan({ energy, minutes, budget }).items.map((x) => x.reason)
-          for (const w of whys) expect(w).not.toMatch(/AED \d|Free/)
+          for (const w of whys) expect(w).not.toMatch(/AED|free/i)
         }
     const p = plan({ budget: 500, minutes: 240 })
     expect(p.items.some((x) => x.reason.includes('Fits your budget.'))).toBe(true)
