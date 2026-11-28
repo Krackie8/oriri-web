@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Live, PlaceCard } from '../../wellness/functionClient/admin'
-import { distanceLine, nextMonthStart, pausedLine, photosPausedLine } from '../catalogueView'
+import { NO_PHOTOS_LINE, NO_REVIEWS_LINE, distanceLine, nextMonthStart, pausedLine, photosPausedLine } from '../catalogueView'
 import { ExtLink, PILL, BLUSH, mapsLink, type CardContext } from './shared'
 
 export type LiveState = { kind: 'loading' } | { kind: 'ready'; live: Live }
@@ -96,7 +96,14 @@ export function PhotoStrip({ state, listing, onRetry }: { state: LiveState; list
           </Note>
         )
       }
-      if (live.photos.length === 0) return null
+      if (live.photos.length === 0) {
+        return (
+          <Note>
+            <p className="text-base text-wb-soft">{NO_PHOTOS_LINE}</p>
+            {listingLink}
+          </Note>
+        )
+      }
       return (
         <div>
           <p className="mb-2 text-right text-sm text-wb-taupe">live, from Google</p>
@@ -133,7 +140,8 @@ export function MapPart({ card, state }: { card: Pick<PlaceCard, 'position' | 'n
 export function Reviews({ state, listing }: { state: LiveState; listing: string | null }) {
   if (state.kind === 'loading') return <Tile className="mt-4 h-24 w-full" />
   const live = state.live
-  if (live.state !== 'live' || live.reviews.length === 0) return null
+  if (live.state !== 'live') return null
+  if (live.reviews.length === 0) return <p className="mt-6 text-base text-wb-soft">{NO_REVIEWS_LINE}</p>
   return (
     <div className="mt-6">
       <p className="text-sm text-wb-taupe">Reviews from Google, newest that mention women, staff or atmosphere first</p>

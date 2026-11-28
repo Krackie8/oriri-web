@@ -143,6 +143,11 @@ export function pausedLine(until: string): string {
   return `Photos and reviews are paused until ${plainDayMonth(until)}, to keep Google free.`
 }
 
+/** Said in the photo strip's place when Google has no photos for a place. */
+export const NO_PHOTOS_LINE = 'No photos on Google yet'
+/** Said under "How it feels" when Google has no reviews for a place. */
+export const NO_REVIEWS_LINE = 'No reviews on Google yet'
+
 export function photosPausedLine(until: string): string {
   return `Photos are paused until ${plainDayMonth(until)}, to keep Google free.`
 }

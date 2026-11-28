@@ -44,9 +44,27 @@ const WORDS = new RegExp(`\\b(?:${REVIEW_WORDS.join('|')})\\b`, 'i')
 
 export const mentions = (text: string): boolean => WORDS.test(text)
 
-/** Reviews that mention a review word first, then the rest; each part keeps Google's order. */
-export function orderReviews<T extends { mentions: boolean }>(rs: T[]): T[] {
-  return [...rs.filter((r) => r.mentions), ...rs.filter((r) => !r.mentions)]
+/**
+ * Reviews that mention a review word first, then the rest. Within each part the newest comes first
+ * (`at` is the publish time in ms); reviews with no time go last in their part, in Google's order.
+ */
+export function orderReviews<T extends { mentions: boolean; at?: number | null }>(rs: T[]): T[] {
+  const newestFirst = (a: T, b: T): number => {
+    const x = a.at ?? null
+    const y = b.at ?? null
+    if (x === null && y === null) return 0
+    if (x === null) return 1
+    if (y === null) return -1
+    return y - x
+  }
+  return [...rs.filter((r) => r.mentions).sort(newestFirst), ...rs.filter((r) => !r.mentions).sort(newestFirst)]
+}
+
+/** Google's RFC 3339 publishTime as milliseconds, or null when absent or unreadable. */
+export function publishedAt(v: unknown): number | null {
+  if (typeof v !== 'string') return null
+  const t = Date.parse(v)
+  return Number.isFinite(t) ? t : null
 }
 
 /** Maps the PLACE_SOURCE_SQL row (numerics arrive as strings). */
@@ -117,12 +135,12 @@ export async function liveFor(
       return { state: 'unavailable' }
     }
 
-    const reviews: LiveReview[] = []
+    const reviews: (LiveReview & { at: number | null })[] = []
     for (const raw of Array.isArray(d.reviews) ? d.reviews : []) {
       const r = rec(raw)
       const text = str(rec(r.text).text) ?? str(rec(r.originalText).text)
       if (!text) continue
-      reviews.push({ text, author: str(rec(r.authorAttribution).displayName) ?? '', when: str(r.relativePublishTimeDescription) ?? '', mentions: mentions(text) })
+      reviews.push({ text, author: str(rec(r.authorAttribution).displayName) ?? '', when: str(r.relativePublishTimeDescription) ?? '', mentions: mentions(text), at: publishedAt(r.publishTime) })
     }
 
     const wanted = (Array.isArray(d.photos) ? d.photos : []).map(rec).filter((p) => str(p.name)).slice(0, MAX_PHOTOS)
@@ -148,9 +166,9 @@ export async function liveFor(
         const at = `${pos.lat},${pos.lng}`
         mapJob = (async () => {
           try {
-            const res = await ok(`https://maps.googleapis.com/maps/api/staticmap?center=${at}&zoom=15&size=640x240&scale=2&markers=${at}&key=${encodeURIComponent(key)}`)
+            const res = await ok(`https://maps.googleapis.com/maps/api/staticmap?center=${at}&zoom=15&size=640x240&scale=1&format=jpg&markers=${at}&key=${encodeURIComponent(key)}`)
             const bytes = new Uint8Array(await Promise.race([res.arrayBuffer(), aborted]))
-            return bytes.length ? `data:image/png;base64,${toBase64(bytes)}` : null
+            return bytes.length ? `data:image/jpeg;base64,${toBase64(bytes)}` : null
           } catch { return null }
         })()
       } else mapPaused = true
@@ -159,7 +177,7 @@ export async function liveFor(
     const [photos, mapImage] = await Promise.all([photoJob, mapJob])
     return {
       state: 'live', photosPaused, mapPaused, photos,
-      reviews: orderReviews(reviews).slice(0, MAX_REVIEWS), mapImage, listingUrl: str(d.googleMapsUri),
+      reviews: orderReviews(reviews).slice(0, MAX_REVIEWS).map(({ at: _at, ...r }) => r), mapImage, listingUrl: str(d.googleMapsUri),
     }
   } finally {
     clearTimeout(timer)

@@ -99,7 +99,8 @@ export function ActivityPrice({ a }: { a: Pick<CardActivity, 'priceMinAed' | 'pr
 
 /** The venue's own signals, then Google's reviews. */
 export function HowItFeels({ card, live, listing }: { card: PlaceCard; live: LiveState; listing: string | null }) {
-  const hasReviews = live.kind === 'loading' || (live.live.state === 'live' && live.live.reviews.length > 0)
+  // Once Google has answered, "How it feels" stays for as long as the answer is live: even with no reviews it says so.
+  const hasReviews = live.kind === 'loading' || live.live.state === 'live'
   if (card.signals.length === 0 && !hasReviews) return null
   return (
     <section className="mt-8">

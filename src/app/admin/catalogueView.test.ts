@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   REJECT_CHIPS, approveLabel, distanceLine, doneMessage, foundLine, pausedLine, photosPausedLine, priceLine,
   runHeading, runLines, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
-  placeRowLine, activityRowLine, eventRowLine, untilLine, contentRowLine, positionLine, runDay, nextMonthStart, groupHeading,
+  placeRowLine, activityRowLine, eventRowLine, untilLine, contentRowLine, positionLine, runDay, nextMonthStart, groupHeading, NO_PHOTOS_LINE, NO_REVIEWS_LINE,
 } from './catalogueView'
 
 // 28 Nov 2026 is a Saturday.
@@ -262,4 +262,11 @@ describe('list and card lines (Task 6)', () => {
     expect(nextMonthStart(new Date('2026-12-31T23:00:00Z'))).toBe('2027-01-01')
   })
   it('a group heading', () => expect(groupHeading('New places', 6)).toBe('New places · 6'))
+})
+
+describe('empty Google lines', () => {
+  it('say plainly that Google has none yet', () => {
+    expect(NO_PHOTOS_LINE).toBe('No photos on Google yet')
+    expect(NO_REVIEWS_LINE).toBe('No reviews on Google yet')
+  })
 })

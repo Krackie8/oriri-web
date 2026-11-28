@@ -3,13 +3,14 @@
  * - After a decision the next find opens (same group, then the next group); with nothing left, the list.
  * - The list is asked for again after every decision and every undo, so the count is always the server's.
  * - A dark message confirms each decision for 8 seconds, with Undo.
- * - Each place's live Google answer is kept in memory while the screen is mounted; reopening a card
- *   makes no call. Only Try again (after "didn't load") asks again. Nothing goes to browser storage.
+ * - Each place's live Google answer is kept in memory for the signed-in session (see liveKept), even
+ *   across leaving and coming back; reopening a card makes no call. Only Try again (after "didn't load") asks again. Nothing goes to browser storage.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { adminClient } from '../wellness/functionClient/adminClient'
 import { catalogueProblem, type AdminClient, type LatestRun, type Live, type ReviewList, type UndoIds, type UndoTarget } from '../wellness/functionClient/admin'
 import { positionLine, toReviewLine } from './catalogueView'
+import { keptLive } from './catalogue/liveKept'
 import ActivityCardView from './catalogue/ActivityCardView'
 import ContentCardView from './catalogue/ContentCardView'
 import EventCardView from './catalogue/EventCardView'
@@ -55,7 +56,7 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
   const opened = useRef(0)
   const messageId = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const liveKept = useRef(new Map<string, Promise<Live>>())
+  const undoing = useRef(false)
 
   useEffect(() => {
     alive.current = true
@@ -110,7 +111,11 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
     messageId.current += 1
     const id = messageId.current
     setMessage({ text, undo, id })
-    timer.current = setTimeout(() => setMessage((m) => (m?.id === id ? null : m)), MESSAGE_MS)
+    timer.current = setTimeout(() => {
+      // An undo that is still on its way keeps the message until it answers.
+      if (undoing.current) return
+      setMessage((m) => (m?.id === id ? null : m))
+    }, MESSAGE_MS)
   }, [])
 
   const open = useCallback((f: Find | null) => {
@@ -122,10 +127,11 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
   const live = useCallback(
     async (placeId: string, again = false): Promise<Live | null> => {
       const g = currentGen()
-      let kept = again ? undefined : liveKept.current.get(placeId)
+      const store = keptLive(g)
+      let kept = again ? undefined : store.get(placeId)
       if (!kept) {
         kept = client.placeLive(placeId).then((r) => (r.ok ? r.data : UNAVAILABLE), () => UNAVAILABLE)
-        liveKept.current.set(placeId, kept)
+        store.set(placeId, kept)
       }
       const answer = await kept
       return alive.current && g === currentGen() ? answer : null
@@ -146,13 +152,16 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
       }
       const a = await guarded(call)
       if (a.stale) return null
-      const fresh = await reloadList(false)
-      const after = fresh ? findsOf(fresh) : before.filter((f) => keyOf(f) !== keyOf(current))
       if (a.value.ok) {
+        // Say so and move on at once; the list is refreshed behind her, and the count is the server's.
+        const after = before.filter((f) => keyOf(f) !== keyOf(current))
         say(text, { of: undoOf, find: current })
         if (stillHere()) open(nextFind(current, before, after))
+        void reloadList(false)
         return null
       }
+      const fresh = await reloadList(false)
+      const after = fresh ? findsOf(fresh) : before.filter((f) => keyOf(f) !== keyOf(current))
       const problem = catalogueProblem(a.value.error) ?? TRY_AGAIN
       // Decided elsewhere: it's no longer waiting, so move on and say why.
       if (fresh && !after.some((f) => keyOf(f) === keyOf(current))) {
@@ -174,10 +183,12 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
     const m = message
     if (!m?.undo || undoBusy) return
     setUndoBusy(true)
+    undoing.current = true
     const [target, ids] = undoArgs(m.undo.of)
     const a = await guarded(() => client.undoDecision(target, ids))
-    if (a.stale) return
+    undoing.current = false
     setUndoBusy(false)
+    if (a.stale) return
     if (!a.value.ok) {
       say(catalogueProblem(a.value.error) ?? TRY_AGAIN, null)
       void reloadList(false)

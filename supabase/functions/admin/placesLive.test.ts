@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
-import { GOOGLE_CAPS, PLACE_SOURCE_SQL, getPlaceLive, liveFor, mentions, orderReviews, placeSourceFrom, type LiveDeps } from './placesLive'
+import { GOOGLE_CAPS, PLACE_SOURCE_SQL, getPlaceLive, liveFor, mentions, orderReviews, placeSourceFrom, publishedAt, type LiveDeps } from './placesLive'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const KEY = 'SECRET-KEY-123'
 const POS = { lat: 25.07, lng: 55.145 }
-const PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
+const PNG = new Uint8Array([255, 216, 255, 224, 1, 2, 3])
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -65,9 +65,30 @@ describe('mentions and orderReviews', () => {
     expect(mentions('unsafe')).toBe(false)
     expect(mentions('Great coffee')).toBe(false)
   })
-  it('puts mentioning reviews first and keeps order otherwise', () => {
+  it('puts mentioning reviews first and keeps Google order when there are no times', () => {
     const rs = ['Great coffee', 'Staff were lovely', 'Nice', 'LADIES only mornings'].map((text) => ({ text, author: 'a', when: 'w', mentions: mentions(text) }))
     expect(orderReviews(rs).map((r) => r.text)).toEqual(['Staff were lovely', 'LADIES only mornings', 'Great coffee', 'Nice'])
+  })
+})
+
+describe('newest first', () => {
+  const r = (text: string, at: number | null) => ({ text, mentions: mentions(text), at })
+  it('sorts each part newest first, undated last in Google order', () => {
+    const rs = [r('old', 1), r('undated one', null), r('new', 9), r('staff old', 2), r('undated two', null), r('staff new', 8), r('mid', 5)]
+    expect(orderReviews(rs).map((x) => x.text)).toEqual(['staff new', 'staff old', 'new', 'mid', 'old', 'undated one', 'undated two'])
+  })
+  it('reads RFC 3339 times and ignores anything else', () => {
+    expect(publishedAt('2026-11-01T10:00:00.123456Z')).toBe(Date.parse('2026-11-01T10:00:00Z') + 123)
+    expect(publishedAt('nope')).toBeNull()
+    expect(publishedAt(undefined)).toBeNull()
+  })
+  it('orders the returned reviews by publishTime and does not return it', async () => {
+    const at = (text: string, publishTime?: string) => ({ text: { text }, authorAttribution: { displayName: 'a' }, relativePublishTimeDescription: 'w', publishTime })
+    const f = fakeFetch({ details: () => json({ reviews: [at('a', '2026-01-01T00:00:00Z'), at('b'), at('c', '2026-06-01T00:00:00Z')] }) })
+    const live = await liveFor('X', null, KEY, f.fn, { reserve: fakeReserve().fn, now: NOW })
+    if (live.state !== 'live') throw new Error('not live')
+    expect(live.reviews.map((x) => x.text)).toEqual(['c', 'a', 'b'])
+    expect(Object.keys(live.reviews[0]).sort()).toEqual(['author', 'mentions', 'text', 'when'])
   })
 })
 
@@ -99,13 +120,13 @@ describe('liveFor', () => {
     expect(f.calls[0].headers['X-Goog-Api-Key']).toBe(KEY)
     expect(f.calls[0].headers['X-Goog-FieldMask']).toBe('photos,reviews,googleMapsUri')
     expect(f.calls.find((c) => c.url.includes('/media?'))!.url).toContain('/v1/places/X/photos/P0/media?maxWidthPx=800&skipHttpRedirect=true')
-    expect(f.calls.find((c) => c.url.includes('staticmap'))!.url).toContain('center=25.07,55.145&zoom=15&size=640x240&scale=2&markers=25.07,55.145&key=')
+    expect(f.calls.find((c) => c.url.includes('staticmap'))!.url).toContain('center=25.07,55.145&zoom=15&size=640x240&scale=1&format=jpg&markers=25.07,55.145&key=')
     expect(JSON.stringify(live)).not.toContain(KEY)
     expect(live).toMatchObject({ state: 'live', photosPaused: false, mapPaused: false, listingUrl: 'https://maps.google.com/?cid=1' })
     if (live.state !== 'live') throw new Error('not live')
     expect(live.photos).toHaveLength(3)
     expect(live.photos[0]).toEqual({ url: 'https://lh3.example/P0', by: ['Person 0'] })
-    expect(live.mapImage).toBe(`data:image/png;base64,${b64(PNG)}`)
+    expect(live.mapImage).toBe(`data:image/jpeg;base64,${b64(PNG)}`)
     expect(live.reviews.map((x) => x.text)).toEqual(['Staff were lovely', 'LADIES only mornings', 'Great coffee'])
     expect(live.reviews[0]).toEqual({ text: 'Staff were lovely', author: 'B', when: '2 weeks ago', mentions: true })
     expect(r.log).toEqual([{ kind: 'details', n: 1, cap: 900 }, { kind: 'photo', n: 3, cap: 900 }, { kind: 'map', n: 1, cap: 9000 }])
