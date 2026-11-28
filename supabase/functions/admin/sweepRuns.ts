@@ -72,7 +72,7 @@ left join lateral (
   order by r.decided_at desc, r.id desc limit 1
 ) lr on true
 where coalesce(lr.reason, '') <> 'bad_run'
-  and not (p.status = 'rejected' and lr.reason = 'closed')`
+  and not (p.status = 'rejected' and coalesce(lr.reason, '') = 'closed')`
 
 /** $1 limit. Approved places not read for 7 days, oldest first, with their approved activities. */
 export const DUE_SQL = `select p.id as "placeId", p.name, p.website,
@@ -126,16 +126,23 @@ export function domainOf(website: string | null | undefined): string | null {
 
 export type KnownRow = { name: string; website: string | null }
 
-export function isKnown(c: Candidate, rows: KnownRow[]): boolean {
-  const domain = domainOf(c.website)
-  const name = normaliseName(c.name)
-  return rows.some((r) =>
-    (domain !== null && domainOf(r.website) === domain) || (name !== '' && normaliseName(r.name) === name))
+export function knownFrom(cs: Candidate[], rows: KnownRow[]): boolean[] {
+  const domains = new Set<string>()
+  const names = new Set<string>()
+  for (const r of rows) {
+    const d = domainOf(r.website)
+    if (d !== null) domains.add(d)
+    const n = normaliseName(r.name)
+    if (n !== '') names.add(n)
+  }
+  return cs.map((c) => {
+    const d = domainOf(c.website)
+    const n = normaliseName(c.name)
+    return (d !== null && domains.has(d)) || (n !== '' && names.has(n))
+  })
 }
 
-export function knownFrom(cs: Candidate[], rows: KnownRow[]): boolean[] {
-  return cs.map((c) => isKnown(c, rows))
-}
+export const isKnown = (c: Candidate, rows: KnownRow[]): boolean => knownFrom([c], rows)[0]
 
 export function areaCountsFrom(rows: unknown): { area: string; members: number }[] {
   if (!Array.isArray(rows)) return []
@@ -184,6 +191,7 @@ export function parseFinish(body: unknown): RunFinish | string {
     sources[k] = v
   }
   if (!isCount(b.reads)) return 'reads must be a whole number, 0 or more'
+  if (Object.keys(sources).length === 0) return 'sources must name at least one source'
   const out: RunFinish = { counts, sources, reads: b.reads }
   if (b.error !== undefined && b.error !== null) {
     if (typeof b.error !== 'string') return 'error must be text'

@@ -43,7 +43,6 @@ describe('runStatus', () => {
   })
   it('is done otherwise, including no sources and a mix', () => {
     expect(runStatus(finish)).toBe('done')
-    expect(runStatus({ ...finish, sources: {} })).toBe('done')
     expect(runStatus({ ...finish, sources: { google: 'failed', web: 'ok' } })).toBe('done')
   })
   it('writes status failed into the statement params when all sources failed', () => {
@@ -64,6 +63,12 @@ describe('POST /runs', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ runId: RUN })
     expect(deps.openRun).toHaveBeenCalledWith('claude-x')
+  })
+  it('400 for a body that is not JSON', async () => {
+    const deps = mkDeps()
+    const res = await build(deps).request('/runs', { method: 'POST', headers: { Authorization: 'Bearer tok' }, body: 'x' })
+    expect(res.status).toBe(400)
+    expect(deps.openRun).not.toHaveBeenCalled()
   })
   it('400 without a usable model', async () => {
     const deps = mkDeps()
@@ -101,6 +106,11 @@ describe('POST /runs/:runId/finish', () => {
     for (const bad of [{ sources: { google: 'meh' } }, { sources: 'ok' }, { reads: 1.2 }, { reads: -1 }, { error: 5 }, { error: 'x'.repeat(501) }]) {
       expect((await call(build(deps), 'POST', path, { ...finish, ...bad })).status).toBe(400)
     }
+    expect(deps.finishRun).not.toHaveBeenCalled()
+  })
+  it('400 for empty sources, with no dep call', async () => {
+    const deps = mkDeps()
+    expect((await call(build(deps), 'POST', path, { ...finish, sources: {} })).status).toBe(400)
     expect(deps.finishRun).not.toHaveBeenCalled()
   })
   it('400 for a body that is not JSON', async () => {
