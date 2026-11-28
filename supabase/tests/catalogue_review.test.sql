@@ -88,7 +88,10 @@ select pg_temp.check((select catalogue_item_id is null and created_at is not nul
 insert into bestie.places (id, source, source_id, name, source_url) values
   ('00000000-0000-0000-0000-00000000e0e2', 'manual', 'cr-2', 'No Coords', 'https://example.test/p');
 select pg_temp.check((select lat is null and lng is null and opening_hours is null and reviewed_at is null from bestie.places where id = '00000000-0000-0000-0000-00000000e0e2'), 'a pending place may have no coordinates');
-select pg_temp.raises($q$update bestie.places set status = 'approved' where id = '00000000-0000-0000-0000-00000000e0e2'$q$, '23514', 'approving a place with no coordinates is refused');
+-- The sweep (2026-11-29) dropped places_approved_has_coords: Google coordinates are cleared after 30 days, status kept.
+update bestie.places set status = 'approved' where id = '00000000-0000-0000-0000-00000000e0e2';
+select pg_temp.check((select status = 'approved' and lat is null from bestie.places where id = '00000000-0000-0000-0000-00000000e0e2'), 'approving a place with no coordinates is allowed');
+update bestie.places set status = 'pending' where id = '00000000-0000-0000-0000-00000000e0e2';
 select pg_temp.raises($q$insert into bestie.places (source, source_id, name, lat, lng) values ('manual', 'cr-3', 'X', 95, 55)$q$, '23514', 'a latitude out of range is still refused');
 update bestie.places set lat = 25.1, lng = 55.1, status = 'approved' where id = '00000000-0000-0000-0000-00000000e0e2';
 select pg_temp.check((select status = 'approved' from bestie.places where id = '00000000-0000-0000-0000-00000000e0e2'), 'a place with coordinates can be approved');
@@ -338,7 +341,7 @@ insert into bestie.catalogue_changes (run_id, place_id, field, old_value, new_va
   ('00000000-0000-0000-0000-00000000e0c3', '00000000-0000-0000-0000-00000000e0e7', 'name', '"Old Steady"', '"Steady Studio"');
 select max(id) as base from bestie.catalogue_reviews \gset
 select pg_temp.check(bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e0a1', '00000000-0000-0000-0000-00000000e0c3')
-  = '{"result": "undone", "rejected": 1, "restored": 1, "skipped": []}'::jsonb, 'undo with an activity and a change on one place returns undone, 1, 1');
+  = '{"result": "undone", "rejected": 1, "restored": 1, "skipped": [], "held": 0}'::jsonb, 'undo with an activity and a change on one place returns undone, 1, 1');
 select pg_temp.check((select name = 'Old Steady' from bestie.places where id = '00000000-0000-0000-0000-00000000e0e7'), 'the place name is back');
 select pg_temp.check((select r.reason = 'bad_run' and r.target = 'place_activity' and pa.status = 'rejected'
   from bestie.catalogue_reviews r join bestie.place_activities pa on pa.place_id = r.place_id and pa.catalogue_item_id = r.catalogue_item_id
@@ -364,8 +367,8 @@ select pg_temp.check((select price_min_aed = 130 and price_max_aed = 220 from be
   where place_id = '00000000-0000-0000-0000-00000000e0e9' and catalogue_item_id = (select id from bestie.catalogue_items where slug = 'reformer')), 'both bounds are left as they are');
 select pg_temp.check((select status = 'undone' from bestie.catalogue_runs where id = '00000000-0000-0000-0000-00000000e0c4'), 'the price run is marked undone');
 
--- A run closed a place, then its position was cleared: putting it back to approved would break
--- places_approved_has_coords, so that change is skipped and the rest of the undo goes ahead.
+-- A run closed a place whose position was since cleared: with places_approved_has_coords gone (sweep,
+-- 2026-11-29) the status restore goes ahead like any other.
 insert into bestie.catalogue_runs (id, model, status, finished_at) values ('00000000-0000-0000-0000-00000000e0c5', 'test-model', 'done', now());
 insert into bestie.places (id, source, source_id, name, lat, lng, area, status) values
   ('00000000-0000-0000-0000-00000000e0ea', 'manual', 'cr-10', 'New Name', null, null, 'JLT', 'closed');
@@ -374,11 +377,9 @@ insert into bestie.catalogue_changes (run_id, place_id, field, old_value, new_va
   ('00000000-0000-0000-0000-00000000e0c5', '00000000-0000-0000-0000-00000000e0ea', 'name', '"Old Name"', '"New Name"');
 create temp table undo_status as
   select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e0a1', '00000000-0000-0000-0000-00000000e0c5') as r;
-select pg_temp.check((select r->>'result' = 'undone' and (r->>'restored')::int = 1
-  and r->'skipped' = (select jsonb_build_array(jsonb_build_object('change_id', id, 'field', 'status')) from bestie.catalogue_changes
-                      where run_id = '00000000-0000-0000-0000-00000000e0c5' and field = 'status')
-  from undo_status), 'a status restore that breaks a check is skipped and the undo still returns undone');
-select pg_temp.check((select status = 'closed' and name = 'Old Name' from bestie.places where id = '00000000-0000-0000-0000-00000000e0ea'), 'the place stays closed and its name is back');
+select pg_temp.check((select r->>'result' = 'undone' and (r->>'restored')::int = 2 and jsonb_array_length(r->'skipped') = 0
+  from undo_status), 'a status restore on a place with no coordinates now goes ahead');
+select pg_temp.check((select status = 'approved' and name = 'Old Name' and lat is null from bestie.places where id = '00000000-0000-0000-0000-00000000e0ea'), 'the place is approved again and its name is back');
 select pg_temp.check((select status = 'undone' from bestie.catalogue_runs where id = '00000000-0000-0000-0000-00000000e0c5'), 'the status run is marked undone');
 
 -- A plain approved decision that carries edits is applied and logged as edited_approved.

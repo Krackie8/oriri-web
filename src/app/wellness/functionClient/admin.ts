@@ -127,7 +127,7 @@ export interface EventDecisionBody { decision: Decision; reason?: RejectReason; 
   edits?: { title?: string; timeNote?: string; endsOn?: string } }
 export interface ContentDecisionBody { decision: 'released' | 'removed'; note?: string }
 export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning' | 'notFound'
-  rejected: number; restored: number; skipped: { changeId: number; field: string }[] }
+  rejected: number; restored: number; skipped: { changeId: number; field: string }[]; held?: number }
 export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
 export interface UndoIds { placeId?: string; itemId?: string; contentId?: string }
 

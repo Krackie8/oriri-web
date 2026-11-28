@@ -29,7 +29,7 @@ export interface ContentDecisionBody { decision: 'released' | 'removed'; note?: 
 export type DecideResult = 'decided' | 'notPending' | 'notHeld' | 'needsActivity' | 'activitiesMismatch'
   | 'noPosition' | 'placeNotApproved' | 'notFound'
 export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning' | 'notFound'
-  rejected: number; restored: number; skipped: { changeId: number; field: string }[] }
+  rejected: number; restored: number; skipped: { changeId: number; field: string }[]; held?: number }
 
 export type UndoDecisionResult = 'undone' | 'alreadyUndone' | 'tooLate' | 'notYours' | 'changedSince' | 'notFound'
 export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'

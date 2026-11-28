@@ -60,10 +60,14 @@ describe('results', () => {
   })
   it('undo snake_case comes back camelCase', () => {
     expect(undoFromJson({ result: 'undone', rejected: 2, restored: 1, skipped: [{ change_id: 7, field: 'name' }] }))
-      .toEqual({ result: 'undone', rejected: 2, restored: 1, skipped: [{ changeId: 7, field: 'name' }] })
+      .toEqual({ result: 'undone', rejected: 2, restored: 1, skipped: [{ changeId: 7, field: 'name' }], held: 0 })
+  })
+  it('undo reads held, and defaults it to 0', () => {
+    expect(undoFromJson({ result: 'undone', held: 3 }).held).toBe(3)
+    expect(undoFromJson({ result: 'undone' }).held).toBe(0)
   })
   it('undo with only a result gets zero counts', () => {
-    expect(undoFromJson({ result: 'stillRunning' })).toEqual({ result: 'stillRunning', rejected: 0, restored: 0, skipped: [] })
+    expect(undoFromJson({ result: 'stillRunning' })).toEqual({ result: 'stillRunning', rejected: 0, restored: 0, skipped: [], held: 0 })
   })
   it('an unknown undo result throws', () => {
     expect(() => undoFromJson({ result: 'x' })).toThrow()
