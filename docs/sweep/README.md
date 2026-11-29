@@ -69,7 +69,7 @@ For an event, take from the event's own page: `pillars`, `kind`, `energyFit`, `i
 
 ### 5. Pick the finds
 
-1. Ask the door which candidates it already knows. `POST $SWEEP_BASE/known` with `{ "candidates": [ { "name": "...", "website": "https://..." } ] }` (website is optional; at most 200 per call). The answer is `{ "known": [true, false, ...] }`, one flag per candidate, in order. Drop every `true`.
+1. Ask the door which candidates it already knows. `POST $SWEEP_BASE/known` with `{ "candidates": [ { "name": "...", "website": "https://..." } ] }` (website is optional; at most 200 per call). The answer is `{ "known": [true, false, ...] }`, one flag per candidate, in order. Drop every `true`. (A website on a shared host, such as Instagram, Linktree, Fresha or a listing site, never makes a match; only the name does there.)
 2. Rank the rest: **events first** (they expire), then places in Home areas with the most Members (from step 2), then everything else. Stop at `MAX_FINDS`.
 
 ```
@@ -153,21 +153,21 @@ You don't fetch these; the door does, with its own keys.
 1. `GET $SWEEP_BASE/content/candidates?runId=<uuid>`. The answer is:
 ```
 { "candidates": [ { "source": "spoonacular" | "podcastindex" | "youtube", "sourceId": "...", "title": "...", "url": "https://...",
-                    "durationMin": 15, "summary": "...", "forSlug": "fridge" } ],
+                    "durationMin": 15, "summary": "...", "forSlug": "fridge", "ticket": "<64 hex characters>" } ],
   "sources": { "spoonacular": "ok" | "skipped" | "failed", "podcastindex": "...", "youtube": "..." } }
 ```
-Record those three `sources` words for your finish call. (A `skipped` source has no key set; a `failed` one gave nothing.)
+Record those three `sources` words for your finish call. (A `skipped` source has no key set; a `failed` one gave nothing.) Keep each candidate exactly as it came, `ticket` included: the door only takes back its own candidates, from this run, unchanged.
 2. Screen each candidate against the voice rules (below). Give each a `verdict`: `pass` or `hold`, and for a `hold` a short `reason` (at most 200 characters).
 3. `POST $SWEEP_BASE/content` with at most 30 items per call:
 ```
 { "runId": "<uuid>",
   "items": [ { "source": "youtube", "sourceId": "abc123", "title": "Gentle stretch", "url": "https://www.youtube.com/watch?v=abc123",
-               "durationMin": 12, "summary": "...", "forSlug": "stretch", "verdict": "pass" },
-             { "source": "spoonacular", "sourceId": "99", "title": "...", "url": "https://...", "forSlug": "fridge",
-               "verdict": "hold", "reason": "Talks about weight loss" } ] }
+               "durationMin": 12, "summary": "...", "forSlug": "stretch", "ticket": "<as given>", "verdict": "pass" },
+             { "source": "spoonacular", "sourceId": "99", "title": "...", "url": "https://...", "durationMin": 15, "summary": "...",
+               "forSlug": "fridge", "ticket": "<as given>", "verdict": "hold", "reason": "Talks about weight loss" } ] }
 ```
-- Send each candidate's fields **as given** (`source`, `sourceId`, `title`, `url`, `durationMin`, `forSlug`), and carry its `summary` along so the door can run its own word check. **A YouTube `url` must equal `https://www.youtube.com/watch?v=<sourceId>`.** Don't edit the title or summary.
-- The door also re-checks a fixed banned-word list on the title and summary, and holds an item that hits it even if you passed it. One bad item refuses the whole call (`refused: invalid`, with "Item N: ..."); fix or drop it and post again.
+- Each item is one candidate from **this run's** candidates call, with every field **exactly as given** (`source`, `sourceId`, `title`, `url`, `durationMin`, `summary`, `forSlug`) plus its `ticket`, and your `verdict` (and `reason`). Copy them; don't retype, shorten, fix or translate anything, and don't leave the summary out. The door checks the ticket against `source`, `sourceId`, `url`, `title`, `summary`, `forSlug` and the `runId`: a missing ticket, a ticket from another run, or any changed field answers `refused: invalid` ("Item N: its ticket does not match ..."). You can't post content the door didn't offer.
+- The door also re-checks a fixed banned-word list on the (ticketed) title and summary, and holds an item that hits it even if you passed it. One bad item refuses the whole call (`refused: invalid`, with "Item N: ..."); fix or drop it and post again.
 - The answer is `{ "result": { "items": [ "added" | "known" | "held", ... ] } }`, one word per item, in the order you sent them. `known` means it was already stored; leave it alone.
 
 ### 9. Finish the run
@@ -176,7 +176,10 @@ Record those three `sources` words for your finish call. (A `skipped` source has
 
 ```
 { "counts": { "found": 7, "changed": 3, "closed": 0, "held": 2, "failed": 1 },
-  "sources": { "wellbeingvoice": "ok", "privilee": "skipped", "timeout": "skipped", "...": "skipped",
+  "sources": { "timeout": "skipped", "squaremeal": "skipped", "michelin": "skipped", "fresha": "skipped", "bookbeauty": "skipped",
+               "privilee": "skipped", "bookretreats": "skipped", "wellbeingvoice": "ok", "beutics": "skipped", "mindbody": "skipped",
+               "bodify": "skipped", "reshape": "skipped", "getfit": "skipped", "platinumlist": "skipped", "visitdubai": "skipped",
+               "happening": "skipped", "dubainight": "skipped", "zomato": "skipped",
                "spoonacular": "ok", "podcastindex": "ok", "youtube": "skipped" },
   "reads": 41,
   "error": "optional: only if you could not recover" }
@@ -188,7 +191,7 @@ Record those three `sources` words for your finish call. (A `skipped` source has
   - `closed`: refreshes that answered `closed: true`.
   - `held`: content items the door answered `held`.
   - `failed`: sources you marked `failed` plus refreshes that failed.
-- `sources`: **one key per source, using exactly these keys and no others:** `timeout`, `squaremeal`, `michelin`, `fresha`, `bookbeauty`, `privilee`, `bookretreats`, `wellbeingvoice`, `beutics`, `mindbody`, `bodify`, `reshape`, `getfit`, `platinumlist`, `visitdubai`, `happening`, `dubainight`, `zomato`, `spoonacular`, `podcastindex`, `youtube`. Each value is `ok`, `failed` or `skipped`. A site not marked `enabled` in `sources.md` is `skipped`. For the last three, use the words the content candidates call gave you.
+- `sources`: **one key per source, using exactly these keys and no others:** `timeout`, `squaremeal`, `michelin`, `fresha`, `bookbeauty`, `privilee`, `bookretreats`, `wellbeingvoice`, `beutics`, `mindbody`, `bodify`, `reshape`, `getfit`, `platinumlist`, `visitdubai`, `happening`, `dubainight`, `zomato`, `spoonacular`, `podcastindex`, `youtube`. Each value is `ok`, `failed` or `skipped`. Any other key answers `400`. A site not marked `enabled` in `sources.md` is `skipped`. For the last three, use the words the content candidates call gave you.
 - `reads`: how many Firecrawl reads you made.
 - `error`: leave it out unless something stopped the run that you couldn't recover from (it makes the run `failed`). The door also marks a run `failed` when no source was `ok` (all skipped or failed), so a run that read nothing never looks like a quiet week. A run with a few failed sources is `done`, and Ren sees which ones couldn't be read.
 
@@ -203,13 +206,13 @@ The door answers every find with `{ "result": ... }`:
 | Answer | Meaning | What to do |
 |---|---|---|
 | `"added"` | Stored as `pending` for Ren. | Count it in `found`. Stop posting finds at `MAX_FINDS`. |
-| `"known"` | We already have it (a new activity may have been added as pending). | Fine. Don't count it as `found`. Move on. |
+| `"known"` | We already have it (a new activity may have been added as pending), or it is closed. | Fine. Don't count it as `found`. Move on. |
 | `"capped"` | The run already holds 30 finds. | **Stop posting finds.** Go to step 7. |
 | `{ "refused": "invalid", "problem": "..." }` | A field is wrong. The problem says which. | Fix it once if the fix is obvious (length, a missing field you can read). Otherwise skip. `That source isn't enabled`: stop using that source, and don't retry. |
 | `{ "refused": "noGoogleMatch" }` | No Dubai place on Google matches the name. | Skip it. Don't try a different spelling more than once. |
 | `{ "refused": "mealTooDear" }` | A place to eat with no dish at AED 300 or less per person. | Skip it. |
 | `{ "refused": "noPrice" }` | An event without `costAed`. | Skip it, or add the price from the event's page if it shows one. Never guess. |
-| `{ "refused": "unknownActivity" }` | A slug isn't an activity (for a refresh: not an approved activity of that place). | Skip it. Use only the slugs below. |
+| `{ "refused": "unknownActivity" }` | A slug isn't one of the 13 activities that need a place (below), even if it is another catalogue slug such as `walk`; for a refresh: not an approved activity of that place. | Skip it. Use only the slugs below. |
 | `{ "refused": "paused" }` | This month's Google allowance is used up. | **Stop posting places and refreshes** for the run. Events and content can still go on. |
 | `{ "refused": "runNotOpen" }` | The run has already finished or was closed. | **Stop everything.** Don't call finish. |
 | `{ "refused": "notApproved" }` (refresh) | The place isn't approved (any more). | Skip it. |

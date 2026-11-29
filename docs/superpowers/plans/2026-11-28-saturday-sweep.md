@@ -31,7 +31,10 @@
   - `pending` rows in `places`, `place_activities`, `place_signals` and `catalogue_items`;
   - updates to approved places, each logged in `catalogue_changes`;
   - `content_items` rows;
-  - its own `catalogue_runs` row.
+  - its own `catalogue_runs` row;
+  - `bestie.google_usage` rows, through `reserve_google_calls` (every Google call is counted before it is made);
+  - the DEC-023 return path: a rejected place (latest reason `bad_run` or `closed`) found again goes back to `pending`, taking the find's facts, with `reviewed_at`/`reviewed_by` cleared;
+  - a known `pending` place whose position was cleared takes the match's `lat`, `lng` and `fetched_at` back (final review M-3; not a find).
   - Nothing else.
 - **30 finds per run.** These count: a new place (its activities count with it), a new activity at an approved place, and a new event. Once 30 are stored, further finds get `capped`.
 - **Google caps** (`bestie.reserve_google_calls`, UTC month): `search` 4,000 and `refresh` 800. Every call is reserved before it is made. The card's kinds (`details` 900, `photo` 900, `map` 9,000) are unchanged.

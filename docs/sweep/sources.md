@@ -8,9 +8,9 @@ Checked on 2026-11-29 for the Saturday sweep (spec: `docs/superpowers/specs/2026
 
 **How it was read.** Each page was fetched read-only (no login, no form, no workaround) through a page-reading tool that returns a model's summary and quotes of the page, not the raw bytes. So a quote below is that tool's quote. Re-read the page before relying on a verdict for anything riskier than reading a list page.
 
-**Where the code reads this.** `ENABLED_SOURCE_HOSTS` in `supabase/functions/admin/sweepFinds.ts` lists the hosts of the `enabled` rows, and the door refuses a find from any other host (`That source isn't enabled`). When a row below changes to `enabled`, add its key and host there in the same commit, with a test.
+**Where the code reads this.** `ENABLED_SOURCE_HOSTS` in `supabase/functions/admin/sweepSources.ts` lists the hosts of the `enabled` rows, and the door refuses a find from any other host (`That source isn't enabled`). When a row below changes to `enabled`, add its key and host there in the same commit, with a test.
 
-**Keys** are the keys of `SOURCE_NAMES` in `src/app/admin/catalogueView.ts`. They are also the keys of the finish call's `sources` object.
+**Keys** are the keys of `SOURCE_NAMES` in `src/app/admin/catalogueView.ts`. They are also the keys of the finish call's `sources` object (`SOURCE_KEYS` in `sweepSources.ts`; a test holds the two lists together, and the door refuses any other key).
 
 ## Verdicts
 
