@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  placeParams, activityParams, eventParams, contentParams, undoParams, undoFromJson, decideResultFrom, PLACE_SQL,
+  placeParams, activityParams, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, eventParams, contentParams, undoParams, undoFromJson, decideResultFrom, PLACE_SQL,
   UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom,
 } from './catalogueQuery'
 
@@ -31,7 +31,7 @@ describe('placeParams', () => {
     expect(p[5]).toBe('[]')
     expect(p[6]).toBeNull()
   })
-  it('the statement names every parameter', () => { expect(PLACE_SQL).toContain('$7::jsonb') })
+  it('the statement names every parameter', () => { expect(PLACE_SQL).toContain('$7::text::jsonb') })
 })
 
 describe('the other params', () => {
@@ -87,5 +87,22 @@ describe('undo decision', () => {
     }
     expect(() => undoDecisionResultFrom('boom')).toThrow()
     expect(() => undoDecisionResultFrom(undefined)).toThrow()
+  })
+})
+
+describe('the decision statements', () => {
+  it('take every jsonb param as JSON text through ::text::jsonb (postgres.js would double-encode a string typed jsonb)', () => {
+    for (const sql of [PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL]) {
+      expect(sql).not.toMatch(/\$\d+::jsonb/)
+    }
+    expect(PLACE_SQL).toContain('$6::text::jsonb')
+    expect(PLACE_SQL).toContain('$7::text::jsonb')
+    expect(ACTIVITY_SQL).toContain('$7::text::jsonb')
+    expect(EVENT_SQL).toContain('$6::text::jsonb')
+  })
+  it('an absent edits is a null param, not the string "null"', () => {
+    expect(placeParams(A, P, { decision: 'approved', activities: [] })[6]).toBeNull()
+    expect(activityParams(A, P, I, { decision: 'approved' })[6]).toBeNull()
+    expect(eventParams(A, I, { decision: 'approved' })[5]).toBeNull()
   })
 })
