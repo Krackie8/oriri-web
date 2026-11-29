@@ -71,6 +71,7 @@ export function undoFromJson(v: unknown): UndoResult {
     rejected: Number(o.rejected ?? 0),
     restored: Number(o.restored ?? 0),
     skipped: skipped.map((s) => ({ changeId: s.change_id, field: s.field })),
+    held: Number(o.held ?? 0),
   }
 }
 

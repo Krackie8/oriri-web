@@ -22,7 +22,8 @@ export type ListContent = { id: string; title: string; kind: 'Video' | 'Podcast'
 export type ReviewList = { total: number; places: ListPlace[]; activities: ListActivity[]; events: ListEvent[]; content: ListContent[]; runs: Run[] }
 export type CardActivity = { itemId: string; title: string; status: 'pending' | 'approved' | 'rejected'; priceMinAed: number; priceMaxAed: number; durationMin: number | null; priceSource: string | null }
 export type PlaceCard = { id: string; name: string; status: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
-export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; waitingNow: number; changesNow: number; undoneAt: string | null }
+/** `stoppedByError`: the run recorded an error (never the error's text). A failed run without one read no source. */
+export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; sources: unknown; waitingNow: number; changesNow: number; undoneAt: string | null; stoppedByError: boolean }
 
 // ---------- SQL ----------
 
@@ -45,7 +46,7 @@ export const REVIEW_SQL = `with p as (
   select ci.id, ci.title, ci.time_note, ci.ends_on, ci.source_url, ci.place_id, pl.name as place_name, ci.created_at, ci.run_id
   from bestie.catalogue_items ci
   left join bestie.places pl on pl.id = ci.place_id
-  where ci.status = 'pending'
+  where ci.status = 'pending' and (ci.ends_on is null or ci.ends_on >= (now() at time zone 'Asia/Dubai')::date)
 ), c as (
   select id, title, source, url, screen_reason, created_at
   from bestie.content_items
@@ -94,12 +95,14 @@ where pl.id = $1::uuid`
  * no run has happened.
  */
 export const LATEST_RUN_SQL = `select json_build_object(
-  'id', r.id, 'status', r.status, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'counts', r.counts,
+  'id', r.id, 'status', r.status, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'counts', r.counts, 'sources', r.sources,
+  'stoppedByError', r.error is not null,
   'waitingNow',
     (select count(*) from bestie.places where run_id = r.id and status = 'pending')
     + (select count(*) from bestie.place_activities pa join bestie.places pl on pl.id = pa.place_id
         where pa.run_id = r.id and pa.status = 'pending' and pl.status = 'approved')
-    + (select count(*) from bestie.catalogue_items where run_id = r.id and status = 'pending'),
+    + (select count(*) from bestie.catalogue_items where run_id = r.id and status = 'pending'
+        and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date)),
   'changesNow', (select count(*) from bestie.catalogue_changes where run_id = r.id),
   'undoneAt', r.undone_at
 ) as result
@@ -180,7 +183,8 @@ export function latestRunFrom(json: unknown): LatestRun | null {
   const j = rec(json)
   return {
     id: String(j.id), status: j.status as LatestRun['status'], startedAt: String(j.startedAt), finishedAt: text(j.finishedAt),
-    counts: j.counts, waitingNow: num(j.waitingNow), changesNow: num(j.changesNow), undoneAt: text(j.undoneAt),
+    counts: j.counts, sources: j.sources, waitingNow: num(j.waitingNow), changesNow: num(j.changesNow), undoneAt: text(j.undoneAt),
+    stoppedByError: j.stoppedByError === true,
   }
 }
 

@@ -13,6 +13,7 @@ import { getUnlocked, loadInputs } from './state';
 import { functionClient, type JournalEntry, type PillarNumbers, type Progress, type ServerDayPlan, type StatusView, type SuggestionChange, type SwapOption } from '../functionClient';
 import { levelUpLine, withArticle } from '../profile/progressView';
 import { ShareStatus } from '../profile/ShareStatus';
+import { itemMeta } from './swapView';
 import { fromServerPlan } from './serverPlan';
 import { toCleanJpeg } from './photo';
 import { readyLabel } from './proofView';
@@ -247,7 +248,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
           step={2}
           total={2}
           title="Almost there."
-          sub={`${plan.items.length} picks · ${describeTime(plan.minutes)} · ${plan.totalLabel}`}
+          sub={`${plan.items.length} picks · ${describeTime(plan.minutes)}`}
         />
         {chipRow}
         <JoinGate />
@@ -276,14 +277,10 @@ function DayView({ server }: { server?: ServerDayPlan }) {
         </>
       )}
 
-      <div className="mt-4 grid grid-cols-3 divide-x divide-wb-sand rounded-[16px] border border-wb-sand bg-wb-shell py-3 text-center">
+      <div className="mt-4 grid grid-cols-2 divide-x divide-wb-sand rounded-[16px] border border-wb-sand bg-wb-shell py-3 text-center">
         <div>
           <p className="font-wb-serif text-[20px] text-wb-ink">{describeTime(plan.minutes)}</p>
           <p className="text-[14px] text-wb-taupe">in total</p>
-        </div>
-        <div>
-          <p className="whitespace-nowrap font-wb-serif text-[16px] leading-[30px] text-wb-ink">{plan.totalLabel}</p>
-          <p className="text-[14px] text-wb-taupe">avg. spend</p>
         </div>
         <div>
           <p className="font-wb-serif text-[20px] text-wb-ink">
@@ -700,7 +697,6 @@ function PlanRow({
               <PillarIcon pillar={item.pillar} className="h-4 w-4 text-wb-plum" />
               {item.label}
             </span>
-            <span className="text-[14px] font-medium text-wb-ink">{item.priceLabel}</span>
           </div>
           <p className={cx('mt-1.5 font-wb-serif text-[20px] leading-snug text-wb-ink', done && 'text-wb-taupe line-through decoration-wb-taupe/50')}>{item.title}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-wb-soft">
@@ -947,10 +943,9 @@ function SwapChoices({ options, onPick, onKeep }: { options: SwapOption[]; onPic
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="font-wb-serif text-[17px] leading-snug text-wb-ink">{o.title}</span>
-                <span className="shrink-0 text-[14px] text-wb-ink">{money(o.costAed)}</span>
               </span>
               <span className="mt-1 block text-[13px] text-wb-soft">
-                {o.minutes} min{o.light ? ' · light' : ''} · {o.why}
+                {itemMeta(o)} · {o.why}
               </span>
             </button>
           </li>

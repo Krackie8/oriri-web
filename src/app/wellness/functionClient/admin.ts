@@ -108,7 +108,8 @@ export type ListContent = { id: string; title: string; kind: 'Video' | 'Podcast'
 export type ReviewList = { total: number; places: ListPlace[]; activities: ListActivity[]; events: ListEvent[]; content: ListContent[]; runs: ReviewRun[] }
 export type CardActivity = { itemId: string; title: string; status: 'pending' | 'approved' | 'rejected'; priceMinAed: number; priceMaxAed: number; durationMin: number | null; priceSource: string | null }
 export type PlaceCard = { id: string; name: string; status: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
-export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; waitingNow: number; changesNow: number; undoneAt: string | null }
+/** `stoppedByError`: the run recorded an error. A failed run without one finished but read no source. */
+export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; sources: unknown; waitingNow: number; changesNow: number; undoneAt: string | null; stoppedByError?: boolean }
 
 export type LiveReview = { text: string; author: string; when: string; mentions: boolean }
 export type Live =
@@ -127,7 +128,7 @@ export interface EventDecisionBody { decision: Decision; reason?: RejectReason; 
   edits?: { title?: string; timeNote?: string; endsOn?: string } }
 export interface ContentDecisionBody { decision: 'released' | 'removed'; note?: string }
 export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning' | 'notFound'
-  rejected: number; restored: number; skipped: { changeId: number; field: string }[] }
+  rejected: number; restored: number; skipped: { changeId: number; field: string }[]; held?: number }
 export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
 export interface UndoIds { placeId?: string; itemId?: string; contentId?: string }
 

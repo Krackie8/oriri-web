@@ -126,12 +126,53 @@ export function runLines(counts: unknown): { label: string; value: number | stri
   ]
 }
 
-export function runHeading(run: { status: string; finishedAt: string | null; undoneAt: string | null }): string {
+/** The one list of sweep source keys, each with the plain site name Ren knows. The order here is the order shown. */
+export const SOURCE_NAMES: Record<string, string> = {
+  timeout: 'Time Out Dubai',
+  squaremeal: 'SquareMeal',
+  michelin: 'Michelin Guide',
+  fresha: 'Fresha',
+  bookbeauty: 'BookBeauty',
+  privilee: 'Privilee',
+  bookretreats: 'BookRetreats',
+  wellbeingvoice: 'The Wellbeing Voice',
+  beutics: 'Beutics',
+  mindbody: 'Mindbody',
+  bodify: 'Bodify',
+  reshape: 'Reshape',
+  getfit: 'GetFit DXB',
+  platinumlist: 'Platinumlist',
+  visitdubai: 'Visit Dubai',
+  happening: 'Happening.ae',
+  dubainight: 'Dubai Night',
+  zomato: 'Zomato',
+  spoonacular: 'Spoonacular',
+  podcastindex: 'Podcast Index',
+  youtube: 'YouTube',
+}
+
+/** "Couldn't read: Fresha, Mindbody", or null when no source failed. Skipped is not a failure; an unknown key shows as given. */
+export function failedSourcesLine(sources: unknown): string | null {
+  const s = rec(sources)
+  const failed = Object.keys(s).filter((k) => s[k] === 'failed')
+  if (failed.length === 0) return null
+  const known = Object.keys(SOURCE_NAMES).filter((k) => failed.includes(k)).map((k) => SOURCE_NAMES[k])
+  const unknown = failed.filter((k) => !Object.prototype.hasOwnProperty.call(SOURCE_NAMES, k))
+  return `Couldn't read: ${[...known, ...unknown].join(', ')}`
+}
+
+/** A failed run says why: it stopped on an error (or was closed for not finishing), or it finished but read no source. */
+export function runHeading(run: { status: string; finishedAt: string | null; undoneAt: string | null; stoppedByError?: boolean }): string {
   if (run.status === 'running') return 'Still running'
   if (run.undoneAt) return `You undid this run on ${dayMonth(run.undoneAt)}`
-  if (run.status === 'failed') return 'This run stopped before it finished'
+  if (run.status === 'failed') return run.stoppedByError === false ? "This run couldn't read any source" : 'This run stopped before it finished'
   if (run.status === 'undone') return 'You undid this run'
   return run.finishedAt ? `Finished ${timeWord(run.finishedAt)}` : 'Finished'
+}
+
+/** A finished run can be undone, and so can a failed one: its finds and content may already be in. */
+export function canUndoRun(run: { status: string; undoneAt: string | null }): boolean {
+  return (run.status === 'done' || run.status === 'failed') && !run.undoneAt
 }
 
 export function undoRunConfirm(run: { startedAt: string; waitingNow: number; changesNow: number }): string {

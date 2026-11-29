@@ -29,7 +29,7 @@ export interface ContentDecisionBody { decision: 'released' | 'removed'; note?: 
 export type DecideResult = 'decided' | 'notPending' | 'notHeld' | 'needsActivity' | 'activitiesMismatch'
   | 'noPosition' | 'placeNotApproved' | 'notFound'
 export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning' | 'notFound'
-  rejected: number; restored: number; skipped: { changeId: number; field: string }[] }
+  rejected: number; restored: number; skipped: { changeId: number; field: string }[]; held?: number }
 
 export type UndoDecisionResult = 'undone' | 'alreadyUndone' | 'tooLate' | 'notYours' | 'changedSince' | 'notFound'
 export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
@@ -49,8 +49,8 @@ const MAX_DURATION_MIN = 1440
 const TOO_LONG = "That's longer than it can be."
 const PICK_REASON = 'Pick a reason.'
 const GONE = "That's no longer here."
-const PRICE_ORDER = "Check the prices: the lowest can't be above the highest."
-const PRICE_RANGE = 'Prices are in AED, from 0 to 5000.'
+export const PRICE_ORDER = "Check the prices: the lowest can't be above the highest."
+export const PRICE_RANGE = 'Prices are in AED, from 0 to 5000.'
 const NO_NAME = 'Give it a name.'
 const UNCLEAR = "That didn't come through right. Try again."
 

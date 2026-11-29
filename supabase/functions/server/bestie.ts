@@ -515,14 +515,14 @@ const GOAL_LINE: Record<Goal, string> = {
   connect: 'Easy to do with a friend.', unwind: 'It helps you unwind.',
 }
 
-function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false): string {
+export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false): string {
   const parts: string[] = []
   if (fresh) parts.push('New for you.')
   if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : 'A light version for today. It still counts.')
   else if (i.pillars.length > 1) parts.push(`Counts for ${i.pillars.map((p) => PILLAR_NAME[p]).join(' + ')}, and it saves time.`)
   else if (input.energy === 'low') parts.push('You said low energy, so this one is gentle.')
   else if (input.goal && i.goals.includes(input.goal)) parts.push(GOAL_LINE[input.goal])
-  else parts.push(i.costAed > 0 ? `Fits your ${input.minutes} minutes and AED ${input.budgetAed}.` : `Fits your ${input.minutes} minutes, and it's free.`)
+  else parts.push(`Fits your ${input.minutes} minutes and your budget.`)
   const { hot, sunset } = skyHint(date)
   if (i.outdoor) parts.push(hot ? `Go after the ${sunset} sunset, when it's cooler.` : `Sunset is around ${sunset}.`)
   else if (hot && i.costAed > 0 && (i.kind === 'workout' || i.kind === 'recovery')) parts.push('Indoors and air-conditioned, so any time works.')

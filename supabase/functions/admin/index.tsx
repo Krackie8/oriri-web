@@ -12,6 +12,10 @@ import { TEAM_LIST_SQL, TEAM_GRANT_SQL, TEAM_REMOVE_SQL, TEAM_CHANGES_SQL } from
 import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams, activityParams, eventParams, contentParams, undoParams, decideResultFrom, undoFromJson, UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom } from './catalogueQuery.ts'
 import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
 import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
+import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
+import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, precheckFrom, writeResultFrom } from './sweepFinds.ts'
+import { REFRESH_PRECHECK_SQL, REFRESH_APPLY_SQL, refreshPrecheckFrom, refreshWriteFrom } from './sweepRefresh.ts'
+import { CONTENT_PRECHECK_SQL, CONTENT_STORED_SQL, CONTENT_ADD_SQL, contentPrecheckFrom, storedFrom, contentWriteFrom } from './sweepContent.ts'
 import type { EventKind, StoredEvent } from './events.ts'
 
 const WELLNESS_BUCKET = 'make-a278ea32-wellness'
@@ -68,6 +72,10 @@ const asServiceRole = (sql: string, params: unknown[]) =>
     await tx`set local role service_role`
     return tx.unsafe(sql, params)
   })
+
+// The Google call counter: one statement as service_role (bestie.reserve_google_calls). Shared by the card and the sweep.
+const reserveGoogle = async (kind: string, n: number, cap: number): Promise<boolean> =>
+  (await asServiceRole('select bestie.reserve_google_calls($1, $2::int, $3::int) as ok', [kind, n, cap]))[0]?.ok === true
 
 const adminIds = async () => [...(await adminUserIds(supabase as unknown as Parameters<typeof adminUserIds>[0]))]
 
@@ -193,13 +201,59 @@ const app = createAdminApp({
     placeCard: async (id) => (await asServiceRole(PLACE_CARD_SQL, [id]))[0]?.result ?? null,
     latestRun: async () => (await asServiceRole(LATEST_RUN_SQL, []))[0]?.result ?? null,
   },
+  // The Saturday sweep door: only the weekly cloud task calls it, with SWEEP_TOKEN (sweepAuth.ts).
+  sweep: {
+    token: Deno.env.get('SWEEP_TOKEN') || null,
+    runs: {
+      openRun: async (model) => {
+        const id = (await asServiceRole(OPEN_RUN_SQL, [model]))[0]?.id
+        if (typeof id !== 'string') throw new Error('open gave no id')
+        return id
+      },
+      finishRun: async (id, f) => {
+        const result = (await asServiceRole(FINISH_RUN_SQL, finishParams(id, f)))[0]?.result
+        if (result !== 'finished' && result !== 'notRunning' && result !== 'notFound') throw new Error('finish gave no result')
+        return result
+      },
+      areaCounts: async () => areaCountsFrom(await asServiceRole(AREA_COUNTS_SQL, [])),
+      known: async (cs) => knownFrom(cs, (await asServiceRole(KNOWN_PLACES_SQL, [])) as { name: string; website: string | null }[]),
+      due: async (limit) => dueFrom(await asServiceRole(DUE_SQL, [limit])),
+    },
+    finds: {
+      precheck: async (runId, slugs) => precheckFrom((await asServiceRole(PRECHECK_SQL, [runId, slugs]))[0]?.result),
+      addPlace: async (w) => writeResultFrom((await asServiceRole(ADD_PLACE_SQL, [JSON.stringify(w)]))[0]?.result),
+      venues: async () => (await asServiceRole(VENUES_SQL, [])) as unknown as { id: string; name: string }[],
+      addEvent: async (w) => writeResultFrom((await asServiceRole(ADD_EVENT_SQL, [JSON.stringify(w)]))[0]?.result),
+      google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
+      now: () => new Date(),
+    },
+    refresh: {
+      precheck: async (runId, placeId) => refreshPrecheckFrom((await asServiceRole(REFRESH_PRECHECK_SQL, [runId, placeId]))[0]?.result),
+      apply: async (w) => refreshWriteFrom((await asServiceRole(REFRESH_APPLY_SQL, [JSON.stringify(w)]))[0]?.result),
+      google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
+    },
+    content: {
+      precheck: async (runId, slugs) => contentPrecheckFrom((await asServiceRole(CONTENT_PRECHECK_SQL, [runId, slugs]))[0]?.result),
+      stored: async (pairs) =>
+        storedFrom(await asServiceRole(CONTENT_STORED_SQL, [pairs.map((p) => p.source), pairs.map((p) => p.sourceId)])),
+      add: async (w) =>
+        contentWriteFrom((await asServiceRole(CONTENT_ADD_SQL, [w.runId, JSON.stringify(w.items)]))[0]?.result, w.items.length),
+      keys: {
+        spoonacular: Deno.env.get('SPOONACULAR_API_KEY') || null,
+        podcastKey: Deno.env.get('PODCASTINDEX_KEY') || null,
+        podcastSecret: Deno.env.get('PODCASTINDEX_SECRET') || null,
+        youtube: Deno.env.get('YOUTUBE_API_KEY') || null,
+      },
+      fetch: globalThis.fetch,
+      now: () => new Date(),
+    },
+  },
   // Live photos, reviews and map from Google: nothing from Google is stored (placesLive.ts).
   placesLive: {
     placeSource: async (id) => placeSourceFrom((await asServiceRole(PLACE_SOURCE_SQL, [id]))[0]),
     key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null,
     fetch: globalThis.fetch,
-    reserve: async (kind, n, cap) =>
-      (await asServiceRole('select bestie.reserve_google_calls($1, $2::int, $3::int) as ok', [kind, n, cap]))[0]?.ok === true,
+    reserve: reserveGoogle,
     now: () => new Date(),
   },
   me: {

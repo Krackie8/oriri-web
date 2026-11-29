@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Hono } from 'hono'
+import { UNDO_SQL } from './catalogueQuery'
 import {
   answerFor, cleanActivityDecision, cleanContentDecision, cleanEventDecision, cleanPlaceDecision,
   decideActivityHandler, decideContentHandler, decideEventHandler, decidePlaceHandler, undoRunHandler,
@@ -192,6 +193,13 @@ describe('handlers', () => {
     const sr = await harness('decided', { ...ok, result: 'stillRunning' }).post(`/run/${U1}/undo`, {})
     expect(sr.status).toBe(409)
     expect(await sr.json()).toEqual({ problem: "That run is still going. Try again when it's finished." })
+  })
+  it('undo never checks the run status itself: a failed run goes to the SQL, which undoes it (twin: sweep.test.sql)', async () => {
+    const held: UndoResult = { result: 'undone', rejected: 3, restored: 0, skipped: [], held: 2 }
+    const res = await harness('decided', held).post(`/run/${U1}/undo`, {})
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(held)
+    expect(UNDO_SQL).toBe('select bestie.undo_catalogue_run($1::uuid, $2::uuid) as result')
   })
 })
 

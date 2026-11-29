@@ -20,6 +20,7 @@ function fakeDeps(): AdminDeps {
     catalogue: {} as AdminDeps['catalogue'],
     catalogueRead: {} as AdminDeps['catalogueRead'],
     placesLive: {} as AdminDeps['placesLive'],
+    sweep: {} as AdminDeps['sweep'],
   }
 }
 
