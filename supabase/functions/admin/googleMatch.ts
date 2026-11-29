@@ -6,7 +6,7 @@
  * - One `search` call is reserved first (cap 4,000 a month); a refused reservation is 'paused' with no fetch.
  * - A 6-second limit covers the call. Any failure is 'unavailable'. The key goes only in a request header.
  * - A result counts only when it is inside the Dubai bounds and its normalised name shares at least 60%
- *   of its words with the find's name (the one normaliser in sweepRuns.ts).
+ *   of the longer name's words with the find's name (the one normaliser in sweepRuns.ts).
  */
 
 import { normaliseName } from './sweepRuns.ts'
@@ -22,12 +22,13 @@ const BOUNDS = { latMin: 24.75, latMax: 25.4, lngMin: 54.9, lngMax: 55.6 }
 const rec = (v: unknown): Record<string, unknown> =>
   (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>
 
-/** Share of the result's words that the query name also has (0 when either has no words). */
+/** Shared words over the longer of the two names, so a short name never matches a longer one (0 when either has none). */
 export function sharedWords(resultName: string, queryName: string): number {
   const result = normaliseName(resultName).split(' ').filter(Boolean)
-  const query = new Set(normaliseName(queryName).split(' ').filter(Boolean))
+  const queryWords = normaliseName(queryName).split(' ').filter(Boolean)
+  const query = new Set(queryWords)
   if (result.length === 0 || query.size === 0) return 0
-  return result.filter((w) => query.has(w)).length / result.length
+  return result.filter((w) => query.has(w)).length / Math.max(result.length, queryWords.length)
 }
 
 const inDubai = (lat: number, lng: number): boolean =>

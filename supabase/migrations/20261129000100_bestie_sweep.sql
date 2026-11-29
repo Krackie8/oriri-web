@@ -241,6 +241,8 @@ begin
         where target = 'place' and place_id = v_id order by decided_at desc, id desc limit 1;
       if v_reason is null or v_reason not in ('bad_run', 'closed') then return 'known'; end if;
       update bestie.places set status = 'pending', run_id = v_run, last_run_id = v_run, fetched_at = now(),
+          name = p ->> 'name', area = p ->> 'area', website = p ->> 'website', source_url = p ->> 'sourceUrl',
+          opening_hours = nullif(p -> 'openingHours', 'null'::jsonb),
           lat = (p ->> 'lat')::numeric, lng = (p ->> 'lng')::numeric, reviewed_at = null, reviewed_by = null, updated_at = now()
         where id = v_id;
       v_whole := true;
@@ -259,7 +261,8 @@ begin
         where bestie.place_activities.status = 'rejected';
     insert into bestie.place_signals (place_id, kind, text, evidence_url, run_id)
       select v_id, s ->> 'kind', s ->> 'text', s ->> 'evidenceUrl', v_run
-      from jsonb_array_elements(coalesce(p -> 'signals', '[]'::jsonb)) s;
+      from jsonb_array_elements(coalesce(p -> 'signals', '[]'::jsonb)) s
+      where not exists (select 1 from bestie.place_signals o where o.place_id = v_id and o.kind = s ->> 'kind' and o.text = s ->> 'text');
     return 'added';
   end if;
 
@@ -271,7 +274,8 @@ begin
     on conflict (place_id, catalogue_item_id) do nothing;
   get diagnostics v_n = row_count;
   if v_n > 0 then
-    update bestie.places set last_run_id = v_run where id = v_id;
+    -- Bookkeeping only, so an approved place (whose every change is logged) is left alone.
+    update bestie.places set last_run_id = v_run where id = v_id and status = 'pending';
     return 'added';
   end if;
   return 'known';

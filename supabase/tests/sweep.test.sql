@@ -157,6 +157,7 @@ select pg_temp.check((select count(*) = 2 from bestie.place_activities where pla
 select pg_temp.check((select status = 'approved' and run_id is null from bestie.places where id = '00000000-0000-0000-0000-00000000e3e1'), 'the place stays approved');
 select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e3c2') = 1, 'the new activity counts as one find');
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-appr', '{yoga,sauna}', '00000000-0000-0000-0000-00000000e3c2')) = 'known', 'and posting it again is known');
+select pg_temp.check((select last_run_id is null from bestie.places where id = '00000000-0000-0000-0000-00000000e3e1'), 'an approved place''s last_run_id is left alone');
 
 -- The rejected-place return path (DEC-023 section 8).
 insert into bestie.places (id, source, source_id, name, lat, lng, status, area, run_id) values
@@ -172,7 +173,12 @@ insert into bestie.catalogue_reviews (target, place_id, decision, reason, decide
   ('place', '00000000-0000-0000-0000-00000000e3e3', 'rejected', 'closed', '00000000-0000-0000-0000-00000000e2a1'),
   ('place', '00000000-0000-0000-0000-00000000e3e4', 'rejected', 'closed', '00000000-0000-0000-0000-00000000e2a1'),
   ('place', '00000000-0000-0000-0000-00000000e3e4', 'rejected', 'not_a_fit', '00000000-0000-0000-0000-00000000e2a1');
+insert into bestie.place_signals (place_id, kind, text, evidence_url) values
+  ('00000000-0000-0000-0000-00000000e3e2', 'ambience', 'Calm room', 'https://example.test/old');
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-badrun', '{yoga}')) = 'added', 'a place rejected as bad_run comes back');
+select pg_temp.check((select name = 'Find g-badrun' and website = 'https://example.test/g-badrun' and source_url = 'https://listing.example.test/g-badrun'
+    and opening_hours = '{"mon": "07-21"}'::jsonb from bestie.places where source_id = 'g-badrun'), 'a revived place takes the find''s name, website, links and hours');
+select pg_temp.check((select count(*) = 1 from bestie.place_signals where place_id = '00000000-0000-0000-0000-00000000e3e2'), 'a signal it already has is not added twice');
 select pg_temp.check((select status = 'pending' and run_id = '00000000-0000-0000-0000-00000000e3c1' and last_run_id = run_id and reviewed_at is null
   from bestie.places where source_id = 'g-badrun'), 'it is pending again and belongs to this run');
 select pg_temp.check((select status = 'pending' and price_min_aed = 80 and run_id = '00000000-0000-0000-0000-00000000e3c1'
@@ -213,6 +219,17 @@ select pg_temp.check((select count(*) = 0 from bestie.catalogue_items where sour
 select bestie.sweep_add_event(pg_temp.event('https://events.example.test/4', '00000000-0000-0000-0000-00000000e3c1', '00000000-0000-0000-0000-0000000000aa')) as r_ev4 \gset
 select pg_temp.check(:'r_ev4' = 'added' and (select place_id is null from bestie.catalogue_items where source_url = 'https://events.example.test/4'), 'a venue id that is gone just leaves the event unlinked');
 select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e3c1') = 5, 'events count toward the run (3 places, 2 events)');
+
+-- ===== The review list hides ended events =====
+-- The condition is the one in REVIEW_SQL's events part (catalogueRead.ts); the TS test pins the text.
+insert into bestie.catalogue_items (title, pillars, kind, status, source_url, ends_on) values
+  ('Ended yesterday', '{meet_up}', 'event', 'pending', 'https://e.example.test/y', (now() at time zone 'Asia/Dubai')::date - 1),
+  ('Ends today', '{meet_up}', 'event', 'pending', 'https://e.example.test/t', (now() at time zone 'Asia/Dubai')::date),
+  ('No end date', '{meet_up}', 'event', 'pending', 'https://e.example.test/n', null);
+select pg_temp.check((select array_agg(ci.title order by ci.title) = array['Ends today', 'No end date']
+  from bestie.catalogue_items ci
+  where ci.status = 'pending' and ci.title in ('Ended yesterday', 'Ends today', 'No end date')
+    and (ci.ends_on is null or ci.ends_on >= (now() at time zone 'Asia/Dubai')::date)), 'a pending event that ended yesterday is hidden; ending today or no end date shows');
 
 -- ===== Who can call the find functions =====
 select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_add_place(jsonb)', 'execute')

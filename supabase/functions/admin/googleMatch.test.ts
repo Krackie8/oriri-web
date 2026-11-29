@@ -73,8 +73,21 @@ describe('sharedWords', () => {
   it('is the share of the result words the query has, ignoring case, punctuation and "Dubai"', () => {
     expect(sharedWords('Zero Gravity Yoga Dubai', 'zero gravity yoga')).toBe(1)
     expect(sharedWords("The Yoga Studio", 'Yoga Studio Marina')).toBeCloseTo(2 / 3)
+    expect(sharedWords('Yoga', 'Zero Gravity Yoga')).toBeCloseTo(1 / 3)
     expect(sharedWords('Totally Different', 'Zero Gravity')).toBe(0)
     expect(sharedWords('', 'Zero')).toBe(0)
+  })
+  it('a shorter result name does not match a longer find, and the other way round', async () => {
+    const yoga = fetchOf([hit('g', 'Yoga', 25.1, 55.2)])
+    expect(await matchPlace(q, 'K', yoga as unknown as typeof fetch, yes)).toBe('noMatch')
+    const kite = fetchOf([hit('g', 'Kite Beach', 25.1, 55.2)])
+    expect(await matchPlace({ name: 'Kite Beach Surf School', area: 'x' }, 'K', kite as unknown as typeof fetch, yes)).toBe('noMatch')
+    const longer = fetchOf([hit('g', 'Kite Beach Surf School', 25.1, 55.2)])
+    expect(await matchPlace({ name: 'Kite Beach', area: 'x' }, 'K', longer as unknown as typeof fetch, yes)).toBe('noMatch')
+  })
+  it('a real near-match is still accepted (3 of 4 words)', async () => {
+    const f = fetchOf([hit('g', 'The Zero Gravity Yoga', 25.1, 55.2)])
+    expect(await matchPlace(q, 'K', f as unknown as typeof fetch, yes)).toMatchObject({ placeId: 'g' })
   })
   it('a result with too few shared words is refused (2 of 5)', async () => {
     const f = fetchOf([hit('g', 'Zero Gravity Hot Pilates Studio', 25.1, 55.2)])

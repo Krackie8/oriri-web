@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAdminApp, type AdminDeps } from './app'
 import { REVIEW_SQL } from './catalogueRead'
-import { parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
+import { ADD_EVENT_SQL, ADD_PLACE_SQL, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-29T10:00:00Z') // Dubai date 2026-11-29
@@ -278,6 +278,13 @@ describe('POST /admin/sweep/events', () => {
     expect(p({ durationMin: 0 })).toMatch(/minutes/)
     expect(p({ costAed: -5 })).toMatch(/0 to 5000/)
     expect(p({ costAed: '10' })).toMatch(/0 to 5000/)
+  })
+})
+
+describe('the write statements', () => {
+  it('take the find as JSON text through ::text::jsonb (postgres.js would double-encode a string typed jsonb)', () => {
+    expect(ADD_PLACE_SQL).toContain('($1::text::jsonb)')
+    expect(ADD_EVENT_SQL).toContain('($1::text::jsonb)')
   })
 })
 

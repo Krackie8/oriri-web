@@ -82,8 +82,9 @@ export const PRECHECK_SQL = `select json_build_object(
   'activities', coalesce((select json_agg(json_build_object('slug', ci.slug, 'pillars', ci.pillars))
     from bestie.catalogue_items ci where ci.slug = any($2::text[])), '[]'::json)
 ) as result`
-export const ADD_PLACE_SQL = 'select bestie.sweep_add_place($1::jsonb) as result'
-export const ADD_EVENT_SQL = 'select bestie.sweep_add_event($1::jsonb) as result'
+// $1 is JSON text. `::text::jsonb`, not `::jsonb`: postgres.js would encode a string given as jsonb a second time, into a JSON string.
+export const ADD_PLACE_SQL = 'select bestie.sweep_add_place($1::text::jsonb) as result'
+export const ADD_EVENT_SQL = 'select bestie.sweep_add_event($1::text::jsonb) as result'
 export const VENUES_SQL = `select id, name from bestie.places where status in ('approved', 'pending')`
 
 export function precheckFrom(row: unknown): Precheck {
