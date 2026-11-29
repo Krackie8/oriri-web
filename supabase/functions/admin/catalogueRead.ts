@@ -45,7 +45,7 @@ export const REVIEW_SQL = `with p as (
   select ci.id, ci.title, ci.time_note, ci.ends_on, ci.source_url, ci.place_id, pl.name as place_name, ci.created_at, ci.run_id
   from bestie.catalogue_items ci
   left join bestie.places pl on pl.id = ci.place_id
-  where ci.status = 'pending'
+  where ci.status = 'pending' and (ci.ends_on is null or ci.ends_on >= (now() at time zone 'Asia/Dubai')::date)
 ), c as (
   select id, title, source, url, screen_reason, created_at
   from bestie.content_items
@@ -99,7 +99,8 @@ export const LATEST_RUN_SQL = `select json_build_object(
     (select count(*) from bestie.places where run_id = r.id and status = 'pending')
     + (select count(*) from bestie.place_activities pa join bestie.places pl on pl.id = pa.place_id
         where pa.run_id = r.id and pa.status = 'pending' and pl.status = 'approved')
-    + (select count(*) from bestie.catalogue_items where run_id = r.id and status = 'pending'),
+    + (select count(*) from bestie.catalogue_items where run_id = r.id and status = 'pending'
+        and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date)),
   'changesNow', (select count(*) from bestie.catalogue_changes where run_id = r.id),
   'undoneAt', r.undone_at
 ) as result

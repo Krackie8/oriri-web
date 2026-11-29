@@ -49,8 +49,8 @@ const MAX_DURATION_MIN = 1440
 const TOO_LONG = "That's longer than it can be."
 const PICK_REASON = 'Pick a reason.'
 const GONE = "That's no longer here."
-const PRICE_ORDER = "Check the prices: the lowest can't be above the highest."
-const PRICE_RANGE = 'Prices are in AED, from 0 to 5000.'
+export const PRICE_ORDER = "Check the prices: the lowest can't be above the highest."
+export const PRICE_RANGE = 'Prices are in AED, from 0 to 5000.'
 const NO_NAME = 'Give it a name.'
 const UNCLEAR = "That didn't come through right. Try again."
 

@@ -13,6 +13,7 @@ import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams,
 import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
 import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
 import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
+import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, precheckFrom, writeResultFrom } from './sweepFinds.ts'
 import type { EventKind, StoredEvent } from './events.ts'
 
 const WELLNESS_BUCKET = 'make-a278ea32-wellness'
@@ -69,6 +70,10 @@ const asServiceRole = (sql: string, params: unknown[]) =>
     await tx`set local role service_role`
     return tx.unsafe(sql, params)
   })
+
+// The Google call counter: one statement as service_role (bestie.reserve_google_calls). Shared by the card and the sweep.
+const reserveGoogle = async (kind: string, n: number, cap: number): Promise<boolean> =>
+  (await asServiceRole('select bestie.reserve_google_calls($1, $2::int, $3::int) as ok', [kind, n, cap]))[0]?.ok === true
 
 const adminIds = async () => [...(await adminUserIds(supabase as unknown as Parameters<typeof adminUserIds>[0]))]
 
@@ -212,14 +217,21 @@ const app = createAdminApp({
       known: async (cs) => knownFrom(cs, (await asServiceRole(KNOWN_PLACES_SQL, [])) as { name: string; website: string | null }[]),
       due: async (limit) => dueFrom(await asServiceRole(DUE_SQL, [limit])),
     },
+    finds: {
+      precheck: async (runId, slugs) => precheckFrom((await asServiceRole(PRECHECK_SQL, [runId, slugs]))[0]?.result),
+      addPlace: async (w) => writeResultFrom((await asServiceRole(ADD_PLACE_SQL, [JSON.stringify(w)]))[0]?.result),
+      venues: async () => (await asServiceRole(VENUES_SQL, [])) as unknown as { id: string; name: string }[],
+      addEvent: async (w) => writeResultFrom((await asServiceRole(ADD_EVENT_SQL, [JSON.stringify(w)]))[0]?.result),
+      google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
+      now: () => new Date(),
+    },
   },
   // Live photos, reviews and map from Google: nothing from Google is stored (placesLive.ts).
   placesLive: {
     placeSource: async (id) => placeSourceFrom((await asServiceRole(PLACE_SOURCE_SQL, [id]))[0]),
     key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null,
     fetch: globalThis.fetch,
-    reserve: async (kind, n, cap) =>
-      (await asServiceRole('select bestie.reserve_google_calls($1, $2::int, $3::int) as ok', [kind, n, cap]))[0]?.ok === true,
+    reserve: reserveGoogle,
     now: () => new Date(),
   },
   me: {

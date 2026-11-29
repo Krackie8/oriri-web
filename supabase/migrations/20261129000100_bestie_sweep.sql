@@ -186,3 +186,123 @@ end $$;
 -- Locked: service_role only.
 revoke execute on function bestie.undo_catalogue_run(uuid, uuid), bestie.sweep_daily() from public, anon, authenticated;
 grant execute on function bestie.undo_catalogue_run(uuid, uuid), bestie.sweep_daily() to service_role;
+
+-- ===== 6. The sweep door writes finds =====
+-- A run holds at most 30 finds. Counted: its places and events, plus the places of earlier runs that got a
+-- new pending activity from it (one each). A find the sweep already knew never counts.
+create function bestie.sweep_run_finds(p_run uuid) returns integer
+  language sql stable security invoker set search_path = '' as $$
+  select ((select count(*) from bestie.places where run_id = p_run)
+    + (select count(*) from bestie.catalogue_items where run_id = p_run)
+    + (select count(distinct pa.place_id) from bestie.place_activities pa
+        join bestie.places p on p.id = pa.place_id
+        where pa.run_id = p_run and p.run_id is distinct from p_run))::integer
+$$;
+
+-- One place find, in one call. Answers a word, never an error: added, known, capped, runNotOpen or
+-- unknownActivity. p = { runId, placeId (Google's), name, area, website, sourceUrl, lat, lng, openingHours,
+-- activities: [{ slug, priceMinAed, priceMaxAed, durationMin, priceSource }], signals: [{ kind, text, evidenceUrl }] }.
+-- The run row is locked first (for no key update, like undo, so finds and undo wait on each other), then the
+-- place, then its activities: the lock order every function here keeps.
+create function bestie.sweep_add_place(p jsonb) returns text
+  language plpgsql security invoker set search_path = '' as $$
+declare
+  v_run uuid := (p ->> 'runId')::uuid;
+  v_status text;
+  v_id uuid;
+  v_place bestie.places;
+  v_reason text;
+  v_whole boolean := false; -- the whole place goes to Ren: it is new, or it comes back
+  v_n int;
+begin
+  select status into v_status from bestie.catalogue_runs where id = v_run for no key update;
+  if not found or v_status <> 'running' then return 'runNotOpen'; end if;
+  if bestie.sweep_run_finds(v_run) >= 30 then return 'capped'; end if;
+  if exists (select 1 from jsonb_array_elements(p -> 'activities') a
+             where not exists (select 1 from bestie.catalogue_items ci where ci.slug = a ->> 'slug')) then
+    return 'unknownActivity';
+  end if;
+
+  insert into bestie.places (source, source_id, name, lat, lng, area, website, source_url, opening_hours, status,
+      fetched_at, run_id, last_run_id)
+    values ('google', p ->> 'placeId', p ->> 'name', (p ->> 'lat')::numeric, (p ->> 'lng')::numeric, p ->> 'area',
+      p ->> 'website', p ->> 'sourceUrl', nullif(p -> 'openingHours', 'null'::jsonb), 'pending', now(), v_run, v_run)
+    on conflict (source, source_id) do nothing
+    returning id into v_id;
+
+  if v_id is not null then
+    v_whole := true;
+  else
+    select * into v_place from bestie.places where source = 'google' and source_id = p ->> 'placeId' for update;
+    v_id := v_place.id;
+    if v_place.status = 'rejected' then
+      -- DEC-023 section 8: it stays rejected, unless the run was bad or it was closed and is now found again.
+      select reason into v_reason from bestie.catalogue_reviews
+        where target = 'place' and place_id = v_id order by decided_at desc, id desc limit 1;
+      if v_reason is null or v_reason not in ('bad_run', 'closed') then return 'known'; end if;
+      update bestie.places set status = 'pending', run_id = v_run, last_run_id = v_run, fetched_at = now(),
+          lat = (p ->> 'lat')::numeric, lng = (p ->> 'lng')::numeric, reviewed_at = null, reviewed_by = null, updated_at = now()
+        where id = v_id;
+      v_whole := true;
+    end if;
+  end if;
+
+  if v_whole then
+    -- A returning place's rejected activities come back as pending; its approved or pending ones stay as they are.
+    insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, evidence_url, status, run_id)
+      select v_id, ci.id, (a ->> 'priceMinAed')::numeric, (a ->> 'priceMaxAed')::numeric, (a ->> 'durationMin')::integer,
+        a ->> 'priceSource', 'pending', v_run
+      from jsonb_array_elements(p -> 'activities') a join bestie.catalogue_items ci on ci.slug = a ->> 'slug'
+      on conflict (place_id, catalogue_item_id) do update
+        set price_min_aed = excluded.price_min_aed, price_max_aed = excluded.price_max_aed, duration_min = excluded.duration_min,
+          evidence_url = excluded.evidence_url, status = 'pending', run_id = v_run, updated_at = now()
+        where bestie.place_activities.status = 'rejected';
+    insert into bestie.place_signals (place_id, kind, text, evidence_url, run_id)
+      select v_id, s ->> 'kind', s ->> 'text', s ->> 'evidenceUrl', v_run
+      from jsonb_array_elements(coalesce(p -> 'signals', '[]'::jsonb)) s;
+    return 'added';
+  end if;
+
+  -- A place we have (approved or pending): only the activities it doesn't have yet, as pending.
+  insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, evidence_url, status, run_id)
+    select v_id, ci.id, (a ->> 'priceMinAed')::numeric, (a ->> 'priceMaxAed')::numeric, (a ->> 'durationMin')::integer,
+      a ->> 'priceSource', 'pending', v_run
+    from jsonb_array_elements(p -> 'activities') a join bestie.catalogue_items ci on ci.slug = a ->> 'slug'
+    on conflict (place_id, catalogue_item_id) do nothing;
+  get diagnostics v_n = row_count;
+  if v_n > 0 then
+    update bestie.places set last_run_id = v_run where id = v_id;
+    return 'added';
+  end if;
+  return 'known';
+end $$;
+
+-- One event find. Answers added, known (the same source link is already there), capped or runNotOpen.
+-- p = { runId, title, timeNote, endsOn, sourceUrl, placeId (a place the venue matched, or null), pillars, kind,
+-- energyFit, intensity, durationMin, costAed }.
+create function bestie.sweep_add_event(p jsonb) returns text
+  language plpgsql security invoker set search_path = '' as $$
+declare
+  v_run uuid := (p ->> 'runId')::uuid;
+  v_status text;
+begin
+  select status into v_status from bestie.catalogue_runs where id = v_run for no key update;
+  if not found or v_status <> 'running' then return 'runNotOpen'; end if;
+  if bestie.sweep_run_finds(v_run) >= 30 then return 'capped'; end if;
+  if exists (select 1 from bestie.catalogue_items where source_url = p ->> 'sourceUrl') then return 'known'; end if;
+
+  insert into bestie.catalogue_items (title, pillars, kind, cost_aed, duration_min, energy_fit, intensity, time_note, ends_on,
+      source_url, place_id, status, run_id)
+    values (p ->> 'title',
+      array(select x::bestie.pillar from jsonb_array_elements_text(p -> 'pillars') x),
+      p ->> 'kind', (p ->> 'costAed')::numeric, (p ->> 'durationMin')::integer,
+      array(select x::bestie.energy from jsonb_array_elements_text(p -> 'energyFit') x),
+      (p ->> 'intensity')::smallint, nullif(p ->> 'timeNote', ''), (p ->> 'endsOn')::date, p ->> 'sourceUrl',
+      (select id from bestie.places where id = nullif(p ->> 'placeId', '')::uuid), 'pending', v_run);
+  return 'added';
+end $$;
+
+-- Locked: service_role only.
+revoke execute on function bestie.sweep_run_finds(uuid), bestie.sweep_add_place(jsonb), bestie.sweep_add_event(jsonb)
+  from public, anon, authenticated;
+grant execute on function bestie.sweep_run_finds(uuid), bestie.sweep_add_place(jsonb), bestie.sweep_add_event(jsonb) to service_role;
