@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAdminApp, type AdminDeps } from './app'
 import { REVIEW_SQL } from './catalogueRead'
-import { ADD_EVENT_SQL, ADD_PLACE_SQL, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
+import { ADD_EVENT_SQL, ADD_PLACE_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-29T10:00:00Z') // Dubai date 2026-11-29
@@ -31,13 +31,13 @@ function mkDeps(over: Partial<SweepFindsDeps> = {}, hits: unknown[] = [goodHit])
 }
 
 const placeBody = (over: Record<string, unknown> = {}) => ({
-  runId: RUN, name: 'Calm Yoga Studio', area: 'Marina', website: 'https://calmyoga.example.test', sourceUrl: 'https://listing.example.test/calm',
+  runId: RUN, name: 'Calm Yoga Studio', area: 'Marina', website: 'https://calmyoga.example.test', sourceUrl: 'https://www.privilee.ae/venue/calm',
   activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, durationMin: 60, priceSource: 'https://calmyoga.example.test/prices' }],
   signals: [{ kind: 'ambience', text: 'A calm room', evidenceUrl: 'https://calmyoga.example.test/about' }],
   ...over,
 })
 const eventBody = (over: Record<string, unknown> = {}) => ({
-  runId: RUN, title: 'Sunset market', timeNote: 'Evenings', endsOn: '2026-12-31', sourceUrl: 'https://events.example.test/1',
+  runId: RUN, title: 'Sunset market', timeNote: 'Evenings', endsOn: '2026-12-31', sourceUrl: 'https://thewellbeingvoice.com/events/1',
   venueName: 'Calm Yoga Studio', pillars: ['meet_up'], kind: 'event', energyFit: ['low', 'steady'], intensity: 2, durationMin: 90, costAed: 0,
   ...over,
 })
@@ -228,7 +228,7 @@ describe('POST /admin/sweep/events', () => {
     const { deps, fetch } = mkDeps()
     expect(await result(await post(deps, 'events', eventBody()))).toBe('added')
     expect(deps.addEvent).toHaveBeenCalledWith({
-      runId: RUN, title: 'Sunset market', timeNote: 'Evenings', endsOn: '2026-12-31', sourceUrl: 'https://events.example.test/1',
+      runId: RUN, title: 'Sunset market', timeNote: 'Evenings', endsOn: '2026-12-31', sourceUrl: 'https://thewellbeingvoice.com/events/1',
       venueName: 'Calm Yoga Studio', pillars: ['meet_up'], kind: 'event', energyFit: ['low', 'steady'], intensity: 2, durationMin: 90, costAed: 0, placeId: null,
     })
     expect(fetch).not.toHaveBeenCalled() // events never touch Google
@@ -323,5 +323,40 @@ describe('REVIEW_SQL', () => {
   it('hides pending events that ended before the Dubai date', () => {
     const events = /e as \(([\s\S]*?)\n\), c as/.exec(REVIEW_SQL)?.[1] ?? ''
     expect(events).toContain("ci.ends_on is null or ci.ends_on >= (now() at time zone 'Asia/Dubai')::date")
+  })
+})
+
+describe('the enabled-source list', () => {
+  const refusedAs = async (res: Response) => (await res.json() as { result: unknown }).result
+
+  it('accepts an enabled host, with or without www, and a subdomain of it', async () => {
+    for (const u of ['https://privilee.ae/x', 'https://www.privilee.ae/x', 'https://app.privilee.ae/x', 'https://thewellbeingvoice.com/directory/1']) {
+      expect(sourceEnabled(u), u).toBe(true)
+    }
+    const { deps } = mkDeps()
+    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://privilee.ae/venue/calm' })))).toBe('added')
+  })
+
+  it('refuses a lookalike host before any Google call or write', async () => {
+    for (const u of ['https://privilee.ae.evil.io/x', 'https://notprivilee.ae/x', 'https://evil.io/privilee.ae', 'https://privilee.ae@evil.io/x']) {
+      expect(sourceEnabled(u), u).toBe(false)
+    }
+    const { deps, fetch, reserve } = mkDeps()
+    const out = { refused: 'invalid', problem: "That source isn't enabled" }
+    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://privilee.ae.evil.io/x' })))).toEqual(out)
+    expect(await refusedAs(await post(deps, 'events', eventBody({ sourceUrl: 'https://thewellbeingvoice.com.evil.io/e' })))).toEqual(out)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(reserve).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
+    expect(deps.addEvent).not.toHaveBeenCalled()
+  })
+
+  it('refuses a dropped or unverified host, and keeps them off the list', async () => {
+    for (const u of ['https://www.zomato.com/dubai', 'https://guide.michelin.com/ae/en/dubai', 'https://www.mindbodyonline.com/explore', 'https://www.fresha.com/a/x']) {
+      expect(sourceEnabled(u), u).toBe(false)
+    }
+    for (const k of ['zomato', 'michelin', 'mindbody', 'bookretreats', 'getfit']) expect(ENABLED_SOURCE_HOSTS[k]).toBeUndefined()
+    const { deps } = mkDeps()
+    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://www.zomato.com/dubai/x' })))).toEqual({ refused: 'invalid', problem: "That source isn't enabled" })
   })
 })

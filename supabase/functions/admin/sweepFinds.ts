@@ -71,6 +71,28 @@ export interface SweepFindsDeps {
 }
 
 export const MAX_FINDS = 30
+
+/**
+ * The listing sites whose terms and robots.txt were read and allow automated reading (docs/sweep/sources.md,
+ * verdict `enabled`), keyed as in SOURCE_NAMES. A find whose sourceUrl host is not on this list is refused.
+ * Add a key here only after its row in sources.md says `enabled`.
+ */
+export const ENABLED_SOURCE_HOSTS: Record<string, string[]> = {
+  privilee: ['privilee.ae'],
+  wellbeingvoice: ['thewellbeingvoice.com'],
+}
+
+/** True when the link's host (minus a leading www.) is an enabled host or a subdomain of one. */
+export function sourceEnabled(url: string): boolean {
+  let host: string
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return false
+  }
+  return Object.values(ENABLED_SOURCE_HOSTS).some((hosts) => hosts.some((h) => host === h || host.endsWith(`.${h}`)))
+}
+const NOT_ENABLED = "That source isn't enabled"
 export const MEAL_CAP_AED = 300
 
 // ---------- SQL ----------
@@ -277,6 +299,7 @@ const failed = (c: Context, what: string, err: unknown) => {
 export async function postPlaceFind(c: Context, deps: SweepFindsDeps): Promise<Response> {
   const find = parsePlaceFind(await readJson(c))
   if (typeof find === 'string') return c.json(refused('invalid', find))
+  if (!sourceEnabled(find.sourceUrl)) return c.json(refused('invalid', NOT_ENABLED))
   try {
     const slugs = find.activities.map((a) => a.slug)
     const pre = await deps.precheck(find.runId, slugs)
@@ -310,6 +333,7 @@ export async function postEventFind(c: Context, deps: SweepFindsDeps): Promise<R
   const find = parseEventFind(await readJson(c), dubaiDate(deps.now()))
   if (find === 'noPrice') return c.json(refused('noPrice', 'costAed is needed; use 0 for a free event'))
   if (typeof find === 'string') return c.json(refused('invalid', find))
+  if (!sourceEnabled(find.sourceUrl)) return c.json(refused('invalid', NOT_ENABLED))
   try {
     const pre = await deps.precheck(find.runId, [])
     if (!pre.open) return c.json(refused('runNotOpen'))
