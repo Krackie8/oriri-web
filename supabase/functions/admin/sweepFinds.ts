@@ -132,7 +132,7 @@ export function text(v: unknown, what: string, max: number): string {
 function optText(v: unknown, what: string, max: number): string | undefined {
   return given(v) && v !== '' ? text(v, what, max) : undefined
 }
-function https(v: unknown, what: string): string {
+export function https(v: unknown, what: string): string {
   const s = text(v, what, MAX_URL)
   try {
     if (new URL(s).protocol === 'https:' && /^https:\/\/\S+$/i.test(s)) return s

@@ -1,0 +1,422 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it, vi } from 'vitest'
+import { createAdminApp, type AdminDeps } from './app'
+import {
+  BANNED_WORDS, CONTENT_ADD_SQL, CONTENT_PRECHECK_SQL, CONTENT_STORED_SQL, bannedHit, contentPrecheckFrom, contentWriteFrom,
+  podcastIndexHeaders, storedFrom, type ContentWrite, type SweepContentDeps,
+} from './sweepContent'
+
+const RUN = '11111111-1111-4111-8111-111111111111'
+const NOW = new Date('2026-11-29T10:00:00Z')
+const SLUGS = ['fridge', 'oats', 'glowbowl', 'smoothiehome', 'podcast', 'teafortwo', 'stretch', 'matpilates']
+
+const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as unknown as Response
+
+const recipe = (id: number, over: Record<string, unknown> = {}) => ({
+  id, title: `Recipe ${id}`, sourceUrl: `https://recipes.example.test/${id}`, readyInMinutes: 15, summary: '<b>Quick</b> and <a href="x">tasty</a>.', ...over,
+})
+const feed = (id: number, over: Record<string, unknown> = {}) => ({ id, title: `Show ${id}`, link: `https://show.example.test/${id}`, description: 'A show', ...over })
+const video = (id: string, over: Record<string, unknown> = {}) => ({ id: { videoId: id }, snippet: { title: `Video ${id}`, description: 'A video' }, ...over })
+
+/** A fetch that answers by host. `over` replaces one host's answer. */
+function mkFetch(over: Record<string, () => Promise<Response> | Response> = {}) {
+  return vi.fn(async (url: string | URL | Request) => {
+    const u = String(url)
+    for (const [host, fn] of Object.entries(over)) if (u.includes(host)) return fn()
+    if (u.includes('spoonacular')) return json({ results: [recipe(1), recipe(2)] })
+    if (u.includes('podcastindex')) return json({ feeds: [feed(10), feed(11)] })
+    if (u.includes('googleapis.com/youtube')) return json({ items: [video('v1'), video('v2')] })
+    throw new Error(`unexpected ${u}`)
+  })
+}
+
+function mkDeps(over: Partial<SweepContentDeps> = {}, fetchOver: Record<string, () => Promise<Response> | Response> = {}) {
+  const fetch = mkFetch(fetchOver)
+  const deps = {
+    precheck: vi.fn(async () => ({ open: true, slugs: SLUGS })),
+    stored: vi.fn(async () => new Set<string>()),
+    add: vi.fn(async (w: ContentWrite) => w.items.map(() => true)),
+    keys: { spoonacular: 'SPOON', podcastKey: 'PKEY', podcastSecret: 'PSECRET', youtube: 'YT' },
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    now: () => NOW,
+    ...over,
+  } as SweepContentDeps
+  return { deps, fetch }
+}
+
+const app = (deps: SweepContentDeps) => createAdminApp({ sweep: { token: 'tok', runs: {}, content: deps } } as unknown as AdminDeps)
+const get = (deps: SweepContentDeps, runId: string | null = RUN, token = 'tok') =>
+  app(deps).request(`/admin/sweep/content/candidates${runId === null ? '' : `?runId=${runId}`}`, { headers: { Authorization: `Bearer ${token}` } })
+const post = (deps: SweepContentDeps, body: unknown, token = 'tok') =>
+  app(deps).request('/admin/sweep/content', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+const result = async (res: Response) => (await res.json() as { result: Record<string, unknown> }).result
+
+const item = (over: Record<string, unknown> = {}) => ({
+  source: 'spoonacular', sourceId: '1', title: 'Quick veggie omelette', url: 'https://recipes.example.test/1', durationMin: 10, forSlug: 'fridge', verdict: 'pass', ...over,
+})
+const body = (items: unknown[], over: Record<string, unknown> = {}) => ({ runId: RUN, items, ...over })
+
+describe('GET /admin/sweep/content/candidates', () => {
+  it('needs the sweep token and spends nothing without it', async () => {
+    const { deps, fetch } = mkDeps()
+    expect((await get(deps, RUN, 'wrong')).status).toBe(401)
+    expect(deps.precheck).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('returns candidates from the three sources with their statuses', async () => {
+    const { deps } = mkDeps()
+    const res = await get(deps)
+    expect(res.status).toBe(200)
+    const out = await res.json() as { candidates: Record<string, unknown>[]; sources: Record<string, string> }
+    expect(out.sources).toEqual({ spoonacular: 'ok', podcastindex: 'ok', youtube: 'ok' })
+    const bySource = (s: string) => out.candidates.filter((c) => c.source === s)
+    expect(bySource('spoonacular').length).toBeGreaterThan(0)
+    expect(bySource('podcastindex').length).toBeGreaterThan(0)
+    expect(bySource('youtube').length).toBeGreaterThan(0)
+    expect(bySource('spoonacular')[0]).toEqual({
+      source: 'spoonacular', sourceId: '1', title: 'Recipe 1', url: 'https://recipes.example.test/1', durationMin: 15, summary: 'Quick and tasty.', forSlug: 'fridge',
+    })
+    expect(bySource('podcastindex')[0]).toMatchObject({ sourceId: '10', url: 'https://show.example.test/10', forSlug: 'podcast' })
+    expect(bySource('youtube')[0]).toMatchObject({ sourceId: 'v1', url: 'https://www.youtube.com/watch?v=v1', summary: 'A video' })
+    expect(bySource('youtube')[0]).not.toHaveProperty('durationMin')
+  })
+
+  it('asks Spoonacular for the four recipe titles with the key in a header, never in the URL', async () => {
+    const { deps, fetch } = mkDeps()
+    await get(deps)
+    const calls = fetch.mock.calls.filter(([u]) => String(u).includes('spoonacular'))
+    expect(calls).toHaveLength(4)
+    const urls = calls.map(([u]) => String(u))
+    expect(urls.every((u) => u.startsWith('https://api.spoonacular.com/recipes/complexSearch?'))).toBe(true)
+    expect(urls.every((u) => u.includes('number=5') && u.includes('addRecipeInformation=true') && u.includes('maxReadyTime=20'))).toBe(true)
+    expect(urls.some((u) => u.includes('query=' + encodeURIComponent('Protein overnight oats')))).toBe(true)
+    expect(urls.join('')).not.toContain('SPOON')
+    expect((calls[0][1] as RequestInit).headers).toMatchObject({ 'x-api-key': 'SPOON' })
+  })
+
+  it('asks YouTube for short videos with the key in a header', async () => {
+    const { deps, fetch } = mkDeps()
+    await get(deps)
+    const calls = fetch.mock.calls.filter(([u]) => String(u).includes('googleapis.com/youtube'))
+    expect(calls.length).toBeGreaterThan(0)
+    const u = String(calls[0][0])
+    expect(u).toContain('part=snippet')
+    expect(u).toContain('type=video')
+    expect(u).toContain('videoDuration=short')
+    expect(u).toContain('maxResults=5')
+    expect(u).not.toContain('YT')
+    expect((calls[0][1] as RequestInit).headers).toMatchObject({ 'X-Goog-Api-Key': 'YT' })
+  })
+
+  it('a missing SPOONACULAR_API_KEY skips recipes and still fetches the others', async () => {
+    const { deps, fetch } = mkDeps({ keys: { spoonacular: null, podcastKey: 'PKEY', podcastSecret: 'PSECRET', youtube: 'YT' } })
+    const out = await (await get(deps)).json() as { candidates: { source: string }[]; sources: Record<string, string> }
+    expect(out.sources).toEqual({ spoonacular: 'skipped', podcastindex: 'ok', youtube: 'ok' })
+    expect(out.candidates.some((c) => c.source === 'spoonacular')).toBe(false)
+    expect(out.candidates.some((c) => c.source === 'podcastindex')).toBe(true)
+    expect(out.candidates.some((c) => c.source === 'youtube')).toBe(true)
+    expect(fetch.mock.calls.some(([u]) => String(u).includes('spoonacular'))).toBe(false)
+  })
+
+  it('a missing Podcast Index secret or YouTube key skips that source', async () => {
+    const { deps } = mkDeps({ keys: { spoonacular: 'SPOON', podcastKey: 'PKEY', podcastSecret: null, youtube: null } })
+    const out = await (await get(deps)).json() as { sources: Record<string, string> }
+    expect(out.sources).toEqual({ spoonacular: 'ok', podcastindex: 'skipped', youtube: 'skipped' })
+  })
+
+  it('a source that errors, answers non-2xx or times out is failed and the others still return', async () => {
+    const { deps } = mkDeps({}, { spoonacular: () => json({}, false), podcastindex: () => { throw new Error('boom') } })
+    const out = await (await get(deps)).json() as { candidates: { source: string }[]; sources: Record<string, string> }
+    expect(out.sources).toEqual({ spoonacular: 'failed', podcastindex: 'failed', youtube: 'ok' })
+    expect(out.candidates.every((c) => c.source === 'youtube')).toBe(true)
+    expect(out.candidates.length).toBeGreaterThan(0)
+  })
+
+  it('a source that hangs past 6 seconds is failed, with the body read covered too', async () => {
+    vi.useFakeTimers()
+    try {
+      const { deps } = mkDeps({}, {
+        spoonacular: () => new Promise<Response>(() => {}),
+        youtube: () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }) as unknown as Response,
+      })
+      const pending = get(deps)
+      await vi.advanceTimersByTimeAsync(6100)
+      const out = await (await pending).json() as { sources: Record<string, string> }
+      expect(out.sources).toEqual({ spoonacular: 'failed', podcastindex: 'ok', youtube: 'failed' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not return a (source, sourceId) that is already stored', async () => {
+    const { deps } = mkDeps({ stored: vi.fn(async () => new Set(['recipe_api|1', 'youtube|v2'])) })
+    const out = await (await get(deps)).json() as { candidates: { source: string; sourceId: string }[] }
+    const ids = out.candidates.map((c) => `${c.source}:${c.sourceId}`)
+    expect(ids).not.toContain('spoonacular:1')
+    expect(ids).toContain('spoonacular:2')
+    expect(ids).not.toContain('youtube:v2')
+    expect(ids).toContain('youtube:v1')
+    expect(ids).toContain('podcastindex:10')
+  })
+
+  it('returns at most 10 per source', async () => {
+    let n = 0
+    const { deps } = mkDeps({}, { spoonacular: () => json({ results: Array.from({ length: 5 }, () => recipe(1000 + n++)) }) })
+    const out = await (await get(deps)).json() as { candidates: { source: string }[] }
+    expect(out.candidates.filter((c) => c.source === 'spoonacular').length).toBe(10)
+  })
+
+  it('drops a candidate with no https link or no title, and a repeat of the same id', async () => {
+    const { deps } = mkDeps({}, {
+      spoonacular: () => json({ results: [recipe(1, { sourceUrl: 'http://plain.example.test' }), recipe(2, { title: '' }), recipe(3), recipe(3)] }),
+    })
+    const out = await (await get(deps)).json() as { candidates: { source: string; sourceId: string; forSlug: string }[] }
+    const rec = out.candidates.filter((c) => c.source === 'spoonacular' && c.forSlug === 'fridge')
+    expect(rec.map((c) => c.sourceId)).toEqual(['3'])
+  })
+
+  it('keeps title and summary within the limits the POST accepts', async () => {
+    const { deps } = mkDeps({}, { spoonacular: () => json({ results: [recipe(1, { title: 'T'.repeat(300), summary: 'S'.repeat(900) })] }) })
+    const out = await (await get(deps)).json() as { candidates: { source: string; title: string; summary: string }[] }
+    const c = out.candidates.find((x) => x.source === 'spoonacular')!
+    expect(c.title.length).toBeLessThanOrEqual(200)
+    expect(c.summary.length).toBeLessThanOrEqual(500)
+  })
+
+  it('answers runNotOpen for a closed run without calling any source', async () => {
+    const { deps, fetch } = mkDeps({ precheck: vi.fn(async () => ({ open: false, slugs: [] })) })
+    expect(await result(await get(deps))).toEqual({ refused: 'runNotOpen' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('answers invalid for a missing or bad runId without calling anything', async () => {
+    const { deps, fetch } = mkDeps()
+    expect((await result(await get(deps, null))).refused).toBe('invalid')
+    expect((await result(await get(deps, 'nope'))).refused).toBe('invalid')
+    expect(deps.precheck).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('never puts a key in a response or an error', async () => {
+    const { deps } = mkDeps({}, { spoonacular: () => { throw new Error('SPOON PSECRET YT') } })
+    const text = await (await get(deps)).text()
+    for (const k of ['SPOON', 'PKEY', 'PSECRET', 'YT"']) expect(text).not.toContain(k)
+  })
+})
+
+describe('podcastIndexHeaders', () => {
+  it('signs sha1(key + secret + date) for a fixed date', async () => {
+    const h = await podcastIndexHeaders('KEY', 'SECRET', 1700000000)
+    expect(h['X-Auth-Key']).toBe('KEY')
+    expect(h['X-Auth-Date']).toBe('1700000000')
+    expect(h.Authorization).toBe(createHash('sha1').update('KEYSECRET1700000000').digest('hex'))
+  })
+
+  it('is what the search request sends', async () => {
+    const { deps, fetch } = mkDeps()
+    await get(deps)
+    const call = fetch.mock.calls.find(([u]) => String(u).includes('podcastindex'))!
+    expect(String(call[0])).toMatch(/^https:\/\/api\.podcastindex\.org\/api\/1\.0\/search\/byterm\?q=.+&max=5$/)
+    const epoch = Math.floor(NOW.getTime() / 1000)
+    expect((call[1] as RequestInit).headers).toMatchObject({
+      'X-Auth-Key': 'PKEY',
+      'X-Auth-Date': String(epoch),
+      Authorization: createHash('sha1').update(`PKEYPSECRET${epoch}`).digest('hex'),
+    })
+  })
+})
+
+describe('bannedHit', () => {
+  it('lists the banned words exactly', () => {
+    expect(BANNED_WORDS).toEqual(['diet', 'weight loss', 'lose weight', 'calories', 'fat burn', 'detox', 'cleanse', 'guilt-free', 'clean eating', 'supplement', 'cure', 'skinny', 'slim', 'keto', 'fasting'])
+  })
+
+  it('matches whole words and phrases, case-insensitively', () => {
+    expect(bannedHit('7-day DETOX smoothie')).toBe('detox')
+    expect(bannedHit('Slim fit tips')).toBe('slim')
+    expect(bannedHit('How to Lose  Weight fast')).toBe('lose weight')
+    expect(bannedHit('A guilt-free treat')).toBe('guilt-free')
+    expect(bannedHit('Clean Eating for beginners')).toBe('clean eating')
+    expect(bannedHit('Intermittent fasting')).toBe('fasting')
+    expect(bannedHit('Keto.')).toBe('keto')
+    expect(bannedHit('(cure)')).toBe('cure')
+  })
+
+  it('does not match inside a longer word', () => {
+    expect(bannedHit('A slimline kettle')).toBeNull()
+    expect(bannedHit('Breakfasting in bed')).toBeNull()
+    expect(bannedHit('Secure your time')).toBeNull()
+    expect(bannedHit('Dieting and diets')).toBeNull()
+    expect(bannedHit('Ketogenic')).toBeNull()
+    expect(bannedHit('A gentle stretch')).toBeNull()
+  })
+})
+
+describe('POST /admin/sweep/content', () => {
+  it('needs the sweep token', async () => {
+    const { deps } = mkDeps()
+    expect((await post(deps, body([item()]), 'wrong')).status).toBe(401)
+    expect(deps.precheck).not.toHaveBeenCalled()
+    expect(deps.add).not.toHaveBeenCalled()
+  })
+
+  it("a verdict 'pass' on the title '7-day detox smoothie' is stored held, by the word check", async () => {
+    const { deps } = mkDeps()
+    const res = await post(deps, body([item({ title: '7-day detox smoothie', verdict: 'pass', forSlug: 'smoothiehome' })]))
+    expect(await result(res)).toEqual({ items: ['held'] })
+    const w = (deps.add as ReturnType<typeof vi.fn>).mock.calls[0][0] as ContentWrite
+    expect(w.items[0]).toMatchObject({ screen: 'held', reason: 'Held by the word check', source: 'recipe_api' })
+  })
+
+  it('holds on a banned word in the summary too, even with a pass', async () => {
+    const { deps } = mkDeps()
+    const res = await post(deps, body([item({ summary: 'A fat burn plan' })]))
+    expect(await result(res)).toEqual({ items: ['held'] })
+    const w = (deps.add as ReturnType<typeof vi.fn>).mock.calls[0][0] as ContentWrite
+    expect(w.items[0].reason).toBe('Held by the word check')
+  })
+
+  it("stores a clean 'pass' as passed (added) and a 'hold' as held with the task's reason", async () => {
+    const { deps } = mkDeps()
+    const res = await post(deps, body([
+      item({ sourceId: 'a' }),
+      item({ sourceId: 'b', verdict: 'hold', reason: 'Tone is pushy' }),
+      item({ sourceId: 'c', verdict: 'hold' }),
+    ]))
+    expect(await result(res)).toEqual({ items: ['added', 'held', 'held'] })
+    const w = (deps.add as ReturnType<typeof vi.fn>).mock.calls[0][0] as ContentWrite
+    expect(w.runId).toBe(RUN)
+    expect(w.items.map((i) => [i.screen, i.reason])).toEqual([['passed', undefined], ['held', 'Tone is pushy'], ['held', 'Held by the task']])
+  })
+
+  it('maps each source to the live check word', async () => {
+    const { deps } = mkDeps()
+    await post(deps, body([
+      item({ sourceId: '1' }),
+      item({ source: 'podcastindex', sourceId: '2', forSlug: 'podcast' }),
+      item({ source: 'youtube', sourceId: '3', forSlug: 'stretch' }),
+    ]))
+    const w = (deps.add as ReturnType<typeof vi.fn>).mock.calls[0][0] as ContentWrite
+    expect(w.items.map((i) => i.source)).toEqual(['recipe_api', 'podcast_index', 'youtube'])
+  })
+
+  it('answers known for what is already stored and the rest in input order', async () => {
+    const { deps } = mkDeps({ add: vi.fn(async () => [true, false, true]) })
+    const res = await post(deps, body([item({ sourceId: 'a' }), item({ sourceId: 'b' }), item({ sourceId: 'c', verdict: 'hold' })]))
+    expect(await result(res)).toEqual({ items: ['added', 'known', 'held'] })
+  })
+
+  it('answers runNotOpen when the precheck or the write says the run is closed', async () => {
+    const closed = mkDeps({ precheck: vi.fn(async () => ({ open: false, slugs: SLUGS })) })
+    expect(await result(await post(closed.deps, body([item()])))).toEqual({ refused: 'runNotOpen' })
+    expect(closed.deps.add).not.toHaveBeenCalled()
+    const raced = mkDeps({ add: vi.fn(async () => 'runNotOpen' as const) })
+    expect(await result(await post(raced.deps, body([item()])))).toEqual({ refused: 'runNotOpen' })
+  })
+
+  it('refuses a slug the live catalogue does not have', async () => {
+    const { deps } = mkDeps({ precheck: vi.fn(async () => ({ open: true, slugs: ['oats'] })) })
+    const out = await result(await post(deps, body([item({ forSlug: 'fridge' })])))
+    expect(out).toMatchObject({ refused: 'invalid' })
+    expect(deps.add).not.toHaveBeenCalled()
+  })
+
+  const bad: [string, unknown][] = [
+    ['not an object', 'nope'],
+    ['no items', body([])],
+    ['items not a list', body('x' as unknown as unknown[])],
+    ['31 items', body(Array.from({ length: 31 }, (_, i) => item({ sourceId: String(i) })))],
+    ['bad runId', { runId: 'x', items: [item()] }],
+    ['unknown source', body([item({ source: 'tiktok' })])],
+    ['no sourceId', body([item({ sourceId: '' })])],
+    ['sourceId not text', body([item({ sourceId: 5 })])],
+    ['empty title', body([item({ title: '   ' })])],
+    ['title of 201', body([item({ title: 'a'.repeat(201) })])],
+    ['http link', body([item({ url: 'http://recipes.example.test/1' })])],
+    ['javascript link', body([item({ url: 'javascript:alert(1)' })])],
+    ['link with space', body([item({ url: 'https://a.example.test/a b' })])],
+    ['summary of 501', body([item({ summary: 'a'.repeat(501) })])],
+    ['summary not text', body([item({ summary: 5 })])],
+    ['zero minutes', body([item({ durationMin: 0 })])],
+    ['fractional minutes', body([item({ durationMin: 1.5 })])],
+    ['slug not for that source', body([item({ forSlug: 'podcast' })])],
+    ['slug unknown', body([item({ forSlug: 'yoga' })])],
+    ['no verdict', body([item({ verdict: undefined })])],
+    ['verdict maybe', body([item({ verdict: 'maybe' })])],
+    ['reason too long', body([item({ verdict: 'hold', reason: 'r'.repeat(201) })])],
+    ['same item twice', body([item(), item()])],
+    ['an item not an object', body([item(), 'x'])],
+  ]
+  it.each(bad)('refuses the whole POST as invalid with a one-line problem: %s', async (_name, b) => {
+    const { deps } = mkDeps()
+    const out = await result(await post(deps, b))
+    expect(out.refused).toBe('invalid')
+    expect(typeof out.problem).toBe('string')
+    expect(String(out.problem)).not.toContain('\n')
+    expect(deps.add).not.toHaveBeenCalled()
+  })
+
+  it('refuses the whole POST when only the last of several items is bad', async () => {
+    const { deps } = mkDeps()
+    const out = await result(await post(deps, body([item({ sourceId: 'a' }), item({ sourceId: 'b', url: 'http://x.test' })])))
+    expect(out.refused).toBe('invalid')
+    expect(deps.add).not.toHaveBeenCalled()
+  })
+
+  it('accepts exactly 30 items and an empty optional summary', async () => {
+    const { deps } = mkDeps()
+    const items = Array.from({ length: 30 }, (_, i) => item({ sourceId: String(i), summary: '' }))
+    const out = await result(await post(deps, body(items)))
+    expect((out.items as string[]).length).toBe(30)
+  })
+
+  it('answers 500 with no detail when the write throws', async () => {
+    const { deps } = mkDeps({ add: vi.fn(async () => { throw new Error('secret db detail') }) })
+    const res = await post(deps, body([item()]))
+    expect(res.status).toBe(500)
+    expect(await res.text()).not.toContain('secret')
+  })
+
+  it('never counts toward the finds: the write carries no find count and the route reads none', async () => {
+    const { deps } = mkDeps()
+    await post(deps, body([item()]))
+    expect(deps.precheck).toHaveBeenCalledWith(RUN, ['fridge'])
+  })
+})
+
+describe('SQL', () => {
+  it.each([['precheck', CONTENT_PRECHECK_SQL], ['stored', CONTENT_STORED_SQL], ['add', CONTENT_ADD_SQL]])('%s never binds a param as ::jsonb directly', (_n, sql) => {
+    expect(sql).not.toMatch(/\$\d+::jsonb/)
+  })
+
+  it('the insert binds its JSON as text, skips known items and takes the run lock', () => {
+    expect(CONTENT_ADD_SQL).toContain('$2::text::jsonb')
+    expect(CONTENT_ADD_SQL).toMatch(/on conflict \(source, source_id\) do nothing/)
+    expect(CONTENT_ADD_SQL).toMatch(/status = 'running'/)
+    expect(CONTENT_ADD_SQL).toMatch(/for share/)
+    expect(CONTENT_ADD_SQL).toContain('run_id')
+  })
+})
+
+describe('row readers', () => {
+  it('reads the precheck', () => {
+    expect(contentPrecheckFrom({ open: true, slugs: ['a', 'b'] })).toEqual({ open: true, slugs: ['a', 'b'] })
+    expect(contentPrecheckFrom(null)).toEqual({ open: false, slugs: [] })
+  })
+
+  it('reads the stored pairs into source|sourceId keys', () => {
+    expect(storedFrom([{ source: 'youtube', source_id: 'v1' }, { source: 'recipe_api', source_id: '7' }])).toEqual(new Set(['youtube|v1', 'recipe_api|7']))
+  })
+
+  it('reads the write answer', () => {
+    expect(contentWriteFrom({ open: false, inserted: [] }, 0)).toBe('runNotOpen')
+    expect(contentWriteFrom({ open: true, inserted: [true, false] }, 2)).toEqual([true, false])
+    expect(() => contentWriteFrom({ open: true, inserted: [true] }, 2)).toThrow()
+    expect(() => contentWriteFrom(null, 1)).toThrow()
+  })
+})

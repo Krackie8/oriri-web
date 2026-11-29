@@ -35,9 +35,32 @@ export const inDubai = (lat: number, lng: number): boolean =>
   lat >= BOUNDS.latMin && lat <= BOUNDS.latMax && lng >= BOUNDS.lngMin && lng <= BOUNDS.lngMax
 
 /**
- * The one way the sweep calls Google: reserve first (refused is 'paused', nothing fetched), then fetch under a
- * 6-second limit that covers both the fetch and the body, and hand the parsed body to `read`. Any failure is
- * 'unavailable'. `read` answers its result, or 'unavailable' for a body it can't use.
+ * One outbound GET/POST under the 6-second limit, which covers both the fetch and the body: the parsed body as an
+ * object, or null for a non-2xx answer, an error or a timeout. Shared by the Google calls and the content sources.
+ */
+export async function timedJson(url: string, init: RequestInit, fetchFn: typeof fetch): Promise<Record<string, unknown> | null> {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), LIMIT_MS)
+  const aborted = new Promise<never>((_, reject) => {
+    ctl.signal.addEventListener('abort', () => reject(new Error('timed out')))
+  })
+  aborted.catch(() => {}) // never an unhandled rejection when nothing is racing it
+  try {
+    const res = await Promise.race([fetchFn(url, { ...init, signal: ctl.signal }), aborted])
+    if (!res.ok) return null
+    return rec(await Promise.race([res.json(), aborted]))
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+    ctl.abort()
+  }
+}
+
+/**
+ * The one way the sweep calls Google: reserve first (refused is 'paused', nothing fetched), then `timedJson`, and
+ * hand the parsed body to `read`. Any failure is 'unavailable'. `read` answers its result, or 'unavailable' for a
+ * body it can't use.
  */
 async function googleCall<T>(
   reserved: () => Promise<boolean>,
@@ -47,22 +70,8 @@ async function googleCall<T>(
   read: (data: Record<string, unknown>) => T | 'unavailable',
 ): Promise<T | 'paused' | 'unavailable'> {
   if (!(await reserved())) return 'paused'
-  const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), LIMIT_MS)
-  const aborted = new Promise<never>((_, reject) => {
-    ctl.signal.addEventListener('abort', () => reject(new Error('timed out')))
-  })
-  aborted.catch(() => {}) // never an unhandled rejection when nothing is racing it
-  try {
-    const res = await Promise.race([fetchFn(url, { ...init, signal: ctl.signal }), aborted])
-    if (!res.ok) return 'unavailable'
-    return read(rec(await Promise.race([res.json(), aborted])))
-  } catch {
-    return 'unavailable'
-  } finally {
-    clearTimeout(timer)
-    ctl.abort()
-  }
+  const data = await timedJson(url, init, fetchFn)
+  return data ? read(data) : 'unavailable'
 }
 
 export function matchPlace(

@@ -15,6 +15,7 @@ import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
 import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
 import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, precheckFrom, writeResultFrom } from './sweepFinds.ts'
 import { REFRESH_PRECHECK_SQL, REFRESH_APPLY_SQL, refreshPrecheckFrom, refreshWriteFrom } from './sweepRefresh.ts'
+import { CONTENT_PRECHECK_SQL, CONTENT_STORED_SQL, CONTENT_ADD_SQL, contentPrecheckFrom, storedFrom, contentWriteFrom } from './sweepContent.ts'
 import type { EventKind, StoredEvent } from './events.ts'
 
 const WELLNESS_BUCKET = 'make-a278ea32-wellness'
@@ -230,6 +231,21 @@ const app = createAdminApp({
       precheck: async (runId, placeId) => refreshPrecheckFrom((await asServiceRole(REFRESH_PRECHECK_SQL, [runId, placeId]))[0]?.result),
       apply: async (w) => refreshWriteFrom((await asServiceRole(REFRESH_APPLY_SQL, [JSON.stringify(w)]))[0]?.result),
       google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
+    },
+    content: {
+      precheck: async (runId, slugs) => contentPrecheckFrom((await asServiceRole(CONTENT_PRECHECK_SQL, [runId, slugs]))[0]?.result),
+      stored: async (pairs) =>
+        storedFrom(await asServiceRole(CONTENT_STORED_SQL, [pairs.map((p) => p.source), pairs.map((p) => p.sourceId)])),
+      add: async (w) =>
+        contentWriteFrom((await asServiceRole(CONTENT_ADD_SQL, [w.runId, JSON.stringify(w.items)]))[0]?.result, w.items.length),
+      keys: {
+        spoonacular: Deno.env.get('SPOONACULAR_API_KEY') || null,
+        podcastKey: Deno.env.get('PODCASTINDEX_KEY') || null,
+        podcastSecret: Deno.env.get('PODCASTINDEX_SECRET') || null,
+        youtube: Deno.env.get('YOUTUBE_API_KEY') || null,
+      },
+      fetch: globalThis.fetch,
+      now: () => new Date(),
     },
   },
   // Live photos, reviews and map from Google: nothing from Google is stored (placesLive.ts).

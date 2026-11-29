@@ -18,6 +18,7 @@ import { getPlaceLive, type LiveDeps } from './placesLive.ts'
 import { sweepAuth } from './sweepAuth.ts'
 import { postPlaceFind, postEventFind, type SweepFindsDeps } from './sweepFinds.ts'
 import { postRefresh, type SweepRefreshDeps } from './sweepRefresh.ts'
+import { getCandidates, postContent, type SweepContentDeps } from './sweepContent.ts'
 import { openSweepRun, finishSweepRun, getAreas, sweepKnown, getDue, type SweepRunsDeps } from './sweepRuns.ts'
 import { getEvents, createEvent, updateEvent, deleteEvent, getBookings, removeBooking, uploadPhoto, type EventsDeps } from './events.ts'
 
@@ -41,6 +42,7 @@ export interface SweepDeps {
   runs: SweepRunsDeps
   finds: SweepFindsDeps
   refresh: SweepRefreshDeps
+  content: SweepContentDeps
 }
 
 export interface AdminUser {
@@ -227,5 +229,7 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/sweep/places', sweep((c) => postPlaceFind(c, deps.sweep.finds)))
   app.post('/admin/sweep/events', sweep((c) => postEventFind(c, deps.sweep.finds)))
   app.post('/admin/sweep/refresh', sweep((c) => postRefresh(c, deps.sweep.refresh)))
+  app.get('/admin/sweep/content/candidates', sweep((c) => getCandidates(c, deps.sweep.content)))
+  app.post('/admin/sweep/content', sweep((c) => postContent(c, deps.sweep.content)))
   return app
 }
