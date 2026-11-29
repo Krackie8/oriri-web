@@ -42,4 +42,10 @@ jobs:
           # Deployed in place, not copied: it imports ../server/adminRole.ts by relative path.
           [ -f supabase/functions/admin/index.ts ] || echo "import './index.tsx';" > supabase/functions/admin/index.ts
       - name: Deploy
-        run: supabase functions deploy $FUNCTION --project-ref $PROJECT_REF --use-api --yes
+        run: |
+          # admin skips the gateway's JWT check: the sweep door sends SWEEP_TOKEN, which isn't a JWT, and
+          # every admin route checks auth itself (admin(...) via getUser, or sweep(...) via sweepAuth).
+          # The gateway check added nothing there, since the public anon key already passes it.
+          FLAGS=""
+          [ "$FUNCTION" = "admin" ] && FLAGS="--no-verify-jwt"
+          supabase functions deploy $FUNCTION --project-ref $PROJECT_REF --use-api --yes $FLAGS
