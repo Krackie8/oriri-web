@@ -2,7 +2,7 @@
 import React, { useState } from 'react'
 import type { LatestRun } from '../../wellness/functionClient/admin'
 import { catalogueProblem } from '../../wellness/functionClient/admin'
-import { failedSourcesLine, runDay, runHeading, runLines, undoRunConfirm, undoRunResult } from '../catalogueView'
+import { canUndoRun, failedSourcesLine, runDay, runHeading, runLines, undoRunConfirm, undoRunResult } from '../catalogueView'
 import { BLUSH, BackLink, PILL, QUIET, TRY_AGAIN, type CardContext } from './shared'
 
 interface Props {
@@ -19,8 +19,9 @@ export default function RunView({ ctx, run: first, onBack, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const showNumbers = run.status === 'done' || run.status === 'undone'
+  // Shown whatever the status: on a failed run it is often the reason.
   const failedLine = failedSourcesLine(run.sources)
-  const canUndo = run.status === 'done' && !run.undoneAt
+  const canUndo = canUndoRun(run)
 
   // The confirm line's figures are asked for live at the moment she taps.
   const ask = async () => {
@@ -31,7 +32,7 @@ export default function RunView({ ctx, run: first, onBack, onChanged }: Props) {
     setBusy(false)
     if (!a.value.ok || !a.value.data) return setSaid(TRY_AGAIN)
     setRun(a.value.data)
-    if (a.value.data.status === 'done' && !a.value.data.undoneAt) setConfirm(a.value.data)
+    if (canUndoRun(a.value.data)) setConfirm(a.value.data)
   }
 
   const undo = async (r: LatestRun) => {
@@ -61,7 +62,7 @@ export default function RunView({ ctx, run: first, onBack, onChanged }: Props) {
           ))}
         </dl>
       )}
-      {showNumbers && failedLine && <p className="mt-3 text-base text-wb-ink">{failedLine}</p>}
+      {failedLine && <p className="mt-3 text-base text-wb-ink">{failedLine}</p>}
 
       <p aria-live="polite" className="mt-6 text-base text-wb-ink">
         {said}

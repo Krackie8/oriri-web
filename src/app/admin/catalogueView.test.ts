@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   REJECT_CHIPS, approveLabel, distanceLine, doneMessage, foundLine, pausedLine, photosPausedLine, priceLine,
-  runHeading, runLines, failedSourcesLine, SOURCE_NAMES, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
+  canUndoRun, runHeading, runLines, failedSourcesLine, SOURCE_NAMES, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
   placeRowLine, activityRowLine, eventRowLine, untilLine, contentRowLine, positionLine, runDay, nextMonthStart, groupHeading, NO_PHOTOS_LINE, NO_REVIEWS_LINE,
 } from './catalogueView'
 
@@ -184,12 +184,28 @@ describe('runHeading', () => {
     expect(runHeading({ ...base, status: 'undone', undoneAt: '2026-11-30T08:00:00Z' })).toBe('You undid this run on 30 Nov')
     expect(runHeading({ ...base, status: 'done', finishedAt: '2026-11-28T02:42:00Z' })).toBe('Finished 06:42')
   })
+  it('words a failed run by whether it recorded an error', () => {
+    expect(runHeading({ ...base, status: 'failed', finishedAt: '2026-11-28T02:42:00Z', stoppedByError: true })).toBe('This run stopped before it finished')
+    expect(runHeading({ ...base, status: 'failed', finishedAt: '2026-11-28T02:42:00Z', stoppedByError: false })).toBe("This run couldn't read any source")
+  })
   it('puts an undone failed run first as undone', () => {
     expect(runHeading({ ...base, status: 'failed', undoneAt: '2026-11-30T08:00:00Z' })).toBe('You undid this run on 30 Nov')
   })
   it('copes with a missing time', () => {
     expect(runHeading({ ...base, status: 'done' })).toBe('Finished')
     expect(runHeading({ ...base, status: 'undone' })).toBe('You undid this run')
+  })
+})
+
+describe('canUndoRun', () => {
+  it('offers undo for a done or failed run not yet undone', () => {
+    expect(canUndoRun({ status: 'done', undoneAt: null })).toBe(true)
+    expect(canUndoRun({ status: 'failed', undoneAt: null })).toBe(true)
+  })
+  it('never for a running or undone run', () => {
+    expect(canUndoRun({ status: 'running', undoneAt: null })).toBe(false)
+    expect(canUndoRun({ status: 'undone', undoneAt: '2026-11-30T08:00:00Z' })).toBe(false)
+    expect(canUndoRun({ status: 'failed', undoneAt: '2026-11-30T08:00:00Z' })).toBe(false)
   })
 })
 

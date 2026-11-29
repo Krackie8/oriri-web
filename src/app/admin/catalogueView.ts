@@ -161,12 +161,18 @@ export function failedSourcesLine(sources: unknown): string | null {
   return `Couldn't read: ${[...known, ...unknown].join(', ')}`
 }
 
-export function runHeading(run: { status: string; finishedAt: string | null; undoneAt: string | null }): string {
+/** A failed run says why: it stopped on an error (or was closed for not finishing), or it finished but read no source. */
+export function runHeading(run: { status: string; finishedAt: string | null; undoneAt: string | null; stoppedByError?: boolean }): string {
   if (run.status === 'running') return 'Still running'
   if (run.undoneAt) return `You undid this run on ${dayMonth(run.undoneAt)}`
-  if (run.status === 'failed') return 'This run stopped before it finished'
+  if (run.status === 'failed') return run.stoppedByError === false ? "This run couldn't read any source" : 'This run stopped before it finished'
   if (run.status === 'undone') return 'You undid this run'
   return run.finishedAt ? `Finished ${timeWord(run.finishedAt)}` : 'Finished'
+}
+
+/** A finished run can be undone, and so can a failed one: its finds and content may already be in. */
+export function canUndoRun(run: { status: string; undoneAt: string | null }): boolean {
+  return (run.status === 'done' || run.status === 'failed') && !run.undoneAt
 }
 
 export function undoRunConfirm(run: { startedAt: string; waitingNow: number; changesNow: number }): string {
