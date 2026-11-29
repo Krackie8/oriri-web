@@ -22,7 +22,7 @@ export type ListContent = { id: string; title: string; kind: 'Video' | 'Podcast'
 export type ReviewList = { total: number; places: ListPlace[]; activities: ListActivity[]; events: ListEvent[]; content: ListContent[]; runs: Run[] }
 export type CardActivity = { itemId: string; title: string; status: 'pending' | 'approved' | 'rejected'; priceMinAed: number; priceMaxAed: number; durationMin: number | null; priceSource: string | null }
 export type PlaceCard = { id: string; name: string; status: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
-export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; waitingNow: number; changesNow: number; undoneAt: string | null }
+export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; sources: unknown; waitingNow: number; changesNow: number; undoneAt: string | null }
 
 // ---------- SQL ----------
 
@@ -94,7 +94,7 @@ where pl.id = $1::uuid`
  * no run has happened.
  */
 export const LATEST_RUN_SQL = `select json_build_object(
-  'id', r.id, 'status', r.status, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'counts', r.counts,
+  'id', r.id, 'status', r.status, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'counts', r.counts, 'sources', r.sources,
   'waitingNow',
     (select count(*) from bestie.places where run_id = r.id and status = 'pending')
     + (select count(*) from bestie.place_activities pa join bestie.places pl on pl.id = pa.place_id
@@ -181,7 +181,7 @@ export function latestRunFrom(json: unknown): LatestRun | null {
   const j = rec(json)
   return {
     id: String(j.id), status: j.status as LatestRun['status'], startedAt: String(j.startedAt), finishedAt: text(j.finishedAt),
-    counts: j.counts, waitingNow: num(j.waitingNow), changesNow: num(j.changesNow), undoneAt: text(j.undoneAt),
+    counts: j.counts, sources: j.sources, waitingNow: num(j.waitingNow), changesNow: num(j.changesNow), undoneAt: text(j.undoneAt),
   }
 }
 

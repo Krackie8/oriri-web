@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
-import { getLatestRun, getPlaceCard, getReview, latestRunFrom, placeCardFrom, reviewFrom, type CatalogueReadDeps } from './catalogueRead'
+import { LATEST_RUN_SQL, getLatestRun, getPlaceCard, getReview, latestRunFrom, placeCardFrom, reviewFrom, type CatalogueReadDeps } from './catalogueRead'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const empty = { places: [], activities: [], events: [], content: [], runs: [] }
@@ -55,6 +55,14 @@ describe('latestRunFrom', () => {
     expect(r.waitingNow).toBe(2)
   })
   it('is null for a null result', () => expect(latestRunFrom(null)).toBeNull())
+  it('passes sources through as they are', () => {
+    const sources = { fresha: 'failed', zomato: 'ok' }
+    expect(latestRunFrom({ id: ID, status: 'done', startedAt: 's', finishedAt: null, counts: {}, sources, waitingNow: 0, changesNow: 0, undoneAt: null })!.sources).toBe(sources)
+  })
+  it('selects the sources column and keeps the Dubai-date filter', () => {
+    expect(LATEST_RUN_SQL).toContain("'sources', r.sources")
+    expect(LATEST_RUN_SQL).toContain("'Asia/Dubai'")
+  })
 })
 
 function appWith(deps: CatalogueReadDeps) {

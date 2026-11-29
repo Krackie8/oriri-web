@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   REJECT_CHIPS, approveLabel, distanceLine, doneMessage, foundLine, pausedLine, photosPausedLine, priceLine,
-  runHeading, runLines, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
+  runHeading, runLines, failedSourcesLine, SOURCE_NAMES, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
   placeRowLine, activityRowLine, eventRowLine, untilLine, contentRowLine, positionLine, runDay, nextMonthStart, groupHeading, NO_PHOTOS_LINE, NO_REVIEWS_LINE,
 } from './catalogueView'
 
@@ -268,5 +268,39 @@ describe('empty Google lines', () => {
   it('say plainly that Google has none yet', () => {
     expect(NO_PHOTOS_LINE).toBe('No photos on Google yet')
     expect(NO_REVIEWS_LINE).toBe('No reviews on Google yet')
+  })
+})
+
+describe('failedSourcesLine', () => {
+  it('names the sources that failed, in the order of the list', () => {
+    expect(failedSourcesLine({ fresha: 'failed', mindbody: 'failed', bodify: 'ok' })).toBe("Couldn't read: Fresha, Mindbody")
+    expect(failedSourcesLine({ mindbody: 'failed', fresha: 'failed' })).toBe("Couldn't read: Fresha, Mindbody")
+  })
+  it('is null when nothing failed or the value is not usable', () => {
+    expect(failedSourcesLine(null)).toBeNull()
+    expect(failedSourcesLine(undefined)).toBeNull()
+    expect(failedSourcesLine([])).toBeNull()
+    expect(failedSourcesLine('failed')).toBeNull()
+    expect(failedSourcesLine({})).toBeNull()
+    expect(failedSourcesLine({ fresha: 'ok', zomato: 'ok' })).toBeNull()
+  })
+  it('does not count skipped as a failure', () => {
+    expect(failedSourcesLine({ fresha: 'skipped', zomato: 'failed' })).toBe("Couldn't read: Zomato")
+    expect(failedSourcesLine({ fresha: 'skipped' })).toBeNull()
+  })
+  it('shows an unknown key as given', () => {
+    expect(failedSourcesLine({ mystery: 'failed' })).toBe("Couldn't read: mystery")
+  })
+  it('uses plain site names', () => {
+    expect(failedSourcesLine({ timeout: 'failed', podcastindex: 'failed', happening: 'failed' })).toBe(
+      "Couldn't read: Time Out Dubai, Happening.ae, Podcast Index",
+    )
+  })
+  it('has lowercase space-free keys with a name each', () => {
+    expect(Object.keys(SOURCE_NAMES)).toHaveLength(21)
+    for (const [k, v] of Object.entries(SOURCE_NAMES)) {
+      expect(k).toMatch(/^[a-z]+$/)
+      expect(v.length).toBeGreaterThan(0)
+    }
   })
 })

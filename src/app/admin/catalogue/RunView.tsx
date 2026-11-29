@@ -2,7 +2,7 @@
 import React, { useState } from 'react'
 import type { LatestRun } from '../../wellness/functionClient/admin'
 import { catalogueProblem } from '../../wellness/functionClient/admin'
-import { runDay, runHeading, runLines, undoRunConfirm, undoRunResult } from '../catalogueView'
+import { failedSourcesLine, runDay, runHeading, runLines, undoRunConfirm, undoRunResult } from '../catalogueView'
 import { BLUSH, BackLink, PILL, QUIET, TRY_AGAIN, type CardContext } from './shared'
 
 interface Props {
@@ -19,6 +19,7 @@ export default function RunView({ ctx, run: first, onBack, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const showNumbers = run.status === 'done' || run.status === 'undone'
+  const failedLine = failedSourcesLine(run.sources)
   const canUndo = run.status === 'done' && !run.undoneAt
 
   // The confirm line's figures are asked for live at the moment she taps.
@@ -60,6 +61,7 @@ export default function RunView({ ctx, run: first, onBack, onChanged }: Props) {
           ))}
         </dl>
       )}
+      {showNumbers && failedLine && <p className="mt-3 text-base text-wb-ink">{failedLine}</p>}
 
       <p aria-live="polite" className="mt-6 text-base text-wb-ink">
         {said}
