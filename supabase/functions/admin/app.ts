@@ -229,7 +229,8 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/sweep/places', sweep((c) => postPlaceFind(c, deps.sweep.finds)))
   app.post('/admin/sweep/events', sweep((c) => postEventFind(c, deps.sweep.finds)))
   app.post('/admin/sweep/refresh', sweep((c) => postRefresh(c, deps.sweep.refresh)))
-  app.get('/admin/sweep/content/candidates', sweep((c) => getCandidates(c, deps.sweep.content)))
-  app.post('/admin/sweep/content', sweep((c) => postContent(c, deps.sweep.content)))
+  // sweepAuth has passed, so the token is set; the content tickets are keyed from it.
+  app.get('/admin/sweep/content/candidates', sweep((c) => getCandidates(c, deps.sweep.content, deps.sweep.token as string)))
+  app.post('/admin/sweep/content', sweep((c) => postContent(c, deps.sweep.content, deps.sweep.token as string)))
   return app
 }

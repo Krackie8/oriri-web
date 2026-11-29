@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { createAdminApp, type AdminDeps } from './app'
 import {
   BANNED_WORDS, CONTENT_ADD_SQL, CONTENT_PRECHECK_SQL, CONTENT_STORED_SQL, bannedHit, contentPrecheckFrom, contentWriteFrom,
-  podcastIndexHeaders, storedFrom, type ContentWrite, type SweepContentDeps,
+  contentTicket, podcastIndexHeaders, storedFrom, ticketKey, ticketMessage, type ContentWrite, type SweepContentDeps,
 } from './sweepContent'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
+const OTHER_RUN = '22222222-2222-4222-8222-222222222222'
+const TOKEN = 'tok'
+const TICKET = expect.stringMatching(/^[0-9a-f]{64}$/)
 const NOW = new Date('2026-11-29T10:00:00Z')
 const SLUGS = ['fridge', 'oats', 'glowbowl', 'smoothiehome', 'podcast', 'teafortwo', 'stretch', 'matpilates']
 
@@ -54,11 +57,28 @@ function mkDeps(over: Partial<SweepContentDeps> = {}, fetchOver: Record<string, 
 const app = (deps: SweepContentDeps) => createAdminApp({ sweep: { token: 'tok', runs: {}, content: deps } } as unknown as AdminDeps)
 const get = (deps: SweepContentDeps, runId: string | null = RUN, token = 'tok') =>
   app(deps).request(`/admin/sweep/content/candidates${runId === null ? '' : `?runId=${runId}`}`, { headers: { Authorization: `Bearer ${token}` } })
-const post = (deps: SweepContentDeps, body: unknown, token = 'tok') =>
+/** The door's ticket for an item's fields, as a candidate of `runId`, signed with `token`. */
+async function ticketFor(i: Record<string, unknown>, runId = RUN, token = TOKEN): Promise<string> {
+  const f = { source: i.source, sourceId: i.sourceId, url: i.url, title: i.title, summary: i.summary ?? '', forSlug: i.forSlug, runId }
+  return contentTicket(await ticketKey(token), f as Parameters<typeof contentTicket>[1])
+}
+/** Gives each item that has no `ticket` key (and string fields) the ticket the door would have given it. */
+async function signed(b: unknown): Promise<unknown> {
+  if (!b || typeof b !== 'object' || !Array.isArray((b as { items?: unknown }).items)) return b
+  const x = b as { runId?: unknown; items: unknown[] }
+  const items = await Promise.all(x.items.map(async (i) => {
+    if (!i || typeof i !== 'object' || 'ticket' in i) return i
+    const r = i as Record<string, unknown>
+    const ok = ['source', 'sourceId', 'url', 'title', 'forSlug'].every((k) => typeof r[k] === 'string') && (r.summary === undefined || typeof r.summary === 'string')
+    return ok && typeof x.runId === 'string' ? { ...r, ticket: await ticketFor(r, x.runId) } : r
+  }))
+  return { ...x, items }
+}
+const post = async (deps: SweepContentDeps, body: unknown, token = 'tok') =>
   app(deps).request('/admin/sweep/content', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
+    body: typeof body === 'string' ? body : JSON.stringify(await signed(body)),
   })
 const result = async (res: Response) => (await res.json() as { result: Record<string, unknown> }).result
 
@@ -86,9 +106,9 @@ describe('GET /admin/sweep/content/candidates', () => {
     expect(bySource('podcastindex').length).toBeGreaterThan(0)
     expect(bySource('youtube').length).toBeGreaterThan(0)
     expect(bySource('spoonacular')[0]).toEqual({
-      source: 'spoonacular', sourceId: '1', title: 'Recipe 1', url: 'https://recipes.example.test/1', durationMin: 15, summary: 'Quick and tasty.', forSlug: 'fridge',
+      source: 'spoonacular', sourceId: '1', title: 'Recipe 1', url: 'https://recipes.example.test/1', durationMin: 15, summary: 'Quick and tasty.', forSlug: 'fridge', ticket: TICKET,
     })
-    expect(bySource('podcastindex')[0]).toEqual({ source: 'podcastindex', sourceId: '1001', title: 'Episode 1001', url: 'https://show.example.test/ep/1001', durationMin: 25, summary: 'An episode', forSlug: 'podcast' })
+    expect(bySource('podcastindex')[0]).toEqual({ source: 'podcastindex', sourceId: '1001', title: 'Episode 1001', url: 'https://show.example.test/ep/1001', durationMin: 25, summary: 'An episode', forSlug: 'podcast', ticket: TICKET })
     expect(bySource('youtube')[0]).toMatchObject({ sourceId: 'v1', url: 'https://www.youtube.com/watch?v=v1', summary: 'A video' })
     expect(bySource('youtube')[0]).not.toHaveProperty('durationMin')
   })
@@ -259,6 +279,91 @@ describe('GET /admin/sweep/content/candidates', () => {
     const { deps } = mkDeps({}, { spoonacular: () => { throw new Error('SPOON PSECRET YT') } })
     const text = await (await get(deps)).text()
     for (const k of ['SPOON', 'PKEY', 'PSECRET', 'YT"']) expect(text).not.toContain(k)
+  })
+})
+
+describe('content tickets', () => {
+  type Cand = Record<string, unknown> & { ticket: string }
+  const candidates = async (deps: SweepContentDeps, runId = RUN) => ((await (await get(deps, runId)).json()) as { candidates: Cand[] }).candidates
+  const asItem = (c: Cand, over: Record<string, unknown> = {}) => ({ ...c, verdict: 'pass', ...over })
+
+  it('every candidate carries HMAC-SHA256(HMAC-SHA256(SWEEP_TOKEN, sweep-content-ticket-v1), canonical fields) in hex', async () => {
+    const { deps } = mkDeps()
+    const cs = await candidates(deps)
+    expect(cs.length).toBeGreaterThan(0)
+    const derived = createHmac('sha256', TOKEN).update('sweep-content-ticket-v1').digest()
+    for (const c of cs) {
+      const msg = JSON.stringify(['v1', c.source, c.sourceId, c.url, c.title, c.summary, c.forSlug, RUN])
+      expect(c.ticket).toBe(createHmac('sha256', derived).update(msg).digest('hex'))
+    }
+    expect(ticketMessage({ source: 'youtube', sourceId: 'a', url: 'u', title: 't', summary: '', forSlug: 's', runId: RUN.toUpperCase() }))
+      .toBe(JSON.stringify(['v1', 'youtube', 'a', 'u', 't', '', 's', RUN]))
+  })
+
+  it('candidates sent back unchanged with their tickets are stored', async () => {
+    const { deps } = mkDeps()
+    const cs = await candidates(deps)
+    const out = await result(await post(deps, body(cs.map((c) => asItem(c)))))
+    expect(out.items).toEqual(cs.map(() => 'added'))
+    expect(deps.add).toHaveBeenCalledTimes(1)
+  })
+
+  it('the banned-word check runs on the ticketed summary: a candidate whose summary has one is held, and leaving the summary out is refused', async () => {
+    const { deps } = mkDeps({}, { spoonacular: () => json({ results: [recipe(7, { summary: 'A detox bowl' })] }) })
+    const [c] = (await candidates(deps)).filter((x) => x.source === 'spoonacular')
+    expect(c.summary).toBe('A detox bowl')
+    const { summary: _s, ...noSummary } = c
+    expect(await result(await post(deps, body([asItem(noSummary as Cand)])))).toMatchObject({ refused: 'invalid' })
+    expect(deps.add).not.toHaveBeenCalled()
+    expect(await result(await post(deps, body([asItem(c)])))).toEqual({ items: ['held'] })
+  })
+
+  const tampered: [string, (c: Cand) => Record<string, unknown>][] = [
+    ['a tampered title', (c) => asItem(c, { title: `${c.title} (best ever)` })],
+    ['a tampered url', (c) => asItem(c, { url: 'https://evil.example.test/1' })],
+    ['a tampered summary', (c) => asItem(c, { summary: 'Something else' })],
+    ['a tampered forSlug', (c) => asItem(c, { forSlug: 'oats' })],
+    ['a tampered sourceId', (c) => asItem(c, { sourceId: '999' })],
+    ['a missing ticket', (c) => asItem(c, { ticket: undefined })], // the key stays, so the test helper doesn't sign it; JSON drops it
+    ['an empty ticket', (c) => asItem(c, { ticket: '' })],
+    ['a ticket in capitals', (c) => asItem(c, { ticket: c.ticket.toUpperCase() })],
+    ['a ticket one character off', (c) => asItem(c, { ticket: (c.ticket[0] === 'a' ? 'b' : 'a') + c.ticket.slice(1) })],
+  ]
+  it.each(tampered)('refuses %s as invalid and stores nothing', async (_n, change) => {
+    const { deps } = mkDeps()
+    const [c] = (await candidates(deps)).filter((x) => x.source === 'spoonacular' && x.forSlug === 'fridge')
+    const out = await result(await post(deps, body([change(c)])))
+    expect(out.refused).toBe('invalid')
+    expect(String(out.problem)).toMatch(/^Item 1: /)
+    expect(deps.add).not.toHaveBeenCalled()
+    expect(deps.precheck).toHaveBeenCalledTimes(1) // the GET's only: the POST stops before the run check
+  })
+
+  it('refuses a ticket from another run', async () => {
+    const { deps } = mkDeps()
+    const [c] = await candidates(deps, OTHER_RUN)
+    const out = await result(await post(deps, body([asItem(c)])))
+    expect(out).toMatchObject({ refused: 'invalid' })
+    expect(deps.add).not.toHaveBeenCalled()
+    expect(await result(await post(deps, body([asItem(c)], { runId: OTHER_RUN })))).toMatchObject({ items: ['added'] })
+  })
+
+  it('refuses a ticket made with another token', async () => {
+    const { deps } = mkDeps()
+    const i = item()
+    const out = await result(await post(deps, body([{ ...i, ticket: await ticketFor(i, RUN, 'another-token') }])))
+    expect(out).toMatchObject({ refused: 'invalid' })
+    expect(deps.add).not.toHaveBeenCalled()
+  })
+
+  it('one bad ticket among good ones refuses the whole POST', async () => {
+    const { deps } = mkDeps()
+    const cs = await candidates(deps)
+    const items = cs.map((c, n) => (n === cs.length - 1 ? asItem(c, { title: 'Changed' }) : asItem(c)))
+    const out = await result(await post(deps, body(items)))
+    expect(out.refused).toBe('invalid')
+    expect(String(out.problem)).toContain(`Item ${cs.length}: `)
+    expect(deps.add).not.toHaveBeenCalled()
   })
 })
 

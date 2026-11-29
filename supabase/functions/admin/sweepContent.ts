@@ -7,8 +7,11 @@
  * - Candidates: GET .../content/candidates?runId= answers { candidates, sources }. A source with no key is
  *   `skipped`; one that errors, answers non-2xx or takes over 6 seconds is `failed` and gives no candidates;
  *   the other sources still return. At most 10 per source, none already stored on (source, source_id).
+ * - Tickets: each candidate carries a `ticket`, an HMAC-SHA256 over its source, sourceId, url, title, summary,
+ *   forSlug and the run's id, keyed from SWEEP_TOKEN. The POST takes only items sent back unchanged with their
+ *   ticket, so the task can choose among the door's own candidates but never write a title, link or summary of its own.
  * - Store: POST .../content writes content_items with the run's id. Whatever the task's verdict, an item whose
- *   title or summary has a banned word (whole word or phrase, case-insensitive) is stored `held`.
+ *   (ticketed) title or summary has a banned word (whole word or phrase, case-insensitive) is stored `held`.
  *   One bad item refuses the whole POST. Each item answers `added`, `known` (already stored, left alone) or
  *   `held`, in input order. The summary is only for the word check: content_items has no column for it.
  * - Content is not a find: it never counts toward the run's 30. This only lists and stores links; nothing
@@ -19,14 +22,17 @@ import type { Context } from 'hono'
 import { timedJson } from './googleMatch.ts'
 import { isUuid } from './members.ts'
 import { normaliseName } from './sweepRuns.ts'
+import { tokensMatch } from './sweepAuth.ts'
 import { Bad, bad, given, https, minutes, rec, runId, text } from './sweepFinds.ts'
 
 export type ContentSource = 'spoonacular' | 'podcastindex' | 'youtube'
 export type SourceStatus = 'ok' | 'skipped' | 'failed'
 export type Candidate = { source: ContentSource; sourceId: string; title: string; url: string; durationMin?: number; summary: string; forSlug: string }
+/** A candidate as the GET answers it: with the ticket the POST needs. */
+export type TicketedCandidate = Candidate & { ticket: string }
 export type ContentItem = {
-  source: ContentSource; sourceId: string; title: string; url: string; durationMin?: number; summary?: string; forSlug: string
-  verdict: 'pass' | 'hold'; reason?: string
+  source: ContentSource; sourceId: string; title: string; url: string; durationMin?: number; summary: string; forSlug: string
+  ticket: string; verdict: 'pass' | 'hold'; reason?: string
 }
 /** What is written: the live `source` word, and the screen the item gets. */
 export type StoredItem = {
@@ -305,9 +311,46 @@ function videos(deps: SweepContentDeps): Promise<Found> {
   })
 }
 
+// ---------- tickets ----------
+
+const enc = new TextEncoder()
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+const hmacKey = (raw: BufferSource) => crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+
+/** The ticket key: HMAC-SHA256(SWEEP_TOKEN, 'sweep-content-ticket-v1'), so the token itself never signs a ticket. */
+export async function ticketKey(sweepToken: string): Promise<CryptoKey> {
+  const derived = await crypto.subtle.sign('HMAC', await hmacKey(enc.encode(sweepToken)), enc.encode('sweep-content-ticket-v1'))
+  return hmacKey(derived)
+}
+
+export type TicketFields = Pick<Candidate, 'source' | 'sourceId' | 'url' | 'title' | 'summary' | 'forSlug'> & { runId: string }
+
+/** The canonical encoding: a JSON array in a fixed order, so no field can run into the next. */
+export const ticketMessage = (f: TicketFields): string =>
+  JSON.stringify(['v1', f.source, f.sourceId, f.url, f.title, f.summary, f.forSlug, f.runId.toLowerCase()])
+
+/** HMAC-SHA256 of the canonical encoding, in hex. */
+export async function contentTicket(key: CryptoKey, f: TicketFields): Promise<string> {
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(ticketMessage(f))))
+}
+
+/** True when the ticket is the one the door gave for exactly these fields in this run. Compared in constant time. */
+export async function ticketMatches(key: CryptoKey, f: TicketFields, ticket: string): Promise<boolean> {
+  return tokensMatch(ticket, await contentTicket(key, f))
+}
+
 // ---------- validation ----------
 
-/** The items, or the first problem in plain words. */
+/** The summary as the candidate gave it: text of at most 500 characters, '' when it had none. */
+function summaryOf(v: unknown): string {
+  if (!given(v)) return ''
+  if (typeof v !== 'string') return bad('summary must be text')
+  const s = v.trim()
+  if (s.length > MAX_SUMMARY) bad(`summary must be ${MAX_SUMMARY} characters or fewer`)
+  return s
+}
+
+/** The items, or the first problem in plain words. The tickets are checked in postContent. */
 export function parseContent(body: unknown): { runId: string; items: ContentItem[] } | string {
   try {
     const b = rec(body)
@@ -329,12 +372,13 @@ export function parseContent(body: unknown): { runId: string; items: ContentItem
           title: text(a.title, 'title', MAX_TITLE),
           url: https(a.url, 'url'),
           forSlug: text(a.forSlug, 'forSlug', 100),
+          summary: summaryOf(a.summary),
+          ticket: typeof a.ticket === 'string' && /^[0-9a-f]{64}$/.test(a.ticket) ? a.ticket : bad('ticket is needed: send the ticket the candidate came with'),
           verdict: a.verdict === 'pass' || a.verdict === 'hold' ? a.verdict : bad("verdict must be 'pass' or 'hold'"),
         }
         if (source === 'youtube' && out.url !== youtubeUrl(sourceId)) bad(`url must be ${youtubeUrl(sourceId)}`)
         if (!SOURCE_SLUGS[source].includes(out.forSlug)) bad(`forSlug ${out.forSlug} is not one a ${source} item can fill`)
         if (given(a.durationMin)) out.durationMin = minutes(a.durationMin, 'durationMin')
-        if (given(a.summary) && a.summary !== '') out.summary = text(a.summary, 'summary', MAX_SUMMARY)
         if (given(a.reason) && a.reason !== '') out.reason = text(a.reason, 'reason', MAX_REASON)
         return out
       } catch (e) {
@@ -353,7 +397,7 @@ export function parseContent(body: unknown): { runId: string; items: ContentItem
 export function toStored(i: ContentItem): StoredItem {
   const out: StoredItem = { source: DB_SOURCE[i.source], sourceId: i.sourceId, title: i.title, url: i.url, forSlug: i.forSlug, screen: 'passed' }
   if (i.durationMin !== undefined) out.durationMin = i.durationMin
-  if (bannedHit(i.title) || (i.summary && bannedHit(i.summary))) {
+  if (bannedHit(i.title) || bannedHit(i.summary)) {
     out.screen = 'held'
     out.reason = 'Held by the word check'
   } else if (i.verdict === 'hold') {
@@ -367,7 +411,8 @@ export function toStored(i: ContentItem): StoredItem {
 
 const refused = (r: ContentRefusal, problem?: string) => ({ result: problem ? { refused: r, problem } : { refused: r } })
 
-export async function getCandidates(c: Context, deps: SweepContentDeps): Promise<Response> {
+/** `sweepToken` is SWEEP_TOKEN (the route has already passed sweepAuth with it): the ticket key comes from it. */
+export async function getCandidates(c: Context, deps: SweepContentDeps, sweepToken: string): Promise<Response> {
   const id = c.req.query('runId')
   if (!id || !isUuid(id)) return c.json(refused('invalid', 'runId must be the id of an open run'))
   try {
@@ -379,7 +424,9 @@ export async function getCandidates(c: Context, deps: SweepContentDeps): Promise
       : new Set<string>()
     const fresh = all.filter((x) => !stored.has(storedKey(DB_SOURCE[x.source], x.sourceId)))
     const count: Record<string, number> = {}
-    const candidates = fresh.filter((x) => (count[x.source] = (count[x.source] ?? 0) + 1) <= MAX_PER_SOURCE)
+    const kept = fresh.filter((x) => (count[x.source] = (count[x.source] ?? 0) + 1) <= MAX_PER_SOURCE)
+    const key = await ticketKey(sweepToken)
+    const candidates: TicketedCandidate[] = await Promise.all(kept.map(async (x) => ({ ...x, ticket: await contentTicket(key, { ...x, runId: id }) })))
     return c.json({ candidates, sources: { spoonacular: r.status, podcastindex: p.status, youtube: v.status } })
   } catch (err) {
     console.error('admin/sweep/content/candidates: failed', (err as { message?: string } | null)?.message)
@@ -387,10 +434,17 @@ export async function getCandidates(c: Context, deps: SweepContentDeps): Promise
   }
 }
 
-export async function postContent(c: Context, deps: SweepContentDeps): Promise<Response> {
+export async function postContent(c: Context, deps: SweepContentDeps, sweepToken: string): Promise<Response> {
   const body = parseContent(await c.req.json().catch(() => null))
   if (typeof body === 'string') return c.json(refused('invalid', body))
   try {
+    // Before anything else: every item must be a candidate the door gave this run, sent back unchanged.
+    const key = await ticketKey(sweepToken)
+    for (const [n, i] of body.items.entries()) {
+      if (!(await ticketMatches(key, { ...i, runId: body.runId }, i.ticket))) {
+        return c.json(refused('invalid', `Item ${n + 1}: its ticket does not match. Send a candidate from this run's list unchanged, with its ticket`))
+      }
+    }
     const slugs = [...new Set(body.items.map((i) => i.forSlug))]
     const pre = await deps.precheck(body.runId, slugs)
     if (!pre.open) return c.json(refused('runNotOpen'))
