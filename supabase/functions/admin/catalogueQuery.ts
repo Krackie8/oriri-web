@@ -11,9 +11,10 @@ import type {
   UndoResult, UndoTarget,
 } from './catalogue.ts'
 
-export const PLACE_SQL = 'select bestie.decide_place($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb) as result'
-export const ACTIVITY_SQL = 'select bestie.decide_place_activity($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb) as result'
-export const EVENT_SQL = 'select bestie.decide_event($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb) as result'
+// jsonb params go in as JSON text: postgres.js would encode a string given as `::jsonb` a second time, into a JSON string.
+export const PLACE_SQL = 'select bestie.decide_place($1::uuid, $2::uuid, $3, $4, $5, $6::text::jsonb, $7::text::jsonb) as result'
+export const ACTIVITY_SQL = 'select bestie.decide_place_activity($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::text::jsonb) as result'
+export const EVENT_SQL = 'select bestie.decide_event($1::uuid, $2::uuid, $3, $4, $5, $6::text::jsonb) as result'
 export const CONTENT_SQL = 'select bestie.decide_content($1::uuid, $2::uuid, $3, $4) as result'
 export const UNDO_SQL = 'select bestie.undo_catalogue_run($1::uuid, $2::uuid) as result'
 
