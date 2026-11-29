@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { matchPlace, sharedWords } from './googleMatch'
+import { matchPlace, refreshFromGoogle, sharedWords } from './googleMatch'
 
 const hit = (id: string, name: string, lat: number, lng: number, uri: string | null = 'https://maps.google.com/?cid=1') => ({
   id, displayName: { text: name, languageCode: 'en' }, location: { latitude: lat, longitude: lng }, ...(uri ? { googleMapsUri: uri } : {}),
@@ -92,5 +92,73 @@ describe('sharedWords', () => {
   it('a result with too few shared words is refused (2 of 5)', async () => {
     const f = fetchOf([hit('g', 'Zero Gravity Hot Pilates Studio', 25.1, 55.2)])
     expect(await matchPlace({ name: 'Zero Gravity', area: 'x' }, 'K', f as unknown as typeof fetch, yes)).toBe('noMatch')
+  })
+})
+
+describe('refreshFromGoogle', () => {
+  const details = (over: Record<string, unknown> = {}) => ({
+    location: { latitude: 25.081, longitude: 55.141 },
+    regularOpeningHours: { weekdayDescriptions: ['Monday: 7:00 AM - 9:00 PM'] },
+    businessStatus: 'OPERATIONAL',
+    ...over,
+  })
+  const detailsFetch = (body: unknown, ok = true) =>
+    vi.fn(async (_url: unknown, _init?: unknown) => ({ ok, status: ok ? 200 : 404, json: async () => body }) as unknown as Response)
+
+  it('reserves one refresh first, then reads Place Details with the field mask and the key in a header', async () => {
+    const order: string[] = []
+    const reserve = vi.fn(async () => { order.push('reserve'); return true })
+    const f = vi.fn(async (_url: unknown, _init?: unknown) => { order.push('fetch'); return { ok: true, status: 200, json: async () => details() } as unknown as Response })
+    const r = await refreshFromGoogle('ChIJabc/12', 'KEY', f as unknown as typeof fetch, reserve)
+    expect(order).toEqual(['reserve', 'fetch'])
+    expect(reserve).toHaveBeenCalledWith('refresh', 1, 800)
+    const [url, init] = f.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }]
+    expect(url).toBe('https://places.googleapis.com/v1/places/ChIJabc%2F12')
+    expect(init.method).toBe('GET')
+    expect(init.headers['X-Goog-FieldMask']).toBe('location,regularOpeningHours,businessStatus')
+    expect(init.headers['X-Goog-Api-Key']).toBe('KEY')
+    expect(url).not.toContain('KEY')
+    expect(r).toEqual({ lat: 25.081, lng: 55.141, openingHours: { weekdayDescriptions: ['Monday: 7:00 AM - 9:00 PM'] }, closed: false })
+  })
+
+  it('CLOSED_PERMANENTLY is closed; temporarily closed is not', async () => {
+    const perm = await refreshFromGoogle('g', 'K', detailsFetch(details({ businessStatus: 'CLOSED_PERMANENTLY' })) as unknown as typeof fetch, yes)
+    expect(perm).toMatchObject({ closed: true })
+    const temp = await refreshFromGoogle('g', 'K', detailsFetch(details({ businessStatus: 'CLOSED_TEMPORARILY' })) as unknown as typeof fetch, yes)
+    expect(temp).toMatchObject({ closed: false })
+  })
+
+  it('no opening hours given is null, not a failure', async () => {
+    const r = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: undefined })) as unknown as typeof fetch, yes)
+    expect(r).toMatchObject({ openingHours: null })
+  })
+
+  it('a refused reservation is paused and nothing is fetched', async () => {
+    const f = detailsFetch(details())
+    expect(await refreshFromGoogle('g', 'K', f as unknown as typeof fetch, async () => false)).toBe('paused')
+    expect(f).not.toHaveBeenCalled()
+  })
+
+  it('a failed call, a throw or a reply with no position is unavailable', async () => {
+    expect(await refreshFromGoogle('g', 'K', detailsFetch({}, false) as unknown as typeof fetch, yes)).toBe('unavailable')
+    const boom = vi.fn(async () => { throw new Error('network') })
+    expect(await refreshFromGoogle('g', 'K', boom as unknown as typeof fetch, yes)).toBe('unavailable')
+    expect(await refreshFromGoogle('g', 'K', detailsFetch(details({ location: undefined })) as unknown as typeof fetch, yes)).toBe('unavailable')
+  })
+
+  it('gives up after 6 seconds, even when the body never arrives', async () => {
+    vi.useFakeTimers()
+    try {
+      const hang = vi.fn(() => new Promise<Response>(() => {}))
+      const p = refreshFromGoogle('g', 'K', hang as unknown as typeof fetch, yes)
+      await vi.advanceTimersByTimeAsync(6001)
+      expect(await p).toBe('unavailable')
+      const slowBody = vi.fn(async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }) as unknown as Response)
+      const p2 = refreshFromGoogle('g', 'K', slowBody as unknown as typeof fetch, yes)
+      await vi.advanceTimersByTimeAsync(6001)
+      expect(await p2).toBe('unavailable')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

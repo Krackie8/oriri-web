@@ -81,3 +81,55 @@ export async function matchPlace(
     ctl.abort()
   }
 }
+
+export type PlaceFacts = { lat: number; lng: number; openingHours: unknown; closed: boolean }
+export type RefreshResult = PlaceFacts | 'paused' | 'unavailable'
+
+export const REFRESH_CAP = 800
+
+/**
+ * A refresh: one Place Details (New) call for an approved place's Google ID, for its position, weekly hours
+ * and whether it has closed for good. One `refresh` call is reserved first (cap 800 a month); a refused
+ * reservation is 'paused' with no fetch. The same 6-second limit and header-only key as the match.
+ */
+export async function refreshFromGoogle(
+  placeId: string,
+  key: string,
+  fetchFn: typeof fetch,
+  reserve: (kind: 'refresh', n: number, cap: number) => Promise<boolean>,
+): Promise<RefreshResult> {
+  if (!(await reserve('refresh', 1, REFRESH_CAP))) return 'paused'
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), LIMIT_MS)
+  const aborted = new Promise<never>((_, reject) => {
+    ctl.signal.addEventListener('abort', () => reject(new Error('timed out')))
+  })
+  aborted.catch(() => {}) // never an unhandled rejection when nothing is racing it
+  try {
+    const res = await Promise.race([
+      fetchFn(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+        method: 'GET',
+        headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'location,regularOpeningHours,businessStatus' },
+        signal: ctl.signal,
+      }),
+      aborted,
+    ])
+    if (!res.ok) return 'unavailable'
+    const data = rec(await Promise.race([res.json(), aborted]))
+    const lat = rec(data.location).latitude
+    const lng = rec(data.location).longitude
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return 'unavailable'
+    const hours = rec(data.regularOpeningHours)
+    return {
+      lat,
+      lng,
+      openingHours: Object.keys(hours).length > 0 ? hours : null,
+      closed: data.businessStatus === 'CLOSED_PERMANENTLY',
+    }
+  } catch {
+    return 'unavailable'
+  } finally {
+    clearTimeout(timer)
+    ctl.abort()
+  }
+}

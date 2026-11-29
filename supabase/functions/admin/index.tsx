@@ -14,6 +14,7 @@ import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
 import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
 import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
 import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, precheckFrom, writeResultFrom } from './sweepFinds.ts'
+import { REFRESH_PRECHECK_SQL, REFRESH_APPLY_SQL, refreshPrecheckFrom, refreshWriteFrom } from './sweepRefresh.ts'
 import type { EventKind, StoredEvent } from './events.ts'
 
 const WELLNESS_BUCKET = 'make-a278ea32-wellness'
@@ -224,6 +225,11 @@ const app = createAdminApp({
       addEvent: async (w) => writeResultFrom((await asServiceRole(ADD_EVENT_SQL, [JSON.stringify(w)]))[0]?.result),
       google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
       now: () => new Date(),
+    },
+    refresh: {
+      precheck: async (runId, placeId) => refreshPrecheckFrom((await asServiceRole(REFRESH_PRECHECK_SQL, [runId, placeId]))[0]?.result),
+      apply: async (w) => refreshWriteFrom((await asServiceRole(REFRESH_APPLY_SQL, [JSON.stringify(w)]))[0]?.result),
+      google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
     },
   },
   // Live photos, reviews and map from Google: nothing from Google is stored (placesLive.ts).

@@ -108,8 +108,8 @@ export function writeResultFrom(v: unknown): WriteResult {
 
 // ---------- validation ----------
 
-class Bad extends Error {}
-const bad = (problem: string): never => { throw new Bad(problem) }
+export class Bad extends Error {}
+export const bad = (problem: string): never => { throw new Bad(problem) }
 
 const MAX_URL = 500
 const MAX_ACTIVITIES = 10
@@ -120,11 +120,11 @@ const PILLARS: readonly string[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: readonly string[] = ['low', 'steady', 'high']
 const SIGNAL_KINDS: readonly string[] = ['women_friendly', 'menu_fit', 'ambience']
 
-const rec = (v: unknown): Record<string, unknown> =>
+export const rec = (v: unknown): Record<string, unknown> =>
   (v && typeof v === 'object' && !Array.isArray(v) ? v : bad('Send the find as a JSON object')) as Record<string, unknown>
-const given = (v: unknown) => v !== undefined && v !== null
+export const given = (v: unknown) => v !== undefined && v !== null
 
-function text(v: unknown, what: string, max: number): string {
+export function text(v: unknown, what: string, max: number): string {
   if (typeof v !== 'string' || !v.trim()) return bad(`${what} is needed`)
   const s = v.trim()
   if (s.length > max) bad(`${what} must be ${max} characters or fewer`)
@@ -140,17 +140,17 @@ function https(v: unknown, what: string): string {
   } catch { /* falls through */ }
   return bad(`${what} must be an https link`)
 }
-function money(v: unknown, what: string): number {
+export function money(v: unknown, what: string): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 5000) return bad(`${what}: ${PRICE_RANGE}`)
   return v
 }
-function minutes(v: unknown, what: string): number {
+export function minutes(v: unknown, what: string): number {
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > MAX_DURATION_MIN) {
     return bad(`${what} must be a whole number of minutes, 1 to ${MAX_DURATION_MIN}`)
   }
   return v
 }
-function runId(v: unknown): string {
+export function runId(v: unknown): string {
   return typeof v === 'string' && isUuid(v) ? v : bad('runId must be the id of an open run')
 }
 

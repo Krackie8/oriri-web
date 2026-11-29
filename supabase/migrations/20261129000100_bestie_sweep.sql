@@ -310,3 +310,91 @@ end $$;
 revoke execute on function bestie.sweep_run_finds(uuid), bestie.sweep_add_place(jsonb), bestie.sweep_add_event(jsonb)
   from public, anon, authenticated;
 grant execute on function bestie.sweep_run_finds(uuid), bestie.sweep_add_place(jsonb), bestie.sweep_add_event(jsonb) to service_role;
+
+-- ===== 7. The sweep door refreshes an approved place =====
+-- One refresh, in one call: the door has read Google (position, weekly hours, whether it closed for good) and the
+-- task has re-read the prices. Answers { changed, closed }, or { refused: runNotOpen | notApproved }, never an error.
+-- p = { runId, placeId (bestie.places.id), lat, lng, openingHours, closed, prices: [{ slug, priceMinAed, priceMaxAed, durationMin }] }.
+-- Only an approved place changes, and only its approved activities' prices (never a new activity; an unknown slug is skipped).
+-- Hours, status and prices are applied and logged in catalogue_changes, one row per changed field, with the old and new value.
+-- The position and fetched_at are updated and not logged: the live field check has no place for them, and the position
+-- expires within 30 days anyway. last_run_id is set only when something was logged. A refresh is not a find: it never counts.
+-- Lock order as everywhere here: the run (for no key update), then the place, then its activities.
+create function bestie.sweep_refresh_place(p jsonb) returns jsonb
+  language plpgsql security invoker set search_path = '' as $$
+declare
+  v_run uuid := (p ->> 'runId')::uuid;
+  v_status text;
+  v_place bestie.places;
+  v_hours jsonb := nullif(p -> 'openingHours', 'null'::jsonb); -- no hours from Google keeps the hours we have
+  v_closed boolean := coalesce((p ->> 'closed')::boolean, false);
+  v_new_status text;
+  v_changed int := 0;
+  e jsonb;
+  v_act bestie.place_activities;
+  v_min numeric(8,2);
+  v_max numeric(8,2);
+  v_dur integer;
+  v_touched boolean;
+begin
+  select status into v_status from bestie.catalogue_runs where id = v_run for no key update;
+  if not found or v_status <> 'running' then return jsonb_build_object('refused', 'runNotOpen'); end if;
+  select * into v_place from bestie.places where id = (p ->> 'placeId')::uuid for update;
+  if not found or v_place.status <> 'approved' then return jsonb_build_object('refused', 'notApproved'); end if;
+
+  if v_hours is not null and v_hours is distinct from v_place.opening_hours then
+    insert into bestie.catalogue_changes (run_id, place_id, field, old_value, new_value)
+      values (v_run, v_place.id, 'opening_hours', v_place.opening_hours, v_hours);
+    v_changed := v_changed + 1;
+  else
+    v_hours := null;
+  end if;
+
+  if v_closed then
+    insert into bestie.catalogue_changes (run_id, place_id, field, old_value, new_value)
+      values (v_run, v_place.id, 'status', to_jsonb(v_place.status), to_jsonb('closed'::text));
+    v_new_status := 'closed';
+    v_changed := v_changed + 1;
+  end if;
+
+  for e in select value from jsonb_array_elements(coalesce(p -> 'prices', '[]'::jsonb)) loop
+    select pa.* into v_act from bestie.place_activities pa join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+      where pa.place_id = v_place.id and pa.status = 'approved' and ci.slug = e ->> 'slug' for update of pa;
+    continue when not found;
+    v_min := (e ->> 'priceMinAed')::numeric(8,2);
+    v_max := (e ->> 'priceMaxAed')::numeric(8,2);
+    v_dur := coalesce((e ->> 'durationMin')::integer, v_act.duration_min);
+    continue when v_min is null or v_max is null or v_min < 0 or v_min > v_max or v_dur <= 0;
+    v_touched := false;
+    if v_min is distinct from v_act.price_min_aed then
+      insert into bestie.catalogue_changes (run_id, place_id, catalogue_item_id, field, old_value, new_value)
+        values (v_run, v_place.id, v_act.catalogue_item_id, 'price_min_aed', to_jsonb(v_act.price_min_aed), to_jsonb(v_min));
+      v_changed := v_changed + 1; v_touched := true;
+    end if;
+    if v_max is distinct from v_act.price_max_aed then
+      insert into bestie.catalogue_changes (run_id, place_id, catalogue_item_id, field, old_value, new_value)
+        values (v_run, v_place.id, v_act.catalogue_item_id, 'price_max_aed', to_jsonb(v_act.price_max_aed), to_jsonb(v_max));
+      v_changed := v_changed + 1; v_touched := true;
+    end if;
+    if v_dur is distinct from v_act.duration_min then
+      insert into bestie.catalogue_changes (run_id, place_id, catalogue_item_id, field, old_value, new_value)
+        values (v_run, v_place.id, v_act.catalogue_item_id, 'duration_min', to_jsonb(v_act.duration_min), to_jsonb(v_dur));
+      v_changed := v_changed + 1; v_touched := true;
+    end if;
+    if v_touched then
+      update bestie.place_activities set price_min_aed = v_min, price_max_aed = v_max, duration_min = v_dur, updated_at = now()
+        where place_id = v_act.place_id and catalogue_item_id = v_act.catalogue_item_id;
+    end if;
+  end loop;
+
+  update bestie.places set
+      lat = coalesce((p ->> 'lat')::numeric, lat), lng = coalesce((p ->> 'lng')::numeric, lng),
+      fetched_at = now(), opening_hours = coalesce(v_hours, opening_hours), status = coalesce(v_new_status, status),
+      last_run_id = case when v_changed > 0 then v_run else last_run_id end, updated_at = now()
+    where id = v_place.id;
+  return jsonb_build_object('changed', v_changed, 'closed', v_closed);
+end $$;
+
+-- Locked: service_role only.
+revoke execute on function bestie.sweep_refresh_place(jsonb) from public, anon, authenticated;
+grant execute on function bestie.sweep_refresh_place(jsonb) to service_role;

@@ -242,4 +242,104 @@ select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_run_finds(
   and not has_function_privilege('authenticated', 'bestie.sweep_run_finds(uuid)', 'execute')
   and has_function_privilege('service_role', 'bestie.sweep_run_finds(uuid)', 'execute'), 'only service_role can call sweep_run_finds');
 
+-- ===== sweep_refresh_place =====
+-- p = { runId, placeId (bestie.places.id), lat, lng, openingHours, closed, prices: [{ slug, priceMinAed, priceMaxAed, durationMin }] }
+-- Answers { changed, closed } or { refused: runNotOpen | notApproved }.
+insert into bestie.catalogue_runs (id, model) values
+  ('00000000-0000-0000-0000-00000000e4c1', 'test-model'),
+  ('00000000-0000-0000-0000-00000000e4c3', 'test-model'),
+  ('00000000-0000-0000-0000-00000000e4c4', 'test-model'),
+  ('00000000-0000-0000-0000-00000000e4c5', 'test-model'),
+  ('00000000-0000-0000-0000-00000000e4c6', 'test-model');
+update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e4c6';
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area, opening_hours, fetched_at) values
+  ('00000000-0000-0000-0000-00000000e4e1', 'google', 'r-appr', 'Refresh Studio', 25.2, 55.27, 'approved', 'Marina', '{"mon": "07-21"}', now() - interval '10 days'),
+  ('00000000-0000-0000-0000-00000000e4e2', 'google', 'r-pend', 'Pending Refresh', 25.2, 55.27, 'pending', 'Marina', '{"mon": "07-21"}', now() - interval '10 days'),
+  ('00000000-0000-0000-0000-00000000e4e3', 'google', 'r-rej', 'Rejected Refresh', 25.2, 55.27, 'rejected', 'Marina', null, now() - interval '10 days');
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, status)
+  select '00000000-0000-0000-0000-00000000e4e1', id, v.mn, v.mx, v.d, v.s
+  from (values ('yoga', 100, 150, 60, 'approved'), ('sauna', 50, 80, 45, 'approved'), ('bowl', 10, 20, 30, 'pending')) v(slug, mn, mx, d, s)
+  join bestie.catalogue_items ci on ci.slug = v.slug;
+create or replace function pg_temp.refresh(p_run text, p_place text, p_closed boolean default false, p_hours jsonb default '{"mon": "07-21"}',
+    p_prices jsonb default '[]', p_lat numeric default 25.2, p_lng numeric default 55.27) returns jsonb
+  language sql as $$
+  select bestie.sweep_refresh_place(jsonb_build_object('runId', p_run, 'placeId', p_place, 'lat', p_lat, 'lng', p_lng,
+    'openingHours', p_hours, 'closed', p_closed, 'prices', p_prices))
+$$;
+
+-- A new price is logged with its old and new value, and undo puts it back.
+select pg_temp.refresh('00000000-0000-0000-0000-00000000e4c1', '00000000-0000-0000-0000-00000000e4e1', false, '{"mon": "07-21"}',
+  '[{"slug": "yoga", "priceMinAed": 120, "priceMaxAed": 150, "durationMin": 60}]', 25.3, 55.3) as r1 \gset
+select pg_temp.check((:'r1'::jsonb ->> 'changed')::int = 1 and (:'r1'::jsonb ->> 'closed')::boolean = false, 'a changed minimum price answers changed 1, closed false');
+select pg_temp.check((select pa.price_min_aed = 120 and pa.price_max_aed = 150 from bestie.place_activities pa join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+  where pa.place_id = '00000000-0000-0000-0000-00000000e4e1' and ci.slug = 'yoga'), 'the price is updated');
+select pg_temp.check((select count(*) = 1 from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c1'), 'one change is logged for the run');
+select pg_temp.check((select field = 'price_min_aed' and old_value = '100'::jsonb and new_value = '120'::jsonb
+    and place_id = '00000000-0000-0000-0000-00000000e4e1' and catalogue_item_id = (select id from bestie.catalogue_items where slug = 'yoga')
+  from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c1'), 'it names the field, the activity, the old and the new value');
+select pg_temp.check((select lat = 25.3 and lng = 55.3 and fetched_at > now() - interval '1 minute' and last_run_id = '00000000-0000-0000-0000-00000000e4c1'
+  from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'position and fetch time are updated, last_run_id is the run');
+select pg_temp.check((select status = 'approved' and run_id is null from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the place stays approved and keeps its own run');
+update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e4c1';
+select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e4c1') as undo_r \gset
+select pg_temp.check((:'undo_r'::jsonb ->> 'result') = 'undone' and (:'undo_r'::jsonb ->> 'restored')::int = 1 and jsonb_array_length(:'undo_r'::jsonb -> 'skipped') = 0,
+  'undo restores the one change');
+select pg_temp.check((select pa.price_min_aed = 100 from bestie.place_activities pa join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+  where pa.place_id = '00000000-0000-0000-0000-00000000e4e1' and ci.slug = 'yoga'), 'undo puts the old price back');
+
+-- An unchanged refresh logs nothing but bumps fetched_at (and leaves last_run_id alone).
+update bestie.places set fetched_at = now() - interval '10 days', lat = 25.2, lng = 55.27, last_run_id = null where id = '00000000-0000-0000-0000-00000000e4e1';
+select pg_temp.check((pg_temp.refresh('00000000-0000-0000-0000-00000000e4c3', '00000000-0000-0000-0000-00000000e4e1', false, '{"mon": "07-21"}',
+  '[{"slug": "yoga", "priceMinAed": 100, "priceMaxAed": 150, "durationMin": 60}]') ->> 'changed')::int = 0, 'nothing changed answers changed 0');
+select pg_temp.check((select count(*) = 0 from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c3'), 'and logs nothing');
+select pg_temp.check((select fetched_at > now() - interval '1 minute' and last_run_id is null from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'),
+  'but the fetch time is bumped and last_run_id is not set');
+
+-- Hours, the other price bound and the minutes are logged one row per field; the position is not.
+select pg_temp.check((pg_temp.refresh('00000000-0000-0000-0000-00000000e4c5', '00000000-0000-0000-0000-00000000e4e1', false, '{"mon": "08-22"}',
+  '[{"slug": "yoga", "priceMinAed": 100, "priceMaxAed": 170, "durationMin": 75}]', 25.4, 55.4) ->> 'changed')::int = 3, 'hours, max price and minutes answer changed 3');
+select pg_temp.check((select array_agg(field order by field) = array['duration_min', 'opening_hours', 'price_max_aed']
+  from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c5'), 'one row per changed field, none for the position');
+select pg_temp.check((select old_value = '{"mon": "07-21"}'::jsonb and new_value = '{"mon": "08-22"}'::jsonb
+  from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c5' and field = 'opening_hours'), 'the hours log old and new');
+select pg_temp.check((select old_value = '150'::jsonb and new_value = '170'::jsonb from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c5' and field = 'price_max_aed')
+  and (select old_value = '60'::jsonb and new_value = '75'::jsonb from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c5' and field = 'duration_min'),
+  'the price bound and minutes log old and new');
+select pg_temp.check((select lat = 25.4 and lng = 55.4 and last_run_id = '00000000-0000-0000-0000-00000000e4c5' from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the position is stored all the same');
+
+-- No hours from Google keeps the hours we have; a slug the place has no approved activity for is ignored (nothing added, pending left alone).
+select pg_temp.check((pg_temp.refresh('00000000-0000-0000-0000-00000000e4c5', '00000000-0000-0000-0000-00000000e4e1', false, 'null',
+  '[{"slug": "nosuchthing", "priceMinAed": 1, "priceMaxAed": 2}, {"slug": "bowl", "priceMinAed": 1, "priceMaxAed": 2}, {"slug": "mindfulness-walk", "priceMinAed": 1, "priceMaxAed": 2}]', 25.4, 55.4) ->> 'changed')::int = 0,
+  'null hours, an unknown slug and a pending activity change nothing');
+select pg_temp.check((select opening_hours = '{"mon": "08-22"}'::jsonb from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the hours are kept');
+select pg_temp.check((select count(*) = 3 and bool_or(price_min_aed = 10 and status = 'pending') from bestie.place_activities where place_id = '00000000-0000-0000-0000-00000000e4e1'),
+  'no activity was added and the pending one is untouched');
+
+-- Closed for good: status becomes closed and is logged; the place then can't be refreshed.
+select pg_temp.refresh('00000000-0000-0000-0000-00000000e4c4', '00000000-0000-0000-0000-00000000e4e1', true, '{"mon": "08-22"}', '[]', 25.4, 55.4) as r_closed \gset
+select pg_temp.check((:'r_closed'::jsonb ->> 'closed')::boolean = true and (:'r_closed'::jsonb ->> 'changed')::int = 1, 'closed answers closed true, changed 1');
+select pg_temp.check((select status = 'closed' from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the place is closed');
+select pg_temp.check((select field = 'status' and old_value = '"approved"'::jsonb and new_value = '"closed"'::jsonb from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c4'),
+  'the status change is logged');
+select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-00000000e4c4', '00000000-0000-0000-0000-00000000e4e1') = '{"refused": "notApproved"}'::jsonb, 'a closed place is notApproved');
+
+-- Pending and rejected places are never changed.
+select fetched_at as pend_fetched from bestie.places where id = '00000000-0000-0000-0000-00000000e4e2' \gset
+select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-00000000e4c5', '00000000-0000-0000-0000-00000000e4e2', true, '{"mon": "01-02"}', '[]', 25.9, 55.9) = '{"refused": "notApproved"}'::jsonb, 'a pending place is notApproved');
+select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-00000000e4c5', '00000000-0000-0000-0000-00000000e4e3', true) = '{"refused": "notApproved"}'::jsonb, 'a rejected place is notApproved');
+select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-00000000e4c5', '00000000-0000-0000-0000-0000000000ee') = '{"refused": "notApproved"}'::jsonb, 'a place that does not exist is notApproved');
+select pg_temp.check((select status = 'pending' and lat = 25.2 and opening_hours = '{"mon": "07-21"}'::jsonb and fetched_at = :'pend_fetched' from bestie.places where id = '00000000-0000-0000-0000-00000000e4e2')
+  and (select status = 'rejected' and lat = 25.2 from bestie.places where id = '00000000-0000-0000-0000-00000000e4e3'), 'and neither was written');
+
+-- A finished or missing run refuses and writes nothing.
+select count(*) as changes_before from bestie.catalogue_changes \gset
+select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-00000000e4c6', '00000000-0000-0000-0000-00000000e4e1') = '{"refused": "runNotOpen"}'::jsonb, 'a finished run is runNotOpen');
+select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-0000000000ff', '00000000-0000-0000-0000-00000000e4e1') = '{"refused": "runNotOpen"}'::jsonb, 'a missing run is runNotOpen');
+select pg_temp.check((select count(*) = :changes_before from bestie.catalogue_changes), 'and nothing is logged');
+select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e4c5') = 0, 'a refresh never counts toward a run''s finds');
+
+select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_refresh_place(jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'bestie.sweep_refresh_place(jsonb)', 'execute')
+  and has_function_privilege('service_role', 'bestie.sweep_refresh_place(jsonb)', 'execute'), 'only service_role can call sweep_refresh_place');
+
 do $$ begin raise notice 'SWEEP TESTS PASSED'; end $$;
