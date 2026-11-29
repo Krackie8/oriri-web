@@ -15,7 +15,7 @@ const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: 
 const recipe = (id: number, over: Record<string, unknown> = {}) => ({
   id, title: `Recipe ${id}`, sourceUrl: `https://recipes.example.test/${id}`, readyInMinutes: 15, summary: '<b>Quick</b> and <a href="x">tasty</a>.', ...over,
 })
-const feed = (id: number, over: Record<string, unknown> = {}) => ({ id, title: `Show ${id}`, link: `https://show.example.test/${id}`, description: 'A show', ...over })
+const episode = (id: number, over: Record<string, unknown> = {}) => ({ id, title: `Episode ${id}`, link: `https://show.example.test/ep/${id}`, description: 'An episode', duration: 1500, ...over })
 const video = (id: string, over: Record<string, unknown> = {}) => ({ id: { videoId: id }, snippet: { title: `Video ${id}`, description: 'A video' }, ...over })
 
 /** A fetch that answers by host. `over` replaces one host's answer. */
@@ -24,7 +24,14 @@ function mkFetch(over: Record<string, () => Promise<Response> | Response> = {}) 
     const u = String(url)
     for (const [host, fn] of Object.entries(over)) if (u.includes(host)) return fn()
     if (u.includes('spoonacular')) return json({ results: [recipe(1), recipe(2)] })
-    if (u.includes('podcastindex')) return json({ feeds: [feed(10), feed(11)] })
+    if (u.includes('search/bytitle')) {
+      const q = decodeURIComponent(u.split('q=')[1])
+      return json({ feeds: [{ id: 9, title: 'Some Other Show' }, { id: q.startsWith('The Mel') ? 100 : 200, title: q }] })
+    }
+    if (u.includes('episodes/byfeedid')) {
+      const feedId = Number(new URL(u).searchParams.get('id'))
+      return json({ items: [episode(feedId * 10 + 1), episode(feedId * 10 + 2)] })
+    }
     if (u.includes('googleapis.com/youtube')) return json({ items: [video('v1'), video('v2')] })
     throw new Error(`unexpected ${u}`)
   })
@@ -81,7 +88,7 @@ describe('GET /admin/sweep/content/candidates', () => {
     expect(bySource('spoonacular')[0]).toEqual({
       source: 'spoonacular', sourceId: '1', title: 'Recipe 1', url: 'https://recipes.example.test/1', durationMin: 15, summary: 'Quick and tasty.', forSlug: 'fridge',
     })
-    expect(bySource('podcastindex')[0]).toMatchObject({ sourceId: '10', url: 'https://show.example.test/10', forSlug: 'podcast' })
+    expect(bySource('podcastindex')[0]).toEqual({ source: 'podcastindex', sourceId: '1001', title: 'Episode 1001', url: 'https://show.example.test/ep/1001', durationMin: 25, summary: 'An episode', forSlug: 'podcast' })
     expect(bySource('youtube')[0]).toMatchObject({ sourceId: 'v1', url: 'https://www.youtube.com/watch?v=v1', summary: 'A video' })
     expect(bySource('youtube')[0]).not.toHaveProperty('durationMin')
   })
@@ -93,7 +100,7 @@ describe('GET /admin/sweep/content/candidates', () => {
     expect(calls).toHaveLength(4)
     const urls = calls.map(([u]) => String(u))
     expect(urls.every((u) => u.startsWith('https://api.spoonacular.com/recipes/complexSearch?'))).toBe(true)
-    expect(urls.every((u) => u.includes('number=5') && u.includes('addRecipeInformation=true') && u.includes('maxReadyTime=20'))).toBe(true)
+    expect(urls.every((u) => u.includes('number=5') && u.includes('addRecipeInformation=true') && u.includes('maxReadyTime=20') && u.includes('sort=random'))).toBe(true)
     expect(urls.some((u) => u.includes('query=' + encodeURIComponent('Protein overnight oats')))).toBe(true)
     expect(urls.join('')).not.toContain('SPOON')
     expect((calls[0][1] as RequestInit).headers).toMatchObject({ 'x-api-key': 'SPOON' })
@@ -107,10 +114,56 @@ describe('GET /admin/sweep/content/candidates', () => {
     const u = String(calls[0][0])
     expect(u).toContain('part=snippet')
     expect(u).toContain('type=video')
-    expect(u).toContain('videoDuration=short')
+    expect(u).toContain('videoDuration=medium')
     expect(u).toContain('maxResults=5')
     expect(u).not.toContain('YT')
     expect((calls[0][1] as RequestInit).headers).toMatchObject({ 'X-Goog-Api-Key': 'YT' })
+  })
+
+  it('a fresh week gives every recipe slug at least 2 before the cap of 10', async () => {
+    let call = 0
+    const { deps } = mkDeps({}, { spoonacular: () => { const base = ++call * 100; return json({ results: [1, 2, 3, 4, 5].map((i) => recipe(base + i)) }) } })
+    const out = await (await get(deps)).json() as { candidates: { source: string; forSlug: string }[] }
+    const mine = out.candidates.filter((c) => c.source === 'spoonacular')
+    expect(mine).toHaveLength(10)
+    for (const slug of ['fridge', 'oats', 'glowbowl', 'smoothiehome']) expect(mine.filter((c) => c.forSlug === slug).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('finds each named show by exact title, then takes its episodes', async () => {
+    const { deps, fetch } = mkDeps()
+    const out = await (await get(deps)).json() as { candidates: { source: string; sourceId: string; forSlug: string }[] }
+    const urls = fetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('podcastindex'))
+    expect(urls).toContain('https://api.podcastindex.org/api/1.0/search/bytitle?q=' + encodeURIComponent('The Mel Robbins Podcast'))
+    expect(urls).toContain('https://api.podcastindex.org/api/1.0/search/bytitle?q=' + encodeURIComponent('Tea for Two'))
+    expect(urls).toContain('https://api.podcastindex.org/api/1.0/episodes/byfeedid?id=100&max=5')
+    expect(urls).toContain('https://api.podcastindex.org/api/1.0/episodes/byfeedid?id=200&max=5')
+    const pod = out.candidates.filter((c) => c.source === 'podcastindex')
+    expect(pod.filter((c) => c.forSlug === 'podcast').map((c) => c.sourceId)).toEqual(['1001', '1002'])
+    expect(pod.filter((c) => c.forSlug === 'teafortwo').map((c) => c.sourceId)).toEqual(['2001', '2002'])
+  })
+
+  it('a show with no exactly-titled feed gives no candidates and the source is still ok', async () => {
+    const { deps, fetch } = mkDeps({}, { 'search/bytitle': () => json({ feeds: [{ id: 5, title: 'The Mel Robbins Podcast Fan Edits' }, { id: 6, title: 'Tea for Two Cups' }] }) })
+    const out = await (await get(deps)).json() as { candidates: { source: string }[]; sources: Record<string, string> }
+    expect(out.sources.podcastindex).toBe('ok')
+    expect(out.candidates.some((c) => c.source === 'podcastindex')).toBe(false)
+    expect(fetch.mock.calls.some(([u]) => String(u).includes('byfeedid'))).toBe(false)
+  })
+
+  it('matches a show title ignoring case and punctuation, and fails the source when the episodes call fails', async () => {
+    const loose = mkDeps({}, { 'search/bytitle': () => json({ feeds: [{ id: 7, title: 'the MEL Robbins podcast!' }] }) })
+    const ok = await (await get(loose.deps)).json() as { candidates: { sourceId: string; forSlug: string }[] }
+    expect(ok.candidates.some((c) => c.forSlug === 'podcast')).toBe(true)
+    const failing = mkDeps({}, { 'episodes/byfeedid': () => json({}, false) })
+    const out = await (await get(failing.deps)).json() as { candidates: { source: string }[]; sources: Record<string, string> }
+    expect(out.sources.podcastindex).toBe('failed')
+    expect(out.candidates.some((c) => c.source === 'podcastindex')).toBe(false)
+  })
+
+  it('leaves durationMin off an episode with no duration', async () => {
+    const { deps } = mkDeps({}, { 'episodes/byfeedid': () => json({ items: [{ id: 5, title: 'E', link: 'https://show.example.test/e' }] }) })
+    const out = await (await get(deps)).json() as { candidates: { source: string }[] }
+    expect(out.candidates.find((c) => c.source === 'podcastindex')).not.toHaveProperty('durationMin')
   })
 
   it('a missing SPOONACULAR_API_KEY skips recipes and still fetches the others', async () => {
@@ -161,7 +214,7 @@ describe('GET /admin/sweep/content/candidates', () => {
     expect(ids).toContain('spoonacular:2')
     expect(ids).not.toContain('youtube:v2')
     expect(ids).toContain('youtube:v1')
-    expect(ids).toContain('podcastindex:10')
+    expect(ids).toContain('podcastindex:1001')
   })
 
   it('returns at most 10 per source', async () => {
@@ -220,14 +273,16 @@ describe('podcastIndexHeaders', () => {
   it('is what the search request sends', async () => {
     const { deps, fetch } = mkDeps()
     await get(deps)
-    const call = fetch.mock.calls.find(([u]) => String(u).includes('podcastindex'))!
-    expect(String(call[0])).toMatch(/^https:\/\/api\.podcastindex\.org\/api\/1\.0\/search\/byterm\?q=.+&max=5$/)
+    const calls = fetch.mock.calls.filter(([u]) => String(u).includes('podcastindex'))
+    expect(calls.length).toBe(4) // bytitle + byfeedid for each of the two shows
     const epoch = Math.floor(NOW.getTime() / 1000)
-    expect((call[1] as RequestInit).headers).toMatchObject({
-      'X-Auth-Key': 'PKEY',
-      'X-Auth-Date': String(epoch),
-      Authorization: createHash('sha1').update(`PKEYPSECRET${epoch}`).digest('hex'),
-    })
+    for (const call of calls) {
+      expect((call[1] as RequestInit).headers).toMatchObject({
+        'X-Auth-Key': 'PKEY',
+        'X-Auth-Date': String(epoch),
+        Authorization: createHash('sha1').update(`PKEYPSECRET${epoch}`).digest('hex'),
+      })
+    }
   })
 })
 
@@ -247,13 +302,20 @@ describe('bannedHit', () => {
     expect(bannedHit('(cure)')).toBe('cure')
   })
 
+  it('matches the everyday forms of each word', () => {
+    for (const t of ['Dieting and diets', 'Low-calorie snack', '500-calorie lunch', 'Supplements guide', 'Detoxing tea', 'Slimming soup', 'fat-burning HIIT', 'A fat burner', 'losing weight', 'Cleansing bowl', 'Cured salmon', 'Slimmer you', 'Intermittent fastings']) {
+      expect(bannedHit(t), t).not.toBeNull()
+    }
+  })
+
   it('does not match inside a longer word', () => {
     expect(bannedHit('A slimline kettle')).toBeNull()
     expect(bannedHit('Breakfasting in bed')).toBeNull()
     expect(bannedHit('Secure your time')).toBeNull()
-    expect(bannedHit('Dieting and diets')).toBeNull()
+    expect(bannedHit('A dietary guide')).toBeNull()
     expect(bannedHit('Ketogenic')).toBeNull()
     expect(bannedHit('A gentle stretch')).toBeNull()
+    expect(bannedHit('A bare cur or los')).toBeNull()
   })
 })
 
@@ -299,7 +361,7 @@ describe('POST /admin/sweep/content', () => {
     await post(deps, body([
       item({ sourceId: '1' }),
       item({ source: 'podcastindex', sourceId: '2', forSlug: 'podcast' }),
-      item({ source: 'youtube', sourceId: '3', forSlug: 'stretch' }),
+      item({ source: 'youtube', sourceId: '3', forSlug: 'stretch', url: 'https://www.youtube.com/watch?v=3' }),
     ]))
     const w = (deps.add as ReturnType<typeof vi.fn>).mock.calls[0][0] as ContentWrite
     expect(w.items.map((i) => i.source)).toEqual(['recipe_api', 'podcast_index', 'youtube'])
@@ -349,6 +411,7 @@ describe('POST /admin/sweep/content', () => {
     ['no verdict', body([item({ verdict: undefined })])],
     ['verdict maybe', body([item({ verdict: 'maybe' })])],
     ['reason too long', body([item({ verdict: 'hold', reason: 'r'.repeat(201) })])],
+    ['youtube link not the watch page of its id', body([item({ source: 'youtube', sourceId: 'abc', forSlug: 'stretch', url: 'https://evil.example.test/abc' })])],
     ['same item twice', body([item(), item()])],
     ['an item not an object', body([item(), 'x'])],
   ]
@@ -382,7 +445,7 @@ describe('POST /admin/sweep/content', () => {
     expect(await res.text()).not.toContain('secret')
   })
 
-  it('never counts toward the finds: the write carries no find count and the route reads none', async () => {
+  it('looks up the slugs of the items it is given', async () => {
     const { deps } = mkDeps()
     await post(deps, body([item()]))
     expect(deps.precheck).toHaveBeenCalledWith(RUN, ['fridge'])

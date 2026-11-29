@@ -18,6 +18,7 @@
 import type { Context } from 'hono'
 import { timedJson } from './googleMatch.ts'
 import { isUuid } from './members.ts'
+import { normaliseName } from './sweepRuns.ts'
 import { Bad, bad, given, https, minutes, rec, runId, text } from './sweepFinds.ts'
 
 export type ContentSource = 'spoonacular' | 'podcastindex' | 'youtube'
@@ -72,9 +73,10 @@ const RECIPE_QUERIES = [
   { q: 'Glow bowl: salmon, greens, avocado', slug: 'glowbowl' },
   { q: 'Iced matcha or berry smoothie', slug: 'smoothiehome' },
 ]
-const PODCAST_QUERIES = [
-  { q: 'women wellness', slug: 'podcast' },
-  { q: 'friendship and connection', slug: 'teafortwo' },
+/** The two named shows (catalogueSeed.ts, engine.ts): each slug gets its own show's episodes, nobody else's. */
+const SHOWS = [
+  { title: 'The Mel Robbins Podcast', slug: 'podcast' },
+  { title: 'Tea for Two', slug: 'teafortwo' },
 ]
 const VIDEO_QUERIES = [
   { q: 'gentle stretch and breathwork', slug: 'stretch' },
@@ -87,10 +89,23 @@ export const BANNED_WORDS: readonly string[] = [
   'diet', 'weight loss', 'lose weight', 'calories', 'fat burn', 'detox', 'cleanse', 'guilt-free', 'clean eating', 'supplement', 'cure', 'skinny', 'slim', 'keto', 'fasting',
 ]
 const WORD = '[\\p{L}\\p{N}]'
+const SUFFIXES = 'ed|ing|er|ers|est'
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/**
+ * One token with its everyday forms (Ruling U). `calories` -> calorie, calories; a token ending in e drops it and needs
+ * an ending (cleanse, cleansing; cure, cured; lose, losing; a bare stem never matches); any other token takes s/es or an
+ * optional doubled last letter plus ed/ing/er/ers/est (diet, dieting, slimming, detoxing). `fasting` takes an s.
+ */
+function tokenRe(t: string): string {
+  if (t === 'fasting') return 'fastings?'
+  if (t.endsWith('ies')) return `${escapeRe(t.slice(0, -3))}(?:ie|ies)`
+  if (t.endsWith('e')) return `${escapeRe(t.slice(0, -1))}(?:e|es|ed|ing|er|ers)`
+  return `${escapeRe(t)}(?:s|es|${escapeRe(t[t.length - 1])}?(?:${SUFFIXES}))?`
+}
 // Whole words and phrases only: no letter or digit just before or after. A space or hyphen inside a phrase matches either, and any run of them.
 const BANNED_RE = BANNED_WORDS.map((w) => ({
   word: w,
-  re: new RegExp(`(?<!${WORD})${w.split(/[\s-]+/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s-]+')}(?!${WORD})`, 'iu'),
+  re: new RegExp(`(?<!${WORD})${w.split(/[\s-]+/).map(tokenRe).join('[\\s-]+')}(?!${WORD})`, 'iu'),
 }))
 
 /** The first banned word or phrase found in the text, or null. */
@@ -190,19 +205,22 @@ const safeUrl = (v: unknown): string | null => {
 }
 
 type Query = { q: string; slug: string }
-/** One search call for each query, run together. Any failed call fails the source; none of its candidates are used. */
-async function searchAll(
-  queries: Query[],
-  call: (q: string) => Promise<Record<string, unknown> | null>,
-  toCandidates: (data: Record<string, unknown>, slug: string) => Candidate[],
-): Promise<{ status: SourceStatus; candidates: Candidate[] }> {
-  const answers = await Promise.all(queries.map(async (x) => ({ x, data: await call(x.q).catch(() => null) })))
-  if (answers.some((a) => a.data === null)) return { status: 'failed', candidates: [] }
+type Found = { status: SourceStatus; candidates: Candidate[] }
+/**
+ * One lookup per query, run together; `one` gives that query's candidates, or null when a call failed. Any failure fails
+ * the source (none of its candidates are used). Candidates are interleaved round-robin across the queries, so the
+ * cap of 10 leaves every slug some, and a repeated id is kept once.
+ */
+async function searchAll<Q>(queries: Q[], one: (x: Q) => Promise<Candidate[] | null>): Promise<Found> {
+  const lists = await Promise.all(queries.map((x) => one(x).catch(() => null)))
+  if (lists.some((l) => l === null)) return { status: 'failed', candidates: [] }
+  const rows = lists as Candidate[][]
   const seen = new Set<string>()
   const candidates: Candidate[] = []
-  for (const { x, data } of answers) {
-    for (const c of toCandidates(data!, x.slug)) {
-      if (seen.has(c.sourceId)) continue
+  for (let n = 0; n < Math.max(0, ...rows.map((l) => l.length)); n++) {
+    for (const l of rows) {
+      const c = l[n]
+      if (!c || seen.has(c.sourceId)) continue
       seen.add(c.sourceId)
       candidates.push(c)
     }
@@ -210,19 +228,21 @@ async function searchAll(
   return { status: 'ok', candidates }
 }
 
+export const youtubeUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
-function recipes(deps: SweepContentDeps) {
+function recipes(deps: SweepContentDeps): Promise<Found> {
   const key = deps.keys.spoonacular
-  if (!key) return Promise.resolve({ status: 'skipped' as const, candidates: [] as Candidate[] })
-  return searchAll(
-    RECIPE_QUERIES,
-    (q) => timedJson(
-      `https://api.spoonacular.com/recipes/complexSearch?query=${encodeURIComponent(q)}&number=5&addRecipeInformation=true&maxReadyTime=20`,
+  if (!key) return Promise.resolve({ status: 'skipped', candidates: [] })
+  return searchAll(RECIPE_QUERIES, async ({ q, slug }: Query) => {
+    // sort=random so one week's top five are not every week's top five
+    const data = await timedJson(
+      `https://api.spoonacular.com/recipes/complexSearch?query=${encodeURIComponent(q)}&number=5&addRecipeInformation=true&maxReadyTime=20&sort=random`,
       { headers: { 'x-api-key': key } },
       deps.fetch,
-    ),
-    (data, slug) => list(data.results).flatMap((raw) => {
+    )
+    if (!data) return null
+    return list(data.results).flatMap((raw) => {
       const r = rec0(raw)
       const sourceId = idOf(r.id)
       const title = plain(r.title, MAX_TITLE)
@@ -231,47 +251,58 @@ function recipes(deps: SweepContentDeps) {
       const c: Candidate = { source: 'spoonacular', sourceId, title, url, summary: plain(r.summary, MAX_SUMMARY), forSlug: slug }
       if (typeof r.readyInMinutes === 'number' && Number.isInteger(r.readyInMinutes) && r.readyInMinutes >= 1 && r.readyInMinutes <= 1440) c.durationMin = r.readyInMinutes
       return [c]
-    }),
-  )
+    })
+  })
 }
 
-async function podcasts(deps: SweepContentDeps) {
+/** For each named show: find its feed by title (only an exact normalised-title match counts), then take its latest episodes. */
+async function podcasts(deps: SweepContentDeps): Promise<Found> {
   const { podcastKey, podcastSecret } = deps.keys
-  if (!podcastKey || !podcastSecret) return { status: 'skipped' as const, candidates: [] as Candidate[] }
+  if (!podcastKey || !podcastSecret) return { status: 'skipped', candidates: [] }
   const headers = await podcastIndexHeaders(podcastKey, podcastSecret, Math.floor(deps.now().getTime() / 1000))
-  return searchAll(
-    PODCAST_QUERIES,
-    (q) => timedJson(`https://api.podcastindex.org/api/1.0/search/byterm?q=${encodeURIComponent(q)}&max=5`, { headers }, deps.fetch),
-    (data, slug) => list(data.feeds).flatMap((raw) => {
-      const f = rec0(raw)
-      const sourceId = idOf(f.id)
-      const title = plain(f.title, MAX_TITLE)
-      const url = safeUrl(f.link) ?? safeUrl(f.url)
+  const base = 'https://api.podcastindex.org/api/1.0'
+  return searchAll(SHOWS, async (show) => {
+    const found = await timedJson(`${base}/search/bytitle?q=${encodeURIComponent(show.title)}`, { headers }, deps.fetch)
+    if (!found) return null
+    const want = normaliseName(show.title)
+    const feed = list(found.feeds).map(rec0).find((f) => idOf(f.id) !== '' && normaliseName(plain(f.title, MAX_TITLE)) === want)
+    if (!feed) return []
+    const eps = await timedJson(`${base}/episodes/byfeedid?id=${encodeURIComponent(idOf(feed.id))}&max=5`, { headers }, deps.fetch)
+    if (!eps) return null
+    return list(eps.items).flatMap((raw) => {
+      const e = rec0(raw)
+      const sourceId = idOf(e.id)
+      const title = plain(e.title, MAX_TITLE)
+      const url = safeUrl(e.link)
       if (!sourceId || !title || !url) return []
-      return [{ source: 'podcastindex' as const, sourceId, title, url, summary: plain(f.description, MAX_SUMMARY), forSlug: slug }]
-    }),
-  )
+      const c: Candidate = { source: 'podcastindex', sourceId, title, url, summary: plain(e.description, MAX_SUMMARY), forSlug: show.slug }
+      const min = typeof e.duration === 'number' ? Math.round(e.duration / 60) : 0
+      if (min >= 1 && min <= 1440) c.durationMin = min
+      return [c]
+    })
+  })
 }
 
-function videos(deps: SweepContentDeps) {
+function videos(deps: SweepContentDeps): Promise<Found> {
   const key = deps.keys.youtube
-  if (!key) return Promise.resolve({ status: 'skipped' as const, candidates: [] as Candidate[] })
-  return searchAll(
-    VIDEO_QUERIES,
-    (q) => timedJson(
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoDuration=short&maxResults=5&q=${encodeURIComponent(q)}`,
+  if (!key) return Promise.resolve({ status: 'skipped', candidates: [] })
+  return searchAll(VIDEO_QUERIES, async ({ q, slug }: Query) => {
+    // medium is 4 to 20 minutes: short (under 4) cannot fill a 10 to 30 minute stretch or pilates slot
+    const data = await timedJson(
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoDuration=medium&maxResults=5&q=${encodeURIComponent(q)}`,
       { headers: { 'X-Goog-Api-Key': key } },
       deps.fetch,
-    ),
-    (data, slug) => list(data.items).flatMap((raw) => {
+    )
+    if (!data) return null
+    return list(data.items).flatMap((raw) => {
       const v = rec0(raw)
       const sourceId = idOf(rec0(v.id).videoId)
       const snippet = rec0(v.snippet)
       const title = plain(snippet.title, MAX_TITLE)
       if (!/^[\w-]{1,64}$/.test(sourceId) || !title) return []
-      return [{ source: 'youtube' as const, sourceId, title, url: `https://www.youtube.com/watch?v=${sourceId}`, summary: plain(snippet.description, MAX_SUMMARY), forSlug: slug }]
-    }),
-  )
+      return [{ source: 'youtube' as const, sourceId, title, url: youtubeUrl(sourceId), summary: plain(snippet.description, MAX_SUMMARY), forSlug: slug }]
+    })
+  })
 }
 
 // ---------- validation ----------
@@ -300,6 +331,7 @@ export function parseContent(body: unknown): { runId: string; items: ContentItem
           forSlug: text(a.forSlug, 'forSlug', 100),
           verdict: a.verdict === 'pass' || a.verdict === 'hold' ? a.verdict : bad("verdict must be 'pass' or 'hold'"),
         }
+        if (source === 'youtube' && out.url !== youtubeUrl(sourceId)) bad(`url must be ${youtubeUrl(sourceId)}`)
         if (!SOURCE_SLUGS[source].includes(out.forSlug)) bad(`forSlug ${out.forSlug} is not one a ${source} item can fill`)
         if (given(a.durationMin)) out.durationMin = minutes(a.durationMin, 'durationMin')
         if (given(a.summary) && a.summary !== '') out.summary = text(a.summary, 'summary', MAX_SUMMARY)
