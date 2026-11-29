@@ -31,16 +31,22 @@ export function sharedWords(resultName: string, queryName: string): number {
   return result.filter((w) => query.has(w)).length / Math.max(result.length, queryWords.length)
 }
 
-const inDubai = (lat: number, lng: number): boolean =>
+export const inDubai = (lat: number, lng: number): boolean =>
   lat >= BOUNDS.latMin && lat <= BOUNDS.latMax && lng >= BOUNDS.lngMin && lng <= BOUNDS.lngMax
 
-export async function matchPlace(
-  q: { name: string; area: string },
-  key: string,
+/**
+ * The one way the sweep calls Google: reserve first (refused is 'paused', nothing fetched), then fetch under a
+ * 6-second limit that covers both the fetch and the body, and hand the parsed body to `read`. Any failure is
+ * 'unavailable'. `read` answers its result, or 'unavailable' for a body it can't use.
+ */
+async function googleCall<T>(
+  reserved: () => Promise<boolean>,
+  url: string,
+  init: RequestInit,
   fetchFn: typeof fetch,
-  reserve: (kind: 'search', n: number, cap: number) => Promise<boolean>,
-): Promise<MatchResult> {
-  if (!(await reserve('search', 1, SEARCH_CAP))) return 'paused'
+  read: (data: Record<string, unknown>) => T | 'unavailable',
+): Promise<T | 'paused' | 'unavailable'> {
+  if (!(await reserved())) return 'paused'
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), LIMIT_MS)
   const aborted = new Promise<never>((_, reject) => {
@@ -48,38 +54,50 @@ export async function matchPlace(
   })
   aborted.catch(() => {}) // never an unhandled rejection when nothing is racing it
   try {
-    const res = await Promise.race([
-      fetchFn('https://places.googleapis.com/v1/places:searchText', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': key,
-          'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.googleMapsUri',
-        },
-        body: JSON.stringify({ textQuery: `${q.name}, ${q.area}, Dubai`, maxResultCount: 5 }),
-        signal: ctl.signal,
-      }),
-      aborted,
-    ])
+    const res = await Promise.race([fetchFn(url, { ...init, signal: ctl.signal }), aborted])
     if (!res.ok) return 'unavailable'
-    const data = rec(await Promise.race([res.json(), aborted]))
-    for (const raw of Array.isArray(data.places) ? data.places : []) {
-      const p = rec(raw)
-      const id = typeof p.id === 'string' ? p.id : ''
-      const name = typeof rec(p.displayName).text === 'string' ? (rec(p.displayName).text as string) : ''
-      const lat = rec(p.location).latitude
-      const lng = rec(p.location).longitude
-      if (!id || !name || typeof lat !== 'number' || typeof lng !== 'number') continue
-      if (!inDubai(lat, lng) || sharedWords(name, q.name) < MIN_SHARED) continue
-      return { placeId: id, name, lat, lng, mapsUri: typeof p.googleMapsUri === 'string' ? p.googleMapsUri : null }
-    }
-    return 'noMatch'
+    return read(rec(await Promise.race([res.json(), aborted])))
   } catch {
     return 'unavailable'
   } finally {
     clearTimeout(timer)
     ctl.abort()
   }
+}
+
+export function matchPlace(
+  q: { name: string; area: string },
+  key: string,
+  fetchFn: typeof fetch,
+  reserve: (kind: 'search', n: number, cap: number) => Promise<boolean>,
+): Promise<MatchResult> {
+  return googleCall<PlaceMatch | 'noMatch'>(
+    () => reserve('search', 1, SEARCH_CAP),
+    'https://places.googleapis.com/v1/places:searchText',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': key,
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.googleMapsUri',
+      },
+      body: JSON.stringify({ textQuery: `${q.name}, ${q.area}, Dubai`, maxResultCount: 5 }),
+    },
+    fetchFn,
+    (data) => {
+      for (const raw of Array.isArray(data.places) ? data.places : []) {
+        const p = rec(raw)
+        const id = typeof p.id === 'string' ? p.id : ''
+        const name = typeof rec(p.displayName).text === 'string' ? (rec(p.displayName).text as string) : ''
+        const lat = rec(p.location).latitude
+        const lng = rec(p.location).longitude
+        if (!id || !name || typeof lat !== 'number' || typeof lng !== 'number') continue
+        if (!inDubai(lat, lng) || sharedWords(name, q.name) < MIN_SHARED) continue
+        return { placeId: id, name, lat, lng, mapsUri: typeof p.googleMapsUri === 'string' ? p.googleMapsUri : null }
+      }
+      return 'noMatch'
+    },
+  )
 }
 
 export type PlaceFacts = { lat: number; lng: number; openingHours: unknown; closed: boolean }
@@ -89,47 +107,30 @@ export const REFRESH_CAP = 800
 
 /**
  * A refresh: one Place Details (New) call for an approved place's Google ID, for its position, weekly hours
- * and whether it has closed for good. One `refresh` call is reserved first (cap 800 a month); a refused
- * reservation is 'paused' with no fetch. The same 6-second limit and header-only key as the match.
+ * and whether it has closed for good. One `refresh` call is reserved first (cap 800 a month). Only the stable
+ * parts of the hours are kept ({ periods, weekdayDescriptions }): Google's `openNow` and next-open/close times
+ * change with the time of the call and would make every refresh look like a change.
  */
-export async function refreshFromGoogle(
+export function refreshFromGoogle(
   placeId: string,
   key: string,
   fetchFn: typeof fetch,
   reserve: (kind: 'refresh', n: number, cap: number) => Promise<boolean>,
 ): Promise<RefreshResult> {
-  if (!(await reserve('refresh', 1, REFRESH_CAP))) return 'paused'
-  const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), LIMIT_MS)
-  const aborted = new Promise<never>((_, reject) => {
-    ctl.signal.addEventListener('abort', () => reject(new Error('timed out')))
-  })
-  aborted.catch(() => {}) // never an unhandled rejection when nothing is racing it
-  try {
-    const res = await Promise.race([
-      fetchFn(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
-        method: 'GET',
-        headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'location,regularOpeningHours,businessStatus' },
-        signal: ctl.signal,
-      }),
-      aborted,
-    ])
-    if (!res.ok) return 'unavailable'
-    const data = rec(await Promise.race([res.json(), aborted]))
-    const lat = rec(data.location).latitude
-    const lng = rec(data.location).longitude
-    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return 'unavailable'
-    const hours = rec(data.regularOpeningHours)
-    return {
-      lat,
-      lng,
-      openingHours: Object.keys(hours).length > 0 ? hours : null,
-      closed: data.businessStatus === 'CLOSED_PERMANENTLY',
-    }
-  } catch {
-    return 'unavailable'
-  } finally {
-    clearTimeout(timer)
-    ctl.abort()
-  }
+  return googleCall<PlaceFacts>(
+    () => reserve('refresh', 1, REFRESH_CAP),
+    `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`,
+    { method: 'GET', headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'location,regularOpeningHours,businessStatus' } },
+    fetchFn,
+    (data) => {
+      const lat = rec(data.location).latitude
+      const lng = rec(data.location).longitude
+      if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return 'unavailable'
+      const hours = rec(data.regularOpeningHours)
+      const stable: Record<string, unknown> = {}
+      if (hours.periods !== undefined) stable.periods = hours.periods
+      if (hours.weekdayDescriptions !== undefined) stable.weekdayDescriptions = hours.weekdayDescriptions
+      return { lat, lng, openingHours: Object.keys(stable).length > 0 ? stable : null, closed: data.businessStatus === 'CLOSED_PERMANENTLY' }
+    },
+  )
 }

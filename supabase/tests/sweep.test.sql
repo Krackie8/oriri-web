@@ -338,6 +338,19 @@ select pg_temp.check(pg_temp.refresh('00000000-0000-0000-0000-0000000000ff', '00
 select pg_temp.check((select count(*) = :changes_before from bestie.catalogue_changes), 'and nothing is logged');
 select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e4c5') = 0, 'a refresh never counts toward a run''s finds');
 
+-- Undo restores every field a refresh logs: the closure (status), then hours, the price maximum alone and the minutes.
+update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e4c4';
+select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e4c4') as undo_closed \gset
+select pg_temp.check((:'undo_closed'::jsonb ->> 'result') = 'undone' and (:'undo_closed'::jsonb ->> 'restored')::int = 1, 'undoing the closed refresh restores 1');
+select pg_temp.check((select status = 'approved' from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'and the place is approved again');
+update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e4c5';
+select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e4c5') as undo_fields \gset
+select pg_temp.check((:'undo_fields'::jsonb ->> 'restored')::int = 3 and jsonb_array_length(:'undo_fields'::jsonb -> 'skipped') = 0, 'undoing the hours, max price and minutes restores 3, skips none');
+select pg_temp.check((select opening_hours = '{"mon": "07-21"}'::jsonb from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the hours are back');
+select pg_temp.check((select pa.price_max_aed = 150 and pa.price_min_aed = 100 and pa.duration_min = 60
+  from bestie.place_activities pa join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+  where pa.place_id = '00000000-0000-0000-0000-00000000e4e1' and ci.slug = 'yoga'), 'the price maximum (alone) and the minutes are back');
+
 select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_refresh_place(jsonb)', 'execute')
   and not has_function_privilege('authenticated', 'bestie.sweep_refresh_place(jsonb)', 'execute')
   and has_function_privilege('service_role', 'bestie.sweep_refresh_place(jsonb)', 'execute'), 'only service_role can call sweep_refresh_place');

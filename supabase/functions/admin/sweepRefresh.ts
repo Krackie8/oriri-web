@@ -16,7 +16,7 @@
 
 import type { Context } from 'hono'
 import { PRICE_ORDER } from './catalogue.ts'
-import { refreshFromGoogle } from './googleMatch.ts'
+import { inDubai, refreshFromGoogle } from './googleMatch.ts'
 import { isUuid } from './members.ts'
 import { Bad, bad, given, minutes, money, rec, runId, text } from './sweepFinds.ts'
 
@@ -63,7 +63,7 @@ export function refreshPrecheckFrom(row: unknown): RefreshPrecheck {
   const p = r.place && typeof r.place === 'object' ? rec0(r.place) : null
   return {
     open: r.open === true,
-    place: p ? { status: String(p.status), source: String(p.source), sourceId: String(p.sourceId) } : null,
+    place: p ? { status: String(p.status), source: String(p.source), sourceId: typeof p.sourceId === 'string' ? p.sourceId : '' } : null,
     slugs: Array.isArray(r.slugs) ? r.slugs.map(String) : [],
   }
 }
@@ -122,6 +122,7 @@ export async function postRefresh(c: Context, deps: SweepRefreshDeps): Promise<R
     if (!pre.open) return c.json(refused('runNotOpen'))
     if (!pre.place || pre.place.status !== 'approved') return c.json(refused('notApproved', 'Only an approved place can be refreshed'))
     if (pre.place.source !== 'google') return c.json(refused('invalid', 'That place has no Google ID to refresh from'))
+    if (!pre.place.sourceId.trim()) return c.json(refused('invalid', 'That place has no Google ID to refresh from'))
     const approved = new Set(pre.slugs)
     const stray = body.prices.find((p) => !approved.has(p.slug))
     if (stray) return c.json(refused('unknownActivity', `${stray.slug} is not an approved activity of this place`))
@@ -132,6 +133,7 @@ export async function postRefresh(c: Context, deps: SweepRefreshDeps): Promise<R
     if (facts === 'paused') return c.json(refused('paused', 'The Google refresh allowance for this month is used up'))
     if (facts === 'unavailable') return c.json({ error: 'Google could not be reached' }, 502)
 
+    if (!inDubai(facts.lat, facts.lng)) return c.json(refused('invalid', 'Google put that place outside Dubai, so nothing was stored'))
     const written = await deps.apply({ ...body, ...facts })
     if (written === 'runNotOpen') return c.json(refused('runNotOpen'))
     if (written === 'notApproved') return c.json(refused('notApproved', 'Only an approved place can be refreshed'))

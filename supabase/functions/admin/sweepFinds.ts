@@ -114,7 +114,6 @@ export const bad = (problem: string): never => { throw new Bad(problem) }
 const MAX_URL = 500
 const MAX_ACTIVITIES = 10
 const MAX_SIGNALS = 6
-const MAX_HOURS_JSON = 4000
 const MAX_DURATION_MIN = 1440
 const PILLARS: readonly string[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: readonly string[] = ['low', 'steady', 'high']
@@ -154,6 +153,17 @@ export function runId(v: unknown): string {
   return typeof v === 'string' && isUuid(v) ? v : bad('runId must be the id of an open run')
 }
 
+/**
+ * Opening hours have one shape everywhere: { weekdayDescriptions: string[] }, 1 to 7 lines of 1 to 80 characters
+ * (a refresh later adds Google's periods). Any other shape is dropped, and the find is still accepted.
+ */
+export function cleanHours(v: unknown): { weekdayDescriptions: string[] } | null {
+  const d = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>).weekdayDescriptions : undefined
+  if (!Array.isArray(d) || d.length < 1 || d.length > 7) return null
+  if (!d.every((x) => typeof x === 'string' && x.length >= 1 && x.length <= 80)) return null
+  return { weekdayDescriptions: d as string[] }
+}
+
 /** The find, or the first problem in plain words. */
 export function parsePlaceFind(body: unknown): PlaceFind | string {
   try {
@@ -189,10 +199,8 @@ export function parsePlaceFind(body: unknown): PlaceFind | string {
         return { kind: s.kind as 'women_friendly', text: text(s.text, 'A signal text', 140), evidenceUrl: https(s.evidenceUrl, 'A signal evidenceUrl') }
       })
     }
-    if (given(b.openingHours)) {
-      if (JSON.stringify(b.openingHours).length > MAX_HOURS_JSON) bad('openingHours is too long')
-      out.openingHours = b.openingHours
-    }
+    const hours = cleanHours(b.openingHours)
+    if (hours) out.openingHours = hours
     if (given(b.mealCheapestFitAed)) out.mealCheapestFitAed = money(b.mealCheapestFitAed, 'mealCheapestFitAed')
     return out
   } catch (e) {

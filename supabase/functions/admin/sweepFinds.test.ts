@@ -201,7 +201,25 @@ describe('parsePlaceFind', () => {
     expect(bad({ signals: [{ kind: 'nope', text: 'x', evidenceUrl: 'https://x.example.test' }] })).toMatch(/signal kind/)
     expect(bad({ signals: [{ kind: 'ambience', text: 'x'.repeat(141), evidenceUrl: 'https://x.example.test' }] })).toMatch(/140/)
     expect(bad({ signals: [{ kind: 'ambience', text: 'ok', evidenceUrl: 'http://x.example.test' }] })).toMatch(/https/)
-    expect(bad({ openingHours: { x: 'y'.repeat(5000) } })).toMatch(/too long/)
+  })
+
+  it('keeps opening hours only as { weekdayDescriptions } of 1 to 7 lines of 1 to 80 characters; any other shape is dropped and the find is accepted', () => {
+    const week = ['Monday: 7 AM - 9 PM', 'Tuesday: 7 AM - 9 PM']
+    const hours = (h: unknown) => (parsePlaceFind(placeBody({ openingHours: h })) as { openingHours?: unknown })
+    expect(hours({ weekdayDescriptions: week }).openingHours).toEqual({ weekdayDescriptions: week })
+    expect(hours({ weekdayDescriptions: week, periods: [{}], openNow: true }).openingHours).toEqual({ weekdayDescriptions: week })
+    for (const other of [{ mon: '07-21' }, 'Mon 7-9', ['Mon'], { weekdayDescriptions: [] }, { weekdayDescriptions: Array(8).fill('x') },
+      { weekdayDescriptions: ['x'.repeat(81)] }, { weekdayDescriptions: [''] }, { weekdayDescriptions: [1] }, { x: 'y'.repeat(5000) }, null]) {
+      const f = hours(other)
+      expect(typeof f).toBe('object')
+      expect(f.openingHours).toBeUndefined()
+    }
+  })
+
+  it('a find with a stray hours shape is still added, with no hours stored', async () => {
+    const { deps } = mkDeps()
+    expect(await result(await post(deps, 'places', placeBody({ openingHours: { mon: '07-21' } })))).toBe('added')
+    expect((deps.addPlace as ReturnType<typeof vi.fn>).mock.calls[0][0].openingHours).toBeUndefined()
   })
 })
 

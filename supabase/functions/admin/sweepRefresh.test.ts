@@ -102,6 +102,23 @@ describe('POST /admin/sweep/refresh', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it.each(['', '   '])('an empty source id (%j) is invalid before the key check and any reservation', async (sourceId) => {
+    const { deps, fetch, reserve } = mkDeps({ precheck: vi.fn(async () => pre({ place: { status: 'approved', source: 'google', sourceId } })) })
+    deps.google.key = null
+    const res = await post(deps, body())
+    expect(res.status).toBe(200)
+    expect(await result(res)).toMatchObject({ refused: 'invalid' })
+    expect(reserve).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('a position outside Dubai is invalid and nothing is stored', async () => {
+    const { deps, reserve } = mkDeps({}, async () => detailsOk({ location: { latitude: 24.45, longitude: 54.38 } }))
+    expect(await result(await post(deps, body()))).toMatchObject({ refused: 'invalid' })
+    expect(reserve).toHaveBeenCalledTimes(1)
+    expect(deps.apply).not.toHaveBeenCalled()
+  })
+
   it('a price for an activity the place does not have approved is refused (unknownActivity), before Google', async () => {
     const { deps, fetch, reserve } = mkDeps()
     const b = body({ prices: [{ slug: 'yoga', priceMinAed: 90, priceMaxAed: 130 }, { slug: 'nosuch', priceMinAed: 1, priceMaxAed: 2 }] })
@@ -185,6 +202,7 @@ describe('refresh SQL and row readers', () => {
   it('reads the precheck row', () => {
     expect(refreshPrecheckFrom({ open: true, place: { status: 'approved', source: 'google', sourceId: 'g' }, slugs: ['yoga'] }))
       .toEqual({ open: true, place: { status: 'approved', source: 'google', sourceId: 'g' }, slugs: ['yoga'] })
+    expect(refreshPrecheckFrom({ open: true, place: { status: 'approved', source: 'google', sourceId: null }, slugs: [] }).place?.sourceId).toBe('')
     expect(refreshPrecheckFrom(null)).toEqual({ open: false, place: null, slugs: [] })
   })
   it('reads the write result, and refuses an answer it does not know', () => {

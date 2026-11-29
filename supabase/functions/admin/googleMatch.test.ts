@@ -128,6 +128,15 @@ describe('refreshFromGoogle', () => {
     expect(temp).toMatchObject({ closed: false })
   })
 
+  it('keeps only periods and weekdayDescriptions, so two replies that differ in openNow give equal hours', async () => {
+    const periods = [{ open: { day: 1, hour: 7, minute: 0 }, close: { day: 1, hour: 21, minute: 0 } }]
+    const a = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: { periods, weekdayDescriptions: ['Mon'], openNow: true, nextCloseTime: '2026-11-29T17:00:00Z' } })) as unknown as typeof fetch, yes)
+    const b = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: { periods, weekdayDescriptions: ['Mon'], openNow: false, nextOpenTime: '2026-11-30T03:00:00Z' } })) as unknown as typeof fetch, yes)
+    expect(a).toEqual(b)
+    expect(a).toMatchObject({ openingHours: { periods, weekdayDescriptions: ['Mon'] } })
+    expect(JSON.stringify(a)).not.toContain('openNow')
+  })
+
   it('no opening hours given is null, not a failure', async () => {
     const r = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: undefined })) as unknown as typeof fetch, yes)
     expect(r).toMatchObject({ openingHours: null })
