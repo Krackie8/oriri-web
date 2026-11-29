@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAdminApp, type AdminDeps } from './app'
 import { REVIEW_SQL } from './catalogueRead'
-import { ADD_EVENT_SQL, ADD_PLACE_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
+import { ADD_EVENT_SQL, ADD_PLACE_SQL, PRECHECK_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-29T10:00:00Z') // Dubai date 2026-11-29
@@ -97,6 +97,19 @@ describe('POST /admin/sweep/places', () => {
     const body = placeBody({ activities: [{ slug: 'nosuch', priceMinAed: 1, priceMaxAed: 2, priceSource: 'https://x.example.test/p' }] })
     expect(await result(await post(deps, 'places', body))).toMatchObject({ refused: 'unknownActivity' })
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('refuses walk, a catalogue slug that needs no place, before Google (the pre-check lists only needs_place slugs)', async () => {
+    // The pre-check SQL leaves walk out, so it comes back with only yoga.
+    const { deps, fetch } = mkDeps({ precheck: vi.fn(async () => pre({ activities: [{ slug: 'yoga', pillars: ['move'] }] })) })
+    const body = placeBody({ activities: [
+      { slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, priceSource: 'https://calmyoga.example.test/prices' },
+      { slug: 'walk', priceMinAed: 0, priceMaxAed: 0, priceSource: 'https://calmyoga.example.test/prices' },
+    ] })
+    expect(await result(await post(deps, 'places', body))).toEqual({ refused: 'unknownActivity', problem: 'walk is not one of the activities' })
+    expect(deps.precheck).toHaveBeenCalledWith(RUN, ['yoga', 'walk'])
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
   })
 
   it('refuses an upside-down price range with the live words', async () => {
@@ -303,6 +316,10 @@ describe('the write statements', () => {
   it('take the find as JSON text through ::text::jsonb (postgres.js would double-encode a string typed jsonb)', () => {
     expect(ADD_PLACE_SQL).toContain('($1::text::jsonb)')
     expect(ADD_EVENT_SQL).toContain('($1::text::jsonb)')
+  })
+  it('the pre-check lists only activities that need a place', () => {
+    expect(PRECHECK_SQL).toMatch(/where ci\.slug = any\(\$2::text\[\]\) and ci\.needs_place\)/)
+    expect(PRECHECK_SQL).not.toMatch(/\$\d+::jsonb/)
   })
 })
 

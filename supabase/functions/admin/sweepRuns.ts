@@ -5,11 +5,13 @@
  * Node; index.tsx builds the deps (each runs one SQL statement through asServiceRole).
  *
  * - Area counts are never ids: only { area, members }.
- * - "Known" is worked out here (one normaliser for both sides) from the places that may count.
+ * - "Known" is worked out here (one normaliser for both sides) from the places that may count. A website on a
+ *   shared host (Instagram, Linktree, a booking site: SHARED_HOSTS) never matches; only the name does there.
  */
 
 import type { Context } from 'hono'
 import { isUuid } from './members.ts'
+import { SOURCE_KEYS, isSharedHost } from './sweepSources.ts'
 
 export type RunFinish = {
   counts: { found: number; changed: number; closed: number; held: number; failed: number }
@@ -74,7 +76,7 @@ left join lateral (
 where coalesce(lr.reason, '') <> 'bad_run'
   and not (p.status = 'rejected' and coalesce(lr.reason, '') = 'closed')`
 
-/** $1 limit. Approved places not read for 7 days, oldest first, with their approved activities. */
+/** $1 limit. Approved Google places not read for 7 days, oldest first, with their approved activities (a refresh reads Google, so only Google places). */
 export const DUE_SQL = `select p.id as "placeId", p.name, p.website,
   coalesce((
     select json_agg(json_build_object('itemId', pa.catalogue_item_id, 'slug', coalesce(ci.slug, ''), 'priceSource', pa.evidence_url)
@@ -84,7 +86,7 @@ export const DUE_SQL = `select p.id as "placeId", p.name, p.website,
     where pa.place_id = p.id and pa.status = 'approved'
   ), '[]'::json) as activities
 from bestie.places p
-where p.status = 'approved' and p.fetched_at < now() - interval '7 days'
+where p.status = 'approved' and p.source = 'google' and p.fetched_at < now() - interval '7 days'
 order by p.fetched_at, p.id
 limit $1::int`
 
@@ -125,17 +127,24 @@ export function domainOf(website: string | null | undefined): string | null {
 
 export type KnownRow = { name: string; website: string | null }
 
+/** The website's host for the known check, or null when it has none or it is a shared host (SHARED_HOSTS). */
+function ownDomain(website: string | null | undefined): string | null {
+  const d = domainOf(website)
+  return d !== null && !isSharedHost(d) ? d : null
+}
+
+/** Known when the candidate's own (not shared) website host is a stored place's, or its normalised name is. */
 export function knownFrom(cs: Candidate[], rows: KnownRow[]): boolean[] {
   const domains = new Set<string>()
   const names = new Set<string>()
   for (const r of rows) {
-    const d = domainOf(r.website)
+    const d = ownDomain(r.website)
     if (d !== null) domains.add(d)
     const n = normaliseName(r.name)
     if (n !== '') names.add(n)
   }
   return cs.map((c) => {
-    const d = domainOf(c.website)
+    const d = ownDomain(c.website)
     const n = normaliseName(c.name)
     return (d !== null && domains.has(d)) || (n !== '' && names.has(n))
   })
@@ -186,6 +195,7 @@ export function parseFinish(body: unknown): RunFinish | string {
   if (!ss || typeof ss !== 'object' || Array.isArray(ss)) return 'sources must be an object'
   const sources: RunFinish['sources'] = {}
   for (const [k, v] of Object.entries(ss)) {
+    if (!SOURCE_KEYS.includes(k)) return `sources has a key that is not a source: ${JSON.stringify(k).slice(0, 60)}`
     if (v !== 'ok' && v !== 'failed' && v !== 'skipped') return `sources.${k} must be ok, failed or skipped`
     sources[k] = v
   }

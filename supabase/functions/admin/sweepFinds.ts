@@ -18,6 +18,7 @@ import { matchPlace } from './googleMatch.ts'
 import { dubaiDate } from './overview.ts'
 import { isUuid } from './members.ts'
 import { normaliseName } from './sweepRuns.ts'
+import { sourceEnabled } from './sweepSources.ts'
 
 export type PlaceFind = {
   runId: string
@@ -72,36 +73,22 @@ export interface SweepFindsDeps {
 
 export const MAX_FINDS = 30
 
-/**
- * The listing sites whose terms and robots.txt were read and allow automated reading (docs/sweep/sources.md,
- * verdict `enabled`), keyed as in SOURCE_NAMES. A find whose sourceUrl host is not on this list is refused.
- * Add a key here only after its row in sources.md says `enabled`.
- */
-export const ENABLED_SOURCE_HOSTS: Record<string, string[]> = {
-  wellbeingvoice: ['thewellbeingvoice.com'],
-}
-
-/** True when the link's host (minus a leading www.) is an enabled host or a subdomain of one. */
-export function sourceEnabled(url: string): boolean {
-  let host: string
-  try {
-    host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
-  } catch {
-    return false
-  }
-  return Object.values(ENABLED_SOURCE_HOSTS).some((hosts) => hosts.some((h) => host === h || host.endsWith(`.${h}`)))
-}
+// The enabled listing hosts live in sweepSources.ts (with the source keys and the shared hosts); re-exported here.
+export { ENABLED_SOURCE_HOSTS, sourceEnabled } from './sweepSources.ts'
 const NOT_ENABLED = "That source isn't enabled"
 export const MEAL_CAP_AED = 300
 
 // ---------- SQL ----------
 
-/** $1 run, $2 the slugs asked about. One row with a `result` json column. */
+/**
+ * $1 run, $2 the slugs asked about. One row with a `result` json column. Only activities that need a place
+ * (`needs_place`) are listed, so a home activity's slug (walk, podcast, fridge) reads as unknown on a place find.
+ */
 export const PRECHECK_SQL = `select json_build_object(
   'open', exists (select 1 from bestie.catalogue_runs where id = $1::uuid and status = 'running'),
   'stored', bestie.sweep_run_finds($1::uuid),
   'activities', coalesce((select json_agg(json_build_object('slug', ci.slug, 'pillars', ci.pillars))
-    from bestie.catalogue_items ci where ci.slug = any($2::text[])), '[]'::json)
+    from bestie.catalogue_items ci where ci.slug = any($2::text[]) and ci.needs_place), '[]'::json)
 ) as result`
 // $1 is JSON text. `::text::jsonb`, not `::jsonb`: postgres.js would encode a string given as jsonb a second time, into a JSON string.
 export const ADD_PLACE_SQL = 'select bestie.sweep_add_place($1::text::jsonb) as result'

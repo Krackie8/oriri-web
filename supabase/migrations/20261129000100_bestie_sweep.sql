@@ -218,8 +218,9 @@ begin
   select status into v_status from bestie.catalogue_runs where id = v_run for no key update;
   if not found or v_status <> 'running' then return 'runNotOpen'; end if;
   if bestie.sweep_run_finds(v_run) >= 30 then return 'capped'; end if;
+  -- Only an activity that needs a place may be found at one (walk, podcast or fridge never can).
   if exists (select 1 from jsonb_array_elements(p -> 'activities') a
-             where not exists (select 1 from bestie.catalogue_items ci where ci.slug = a ->> 'slug')) then
+             where not exists (select 1 from bestie.catalogue_items ci where ci.slug = a ->> 'slug' and ci.needs_place)) then
     return 'unknownActivity';
   end if;
 
@@ -246,6 +247,14 @@ begin
           lat = (p ->> 'lat')::numeric, lng = (p ->> 'lng')::numeric, reviewed_at = null, reviewed_by = null, updated_at = now()
         where id = v_id;
       v_whole := true;
+    elsif v_place.status not in ('approved', 'pending') then
+      -- Closed (or any other state Ren doesn't review activities in): nothing is added, and it never counts.
+      return 'known';
+    elsif v_place.status = 'pending' and (v_place.lat is null or v_place.lng is null) then
+      -- A pending place whose position sweep_daily cleared takes the match's position back, so Ren can still approve it.
+      -- Not a find: the place keeps its own run, so the count is unchanged.
+      update bestie.places set lat = (p ->> 'lat')::numeric, lng = (p ->> 'lng')::numeric, fetched_at = now(), updated_at = now()
+        where id = v_id;
     end if;
   end if;
 
@@ -254,7 +263,7 @@ begin
     insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, evidence_url, status, run_id)
       select v_id, ci.id, (a ->> 'priceMinAed')::numeric, (a ->> 'priceMaxAed')::numeric, (a ->> 'durationMin')::integer,
         a ->> 'priceSource', 'pending', v_run
-      from jsonb_array_elements(p -> 'activities') a join bestie.catalogue_items ci on ci.slug = a ->> 'slug'
+      from jsonb_array_elements(p -> 'activities') a join bestie.catalogue_items ci on ci.slug = a ->> 'slug' and ci.needs_place
       on conflict (place_id, catalogue_item_id) do update
         set price_min_aed = excluded.price_min_aed, price_max_aed = excluded.price_max_aed, duration_min = excluded.duration_min,
           evidence_url = excluded.evidence_url, status = 'pending', run_id = v_run, updated_at = now()
@@ -270,7 +279,7 @@ begin
   insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, evidence_url, status, run_id)
     select v_id, ci.id, (a ->> 'priceMinAed')::numeric, (a ->> 'priceMaxAed')::numeric, (a ->> 'durationMin')::integer,
       a ->> 'priceSource', 'pending', v_run
-    from jsonb_array_elements(p -> 'activities') a join bestie.catalogue_items ci on ci.slug = a ->> 'slug'
+    from jsonb_array_elements(p -> 'activities') a join bestie.catalogue_items ci on ci.slug = a ->> 'slug' and ci.needs_place
     on conflict (place_id, catalogue_item_id) do nothing;
   get diagnostics v_n = row_count;
   if v_n > 0 then

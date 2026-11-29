@@ -190,6 +190,60 @@ select pg_temp.check(:'r_other' = 'known' and (select status = 'rejected' from b
 select bestie.sweep_add_place(pg_temp.find('g-noreview', '{yoga}')) as r_nr \gset
 select pg_temp.check(:'r_nr' = 'known' and (select status = 'rejected' from bestie.places where source_id = 'g-noreview'), 'a rejected place with no review stays rejected');
 
+-- ===== Final review fixes: needs_place slugs only (I-1), a closed place (M-1), a pending place's position (M-3) =====
+insert into bestie.catalogue_runs (id, model) values ('00000000-0000-0000-0000-00000000e5c1', 'test-model');
+select pg_temp.check(not (select needs_place from bestie.catalogue_items where slug = 'walk'), 'walk needs no place');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-walk', '{yoga,walk}', '00000000-0000-0000-0000-00000000e5c1')) = 'unknownActivity',
+  'a find with walk (a slug that needs no place) is unknownActivity');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-pod', '{podcast}', '00000000-0000-0000-0000-00000000e5c1')) = 'unknownActivity',
+  'a find with podcast is unknownActivity');
+select pg_temp.check(not exists (select 1 from bestie.places where source_id in ('g-walk', 'g-pod')), 'and nothing is stored for either');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-appr', '{walk}', '00000000-0000-0000-0000-00000000e5c1')) = 'unknownActivity'
+  and not exists (select 1 from bestie.place_activities pa join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+    where pa.place_id = '00000000-0000-0000-0000-00000000e3e1' and ci.slug = 'walk'), 'walk on a place we have is refused too, and adds nothing');
+
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area)
+  values ('00000000-0000-0000-0000-00000000e5e1', 'google', 'g-shut', 'Shut Studio', 25.2, 55.27, 'closed', 'Marina');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-shut', '{yoga,sauna}', '00000000-0000-0000-0000-00000000e5c1')) = 'known',
+  'a find for a closed place is known');
+select pg_temp.check(not exists (select 1 from bestie.place_activities where place_id = '00000000-0000-0000-0000-00000000e5e1')
+  and (select status = 'closed' and last_run_id is null from bestie.places where id = '00000000-0000-0000-0000-00000000e5e1')
+  and bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e5c1') = 0, 'it adds no activity, stays closed and counts for nothing');
+
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area, run_id, fetched_at)
+  values ('00000000-0000-0000-0000-00000000e5e2', 'google', 'g-nopos', 'Lost Position Studio', null, null, 'pending', 'Marina',
+    '00000000-0000-0000-0000-00000000e3c3', now() - interval '40 days');
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, status, run_id)
+  select '00000000-0000-0000-0000-00000000e5e2', id, 80, 120, 'pending', '00000000-0000-0000-0000-00000000e3c3' from bestie.catalogue_items where slug = 'yoga';
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-nopos', '{yoga}', '00000000-0000-0000-0000-00000000e5c1')) = 'known',
+  'a pending place with no position and nothing new is known');
+select pg_temp.check((select lat = 25.08 and lng = 55.14 and fetched_at > now() - interval '1 minute' and status = 'pending'
+    and run_id = '00000000-0000-0000-0000-00000000e3c3' and name = 'Lost Position Studio'
+  from bestie.places where id = '00000000-0000-0000-0000-00000000e5e2'), 'it takes the match''s position and fetch time, and keeps its run and name');
+select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e5c1') = 0, 'getting its position back is not a find');
+update bestie.places set lat = 24.9, lng = 55.0, fetched_at = now() - interval '2 days' where id = '00000000-0000-0000-0000-00000000e5e2';
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-nopos', '{yoga}', '00000000-0000-0000-0000-00000000e5c1')) = 'known'
+  and (select lat = 24.9 and fetched_at < now() - interval '1 day' from bestie.places where id = '00000000-0000-0000-0000-00000000e5e2'),
+  'a pending place that has a position keeps it');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-appr', '{yoga}', '00000000-0000-0000-0000-00000000e5c1')) = 'known', 'an approved place is still known');
+
+-- ===== A failed run can be undone (I-3) =====
+insert into bestie.catalogue_runs (id, model, status, finished_at, error) values
+  ('00000000-0000-0000-0000-00000000e5c2', 'test-model', 'failed', now(), 'The run didn''t finish.'),
+  ('00000000-0000-0000-0000-00000000e5c3', 'test-model', 'failed', now(), null);
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area, run_id)
+  values ('00000000-0000-0000-0000-00000000e5e3', 'google', 'g-failrun', 'Failed Run Studio', 25.2, 55.27, 'pending', 'Marina', '00000000-0000-0000-0000-00000000e5c2');
+insert into bestie.content_items (id, catalogue_item_id, source, source_id, title, url, screen, run_id) values
+  ('00000000-0000-0000-0000-00000000e5f1', '00000000-0000-0000-0000-00000000e2d1', 'manual', 'sw-c7', 'Failed run passed it', 'https://example.test/g', 'passed', '00000000-0000-0000-0000-00000000e5c2');
+select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e5c2') as undo_failed \gset
+select pg_temp.check((:'undo_failed'::jsonb ->> 'result') = 'undone' and (:'undo_failed'::jsonb ->> 'rejected')::int = 1 and (:'undo_failed'::jsonb ->> 'held')::int = 1,
+  'a failed run that stopped with an error is undone: its find rejected, its content held');
+select pg_temp.check((select status = 'rejected' from bestie.places where id = '00000000-0000-0000-0000-00000000e5e3')
+  and (select screen = 'held' from bestie.content_items where id = '00000000-0000-0000-0000-00000000e5f1')
+  and (select status = 'undone' and undone_at is not null from bestie.catalogue_runs where id = '00000000-0000-0000-0000-00000000e5c2'), 'and the run is undone');
+select pg_temp.check((bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e5c3') ->> 'result') = 'undone',
+  'a failed run that read no source (no error) is undone too');
+
 -- The cap: 30 stored finds, then capped.
 insert into bestie.catalogue_runs (id, model) values ('00000000-0000-0000-0000-00000000e3c4', 'test-model');
 insert into bestie.places (source, source_id, name, lat, lng, status, run_id)

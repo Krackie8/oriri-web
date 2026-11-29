@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { sweepAuth } from './sweepAuth'
+import { SOURCE_NAMES } from '../../../src/app/admin/catalogueView'
+import { ENABLED_SOURCE_HOSTS, SHARED_HOSTS, SOURCE_KEYS, isSharedHost } from './sweepSources'
 import {
-  FINISH_RUN_SQL,
+  DUE_SQL, FINISH_RUN_SQL,
   areaCountsFrom, domainOf, dueFrom, finishParams, finishSweepRun, getAreas, getDue, isKnown, knownFrom,
   normaliseName, openSweepRun, runStatus, sweepKnown, type RunFinish, type SweepRunsDeps,
 } from './sweepRuns'
@@ -10,7 +12,7 @@ import { createAdminApp, type AdminDeps } from './app'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const counts = { found: 3, changed: 1, closed: 0, held: 2, failed: 0 }
-const finish: RunFinish = { counts, sources: { google: 'ok', web: 'skipped' }, reads: 12 }
+const finish: RunFinish = { counts, sources: { wellbeingvoice: 'ok', timeout: 'skipped' }, reads: 12 }
 
 const mkDeps = (over: Partial<SweepRunsDeps> = {}): SweepRunsDeps => ({
   openRun: vi.fn(async () => RUN),
@@ -112,6 +114,20 @@ describe('POST /runs/:runId/finish', () => {
     }
     expect(deps.finishRun).not.toHaveBeenCalled()
   })
+  it('400 for a sources key that is not a source (the old README example key among them), with no dep call', async () => {
+    const deps = mkDeps()
+    for (const k of ['...', 'google', 'Timeout']) {
+      const res = await call(build(deps), 'POST', path, { ...finish, sources: { ...finish.sources, [k]: 'skipped' } })
+      expect(res.status, k).toBe(400)
+      expect((await res.json() as { error: string }).error).toContain('not a source')
+    }
+    expect(deps.finishRun).not.toHaveBeenCalled()
+  })
+  it('accepts every one of the 21 source keys', async () => {
+    const deps = mkDeps()
+    const sources = Object.fromEntries(SOURCE_KEYS.map((k) => [k, k === 'wellbeingvoice' ? 'ok' : 'skipped']))
+    expect((await call(build(deps), 'POST', path, { ...finish, sources })).status).toBe(200)
+  })
   it('400 for empty sources, with no dep call', async () => {
     const deps = mkDeps()
     expect((await call(build(deps), 'POST', path, { ...finish, sources: {} })).status).toBe(400)
@@ -172,6 +188,29 @@ describe('known matching', () => {
   })
   it('never matches on an empty name', () => {
     expect(isKnown({ name: 'Dubai' }, [{ name: 'Dubai', website: null }])).toBe(false)
+  })
+  it('two different venues on instagram.com are not known through each other; a matching name still is', () => {
+    const insta = [{ name: 'Calm Yoga Studio', website: 'https://www.instagram.com/calmyoga' }]
+    expect(isKnown({ name: 'Bright Reformer', website: 'https://instagram.com/brightreformer' }, insta)).toBe(false)
+    expect(isKnown({ name: 'Bright Reformer', website: 'https://www.instagram.com/calmyoga' }, insta)).toBe(false)
+    expect(isKnown({ name: 'Calm Yoga Studio, Dubai', website: 'https://instagram.com/somethingelse' }, insta)).toBe(true)
+  })
+  it('ignores every shared host and its subdomains, on either side; an own domain still matches', () => {
+    const shared = ['https://linktr.ee/a', 'https://m.facebook.com/a', 'https://maps.app.goo.gl/x', 'https://maps.google.com/?cid=1', 'https://wa.me/9715',
+      'https://www.fresha.com/a/b', 'https://book.booksy.com/a', 'https://www.treatwell.ae/place/a', 'https://treatwell.com/a', 'https://bit.ly/x',
+      'https://www.tiktok.com/@a', 'https://thewellbeingvoice.com/directory/a', 'https://shop.thewellbeingvoice.com/a']
+    for (const w of shared) {
+      expect(isKnown({ name: 'Other Place', website: w }, [{ name: 'A Place', website: w }]), w).toBe(false)
+    }
+    expect(isKnown({ name: 'Other Place', website: 'https://calm.ae/x' }, [{ name: 'A Place', website: 'https://www.calm.ae' }])).toBe(true)
+    expect(isKnown({ name: 'Other Place', website: 'https://notinstagram.com/a' }, [{ name: 'A Place', website: 'https://notinstagram.com/b' }])).toBe(true)
+  })
+  it('the shared hosts are the agreed list plus every enabled listing host', () => {
+    for (const h of ['instagram.com', 'facebook.com', 'linktr.ee', 'tiktok.com', 'wa.me', 'google.com', 'goo.gl', 'bit.ly', 'fresha.com', 'booksy.com', 'treatwell.ae', 'treatwell.com']) {
+      expect(SHARED_HOSTS, h).toContain(h)
+    }
+    for (const h of Object.values(ENABLED_SOURCE_HOSTS).flat()) expect(isSharedHost(h), h).toBe(true)
+    expect(isSharedHost('notinstagram.com')).toBe(false)
   })
   it('knownFrom answers in order', () => {
     expect(knownFrom([{ name: 'studio one' }, { name: 'zzz' }], rows)).toEqual([true, false])
@@ -238,6 +277,23 @@ describe('the door in the real app', () => {
     const { app, catalogueRead } = sweepDeps('tok')
     expect((await req(app, 'GET', '/admin/catalogue/review', 'Bearer tok')).status).toBe(401)
     expect(catalogueRead.review).not.toHaveBeenCalled()
+  })
+})
+
+describe('the source keys', () => {
+  it('the door keys are exactly the site SOURCE_NAMES keys', () => {
+    expect([...SOURCE_KEYS].sort()).toEqual(Object.keys(SOURCE_NAMES).sort())
+  })
+  it('every enabled source host is keyed by a SOURCE_NAMES key', () => {
+    const names = Object.keys(SOURCE_NAMES)
+    for (const k of Object.keys(ENABLED_SOURCE_HOSTS)) expect(names, k).toContain(k)
+  })
+})
+
+describe('DUE_SQL', () => {
+  it('lists only approved Google places (a refresh reads Google)', () => {
+    expect(DUE_SQL).toContain("p.status = 'approved' and p.source = 'google'")
+    expect(DUE_SQL).not.toMatch(/\$\d+::jsonb/)
   })
 })
 
