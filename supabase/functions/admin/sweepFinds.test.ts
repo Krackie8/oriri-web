@@ -31,7 +31,7 @@ function mkDeps(over: Partial<SweepFindsDeps> = {}, hits: unknown[] = [goodHit])
 }
 
 const placeBody = (over: Record<string, unknown> = {}) => ({
-  runId: RUN, name: 'Calm Yoga Studio', area: 'Marina', website: 'https://calmyoga.example.test', sourceUrl: 'https://www.privilee.ae/venue/calm',
+  runId: RUN, name: 'Calm Yoga Studio', area: 'Marina', website: 'https://calmyoga.example.test', sourceUrl: 'https://thewellbeingvoice.com/directory/calm',
   activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, durationMin: 60, priceSource: 'https://calmyoga.example.test/prices' }],
   signals: [{ kind: 'ambience', text: 'A calm room', evidenceUrl: 'https://calmyoga.example.test/about' }],
   ...over,
@@ -330,20 +330,20 @@ describe('the enabled-source list', () => {
   const refusedAs = async (res: Response) => (await res.json() as { result: unknown }).result
 
   it('accepts an enabled host, with or without www, and a subdomain of it', async () => {
-    for (const u of ['https://privilee.ae/x', 'https://www.privilee.ae/x', 'https://app.privilee.ae/x', 'https://thewellbeingvoice.com/directory/1']) {
+    for (const u of ['https://thewellbeingvoice.com/x', 'https://www.thewellbeingvoice.com/x', 'https://app.thewellbeingvoice.com/x', 'https://thewellbeingvoice.com/directory/1']) {
       expect(sourceEnabled(u), u).toBe(true)
     }
     const { deps } = mkDeps()
-    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://privilee.ae/venue/calm' })))).toBe('added')
+    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://thewellbeingvoice.com/directory/calm' })))).toBe('added')
   })
 
   it('refuses a lookalike host before any Google call or write', async () => {
-    for (const u of ['https://privilee.ae.evil.io/x', 'https://notprivilee.ae/x', 'https://evil.io/privilee.ae', 'https://privilee.ae@evil.io/x']) {
+    for (const u of ['https://thewellbeingvoice.com.evil.io/x', 'https://notthewellbeingvoice.com/x', 'https://evil.io/thewellbeingvoice.com', 'https://thewellbeingvoice.com@evil.io/x']) {
       expect(sourceEnabled(u), u).toBe(false)
     }
     const { deps, fetch, reserve } = mkDeps()
     const out = { refused: 'invalid', problem: "That source isn't enabled" }
-    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://privilee.ae.evil.io/x' })))).toEqual(out)
+    expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://thewellbeingvoice.com.evil.io/x' })))).toEqual(out)
     expect(await refusedAs(await post(deps, 'events', eventBody({ sourceUrl: 'https://thewellbeingvoice.com.evil.io/e' })))).toEqual(out)
     expect(fetch).not.toHaveBeenCalled()
     expect(reserve).not.toHaveBeenCalled()
@@ -352,10 +352,10 @@ describe('the enabled-source list', () => {
   })
 
   it('refuses a dropped or unverified host, and keeps them off the list', async () => {
-    for (const u of ['https://www.zomato.com/dubai', 'https://guide.michelin.com/ae/en/dubai', 'https://www.mindbodyonline.com/explore', 'https://www.fresha.com/a/x']) {
+    for (const u of ['https://privilee.ae/x', 'https://www.privilee.ae/x', 'https://www.zomato.com/dubai', 'https://guide.michelin.com/ae/en/dubai', 'https://www.mindbodyonline.com/explore', 'https://www.fresha.com/a/x']) {
       expect(sourceEnabled(u), u).toBe(false)
     }
-    for (const k of ['zomato', 'michelin', 'mindbody', 'bookretreats', 'getfit']) expect(ENABLED_SOURCE_HOSTS[k]).toBeUndefined()
+    for (const k of ['privilee', 'zomato', 'michelin', 'mindbody', 'bookretreats', 'getfit']) expect(ENABLED_SOURCE_HOSTS[k]).toBeUndefined()
     const { deps } = mkDeps()
     expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://www.zomato.com/dubai/x' })))).toEqual({ refused: 'invalid', problem: "That source isn't enabled" })
   })

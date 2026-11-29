@@ -78,7 +78,6 @@ export const MAX_FINDS = 30
  * Add a key here only after its row in sources.md says `enabled`.
  */
 export const ENABLED_SOURCE_HOSTS: Record<string, string[]> = {
-  privilee: ['privilee.ae'],
   wellbeingvoice: ['thewellbeingvoice.com'],
 }
 

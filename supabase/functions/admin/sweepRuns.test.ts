@@ -38,12 +38,15 @@ const call = (app: Hono, method: string, path: string, body?: unknown) =>
   })
 
 describe('runStatus', () => {
-  it('is failed with an error, or when every source failed', () => {
+  it('is failed with an error, or when no source was read (none ok)', () => {
     expect(runStatus({ ...finish, error: 'boom' })).toBe('failed')
     expect(runStatus({ ...finish, sources: { google: 'failed', web: 'failed' } })).toBe('failed')
+    expect(runStatus({ ...finish, sources: { google: 'skipped', web: 'skipped' } })).toBe('failed')
+    expect(runStatus({ ...finish, sources: { google: 'skipped', web: 'failed' } })).toBe('failed')
   })
-  it('is done otherwise, including no sources and a mix', () => {
+  it('is done when at least one source was read', () => {
     expect(runStatus(finish)).toBe('done')
+    expect(runStatus({ ...finish, sources: { google: 'ok', a: 'skipped', b: 'skipped' } })).toBe('done')
     expect(runStatus({ ...finish, sources: { google: 'failed', web: 'ok' } })).toBe('done')
   })
   it('writes status failed into the statement params when all sources failed', () => {

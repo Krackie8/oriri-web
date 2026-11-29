@@ -57,6 +57,8 @@ Read the enabled sources in this order: **events, then places, then (nothing els
 - A source that `sources.md` doesn't mark `enabled` is `skipped`.
 - A page you read but that has nothing new is `ok`.
 
+If no enabled source lists events (or places to eat), there are none this run: go on.
+
 From each list page take only the facts (rule 4): a venue's name, area and website (or an event's title, venue, date or time note, end date and event link), and the page's own link as `sourceUrl`.
 
 ### 4. Build candidates from venue sites
@@ -86,7 +88,7 @@ One call per find, in rank order. Every answer is `{ "result": ... }` (see "What
   "name": "Calm Yoga Studio",              // 1-200 chars
   "area": "Dubai Marina",                  // 1-200 chars
   "website": "https://calmyoga.example",   // the venue's own site; https only; optional
-  "sourceUrl": "https://privilee.ae/...",  // the listing page you found it on; https; an enabled host
+  "sourceUrl": "https://thewellbeingvoice.com/directory/...",  // the listing page you found it on; https; an enabled host
   "activities": [                          // 1 to 10, each slug once
     { "slug": "yoga", "priceMinAed": 80, "priceMaxAed": 120, "durationMin": 60,
       "priceSource": "https://calmyoga.example/prices" }   // https page on the venue's site
@@ -116,7 +118,7 @@ curl -sS -X POST "$SWEEP_BASE/places" -H "Authorization: Bearer $SWEEP_TOKEN" -H
   "title": "Sunset market",                // 1-200 chars
   "timeNote": "Evenings",                  // optional, at most 60 chars: a time remark when there is no single time
   "endsOn": "2026-12-31",                  // YYYY-MM-DD, today (Dubai) or later
-  "sourceUrl": "https://thewellbeingvoice.com/...",  // the event's link on an enabled host; https
+  "sourceUrl": "https://example-listing.test/...",  // the event's link on an enabled events site; https (placeholder: no enabled site lists events yet)
   "venueName": "Calm Yoga Studio",         // optional; linked to a known place when exactly one matches
   "pillars": ["meet_up"],                  // 1 or 2 of move, meal, mindset, meet_up
   "kind": "event",                         // 1-40 chars; use "event"
@@ -174,7 +176,7 @@ Record those three `sources` words for your finish call. (A `skipped` source has
 
 ```
 { "counts": { "found": 7, "changed": 3, "closed": 0, "held": 2, "failed": 1 },
-  "sources": { "privilee": "ok", "wellbeingvoice": "failed", "timeout": "skipped", "...": "skipped",
+  "sources": { "wellbeingvoice": "ok", "privilee": "skipped", "timeout": "skipped", "...": "skipped",
                "spoonacular": "ok", "podcastindex": "ok", "youtube": "skipped" },
   "reads": 41,
   "error": "optional: only if you could not recover" }
@@ -188,9 +190,9 @@ Record those three `sources` words for your finish call. (A `skipped` source has
   - `failed`: sources you marked `failed` plus refreshes that failed.
 - `sources`: **one key per source, using exactly these keys and no others:** `timeout`, `squaremeal`, `michelin`, `fresha`, `bookbeauty`, `privilee`, `bookretreats`, `wellbeingvoice`, `beutics`, `mindbody`, `bodify`, `reshape`, `getfit`, `platinumlist`, `visitdubai`, `happening`, `dubainight`, `zomato`, `spoonacular`, `podcastindex`, `youtube`. Each value is `ok`, `failed` or `skipped`. A site not marked `enabled` in `sources.md` is `skipped`. For the last three, use the words the content candidates call gave you.
 - `reads`: how many Firecrawl reads you made.
-- `error`: leave it out unless something stopped the run that you couldn't recover from (it makes the run `failed`). A run where every source failed is `failed` anyway. A run with a few failed sources is `done`, and Ren sees which ones couldn't be read.
+- `error`: leave it out unless something stopped the run that you couldn't recover from (it makes the run `failed`). The door also marks a run `failed` when no source was `ok` (all skipped or failed), so a run that read nothing never looks like a quiet week. A run with a few failed sources is `done`, and Ren sees which ones couldn't be read.
 
-The answer is `{ "status": "done" | "failed" }`. A `409` means the run is not running (already finished or closed): stop, don't retry.
+The answer is `{ "status": "done" | "failed" }`. A `409` means the run is not running (already finished or closed), and a `404` means the `runId` is unknown or malformed: stop either way, don't retry.
 
 If the task is cut short (out of time or budget), still try to finish the run with what you have and an `error` saying why. A run left open is closed as failed after 6 hours.
 

@@ -90,11 +90,10 @@ limit $1::int`
 
 // ---------- pure rules ----------
 
-/** failed when an error came with it or every source failed; otherwise done. */
+/** failed when an error came with it or no source was read (none `ok`: all skipped or failed); otherwise done. */
 export function runStatus(f: RunFinish): 'done' | 'failed' {
-  const states = Object.values(f.sources)
   if (f.error) return 'failed'
-  return states.length > 0 && states.every((s) => s === 'failed') ? 'failed' : 'done'
+  return Object.values(f.sources).some((s) => s === 'ok') ? 'done' : 'failed'
 }
 
 export function finishParams(id: string, f: RunFinish): unknown[] {
