@@ -93,9 +93,10 @@ describe('undo decision', () => {
 describe('the decision statements', () => {
   it('take every jsonb param as JSON text through ::text::jsonb (postgres.js would double-encode a string typed jsonb)', () => {
     for (const sql of [PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL]) {
-      expect(sql).not.toMatch(/$d+::jsonb/)
+      expect(sql).not.toMatch(/\$\d+::jsonb/)
     }
-    expect(PLACE_SQL).toContain('$6::text::jsonb, $7::text::jsonb')
+    expect(PLACE_SQL).toContain('$6::text::jsonb')
+    expect(PLACE_SQL).toContain('$7::text::jsonb')
     expect(ACTIVITY_SQL).toContain('$7::text::jsonb')
     expect(EVENT_SQL).toContain('$6::text::jsonb')
   })
