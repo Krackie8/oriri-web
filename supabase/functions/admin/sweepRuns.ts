@@ -44,10 +44,10 @@ const COUNT_KEYS = ['found', 'changed', 'closed', 'held', 'failed'] as const
 
 export const OPEN_RUN_SQL = `insert into bestie.catalogue_runs (model) values ($1) returning id`
 
-/** $1 run, $2 status, $3 counts json, $4 sources json, $5 reads, $6 error. One result word. */
+/** $1 run, $2 status, $3 counts and $4 sources as JSON text (::text::jsonb: postgres.js would double-encode a string typed jsonb), $5 reads, $6 error. One result word. */
 export const FINISH_RUN_SQL = `with upd as (
   update bestie.catalogue_runs
-  set status = $2, finished_at = now(), counts = $3::jsonb, sources = $4::jsonb, reads = $5::int, error = $6
+  set status = $2, finished_at = now(), counts = $3::text::jsonb, sources = $4::text::jsonb, reads = $5::int, error = $6
   where id = $1::uuid and status = 'running'
   returning 1
 )

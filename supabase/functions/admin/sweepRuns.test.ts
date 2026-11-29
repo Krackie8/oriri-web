@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { sweepAuth } from './sweepAuth'
 import {
+  FINISH_RUN_SQL,
   areaCountsFrom, domainOf, dueFrom, finishParams, finishSweepRun, getAreas, getDue, isKnown, knownFrom,
   normaliseName, openSweepRun, runStatus, sweepKnown, type RunFinish, type SweepRunsDeps,
 } from './sweepRuns'
@@ -234,5 +235,13 @@ describe('the door in the real app', () => {
     const { app, catalogueRead } = sweepDeps('tok')
     expect((await req(app, 'GET', '/admin/catalogue/review', 'Bearer tok')).status).toBe(401)
     expect(catalogueRead.review).not.toHaveBeenCalled()
+  })
+})
+
+describe('FINISH_RUN_SQL', () => {
+  it('takes counts and sources as JSON text through ::text::jsonb (postgres.js would double-encode a string typed jsonb)', () => {
+    expect(FINISH_RUN_SQL).not.toMatch(/\$\d+::jsonb/)
+    expect(FINISH_RUN_SQL).toContain('$3::text::jsonb')
+    expect(FINISH_RUN_SQL).toContain('$4::text::jsonb')
   })
 })
