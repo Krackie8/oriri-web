@@ -7,8 +7,8 @@ Spec: `docs/superpowers/specs/2026-11-28-saturday-sweep-design.md`. Which sites 
 ## Setup you are given
 
 - `$SWEEP_BASE`: the door's base URL, ending in `/admin/sweep`. Every call below is `$SWEEP_BASE/<route>`.
-- `$SWEEP_TOKEN`: the door's one secret. Send it as `Authorization: Bearer $SWEEP_TOKEN`. Never print it, log it or write it into a file.
-- `$FIRECRAWL_API_KEY`: for pages that need JavaScript.
+- **The door's secret is not given to you.** The environment's network proxy adds `Authorization: Bearer <SWEEP_TOKEN>` to every request to the door's host. Send **no** `Authorization` header to `$SWEEP_BASE`. A 401 from the door means the proxy secret is missing or wrong: stop and report it. Never try to find, print or guess the token.
+- **Firecrawl** (for pages that need JavaScript) works the same way: the proxy adds its key to requests to `api.firecrawl.dev`, so send no `Authorization` header there either. A 401 from Firecrawl means its secret isn't set: carry on with plain fetches only, and count the pages you couldn't read as `failed`.
 - `MAX_FINDS`: the most finds to **add** this run. Default **30**. **For the first run set `MAX_FINDS=10`** (Khairul and Ren watch it before the schedule is switched on).
 
 ## The rules (never break these)
@@ -41,7 +41,7 @@ Do the steps in this order. Don't skip ahead.
 `POST $SWEEP_BASE/runs` with `{ "model": "<your model name>" }`. The answer is `{ "runId": "<uuid>" }`. Keep `runId`; every later call needs it.
 
 ```
-curl -sS -X POST "$SWEEP_BASE/runs" -H "Authorization: Bearer $SWEEP_TOKEN" -H "Content-Type: application/json" -d '{"model":"claude-sonnet-5-5"}'
+curl -sS -X POST "$SWEEP_BASE/runs" -H "Content-Type: application/json" -d '{"model":"claude-sonnet-5-5"}'
 ```
 
 If this fails (not a 2xx), stop. There is no run to finish. 503 means the door isn't set up; 401 means a wrong token.
@@ -73,7 +73,7 @@ For an event, take from the event's own page: `pillars`, `kind`, `energyFit`, `i
 2. Rank the rest: **events first** (they expire), then places in Home areas with the most Members (from step 2), then everything else. Stop at `MAX_FINDS`.
 
 ```
-curl -sS -X POST "$SWEEP_BASE/known" -H "Authorization: Bearer $SWEEP_TOKEN" -H "Content-Type: application/json" -d '{"candidates":[{"name":"Calm Yoga Studio","website":"https://calmyoga.example"}]}'
+curl -sS -X POST "$SWEEP_BASE/known" -H "Content-Type: application/json" -d '{"candidates":[{"name":"Calm Yoga Studio","website":"https://calmyoga.example"}]}'
 ```
 
 ### 6. Post the finds
@@ -107,7 +107,7 @@ One call per find, in rank order. Every answer is `{ "result": ... }` (see "What
 - A place to eat (any `bowl`, `brunch`, `lunch` or `juice` activity) **must** carry `mealCheapestFitAed`: the price per person of the cheapest dish that fits, taken from the venue's menu. It must be 300 or less, or the door answers `mealTooDear`. Name the dish in your own notes, not on the find. Never write "healthy", "clean" or "guilt-free" about food anywhere.
 
 ```
-curl -sS -X POST "$SWEEP_BASE/places" -H "Authorization: Bearer $SWEEP_TOKEN" -H "Content-Type: application/json" -d @place.json
+curl -sS -X POST "$SWEEP_BASE/places" -H "Content-Type: application/json" -d @place.json
 ```
 
 **An event** (`POST $SWEEP_BASE/events`):
