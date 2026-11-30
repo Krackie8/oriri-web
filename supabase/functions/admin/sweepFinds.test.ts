@@ -368,11 +368,25 @@ describe('the enabled-source list', () => {
     expect(deps.addEvent).not.toHaveBeenCalled()
   })
 
-  it('refuses a dropped or unverified host, and keeps them off the list', async () => {
-    for (const u of ['https://privilee.ae/x', 'https://www.privilee.ae/x', 'https://www.zomato.com/dubai', 'https://guide.michelin.com/ae/en/dubai', 'https://www.mindbodyonline.com/explore', 'https://www.fresha.com/a/x']) {
+  it('accepts the events sources enabled on 2026-11-30: Platinumlist and Happening.ae', async () => {
+    expect(ENABLED_SOURCE_HOSTS.platinumlist).toEqual(['platinumlist.net'])
+    expect(ENABLED_SOURCE_HOSTS.happening).toEqual(['happening.ae'])
+    for (const u of ['https://dubai.platinumlist.net/event-tickets/123/x', 'https://platinumlist.net/event-tickets/1', 'https://www.happening.ae/events/x', 'https://happening.ae/x']) {
+      expect(sourceEnabled(u), u).toBe(true)
+    }
+    for (const u of ['https://platinumlist.net.evil.io/x', 'https://notplatinumlist.net/x', 'https://happening.ae.evil.io/x', 'https://unhappening.ae/x']) {
       expect(sourceEnabled(u), u).toBe(false)
     }
-    for (const k of ['privilee', 'zomato', 'michelin', 'mindbody', 'bookretreats', 'getfit']) expect(ENABLED_SOURCE_HOSTS[k]).toBeUndefined()
+    const { deps } = mkDeps()
+    expect(await refusedAs(await post(deps, 'events', eventBody({ sourceUrl: 'https://dubai.platinumlist.net/event-tickets/1/x' })))).not.toEqual({ refused: 'invalid', problem: "That source isn't enabled" })
+  })
+
+  it('refuses a dropped or unverified host, and keeps them off the list', async () => {
+    for (const u of ['https://privilee.ae/x', 'https://www.privilee.ae/x', 'https://www.zomato.com/dubai', 'https://guide.michelin.com/ae/en/dubai', 'https://www.mindbodyonline.com/explore', 'https://www.fresha.com/a/x',
+      'https://www.timeoutdubai.com/x', 'https://www.squaremeal.ae/x', 'https://www.beutics.com/x', 'https://www.visitdubai.com/en/x', 'https://dubainight.com/x', 'https://bodify.ae/x']) {
+      expect(sourceEnabled(u), u).toBe(false)
+    }
+    for (const k of ['privilee', 'zomato', 'michelin', 'mindbody', 'bookretreats', 'getfit', 'timeout', 'squaremeal', 'fresha', 'beutics', 'visitdubai', 'dubainight', 'bodify', 'bookbeauty', 'reshape']) expect(ENABLED_SOURCE_HOSTS[k], k).toBeUndefined()
     const { deps } = mkDeps()
     expect(await refusedAs(await post(deps, 'places', placeBody({ sourceUrl: 'https://www.zomato.com/dubai/x' })))).toEqual({ refused: 'invalid', problem: "That source isn't enabled" })
   })
