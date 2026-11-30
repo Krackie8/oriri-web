@@ -5,7 +5,7 @@
  * - A Level (1–10) comes from the ledger and never drops: it is floored by the highest Level recorded
  *   before today's Dubai midnight. Today's Level-ups stay provisional, so a same-day undo can take one back.
  * - A Status is a Shape (balanced, one Pillar, or a pair) and a Tier (from total Levels). Stored as keys;
- *   the display names are placeholders, to be renamed with Ren.
+ *   the display names were approved by Khairul on 2026-11-30.
  */
 import type { Pillar } from './catalogueSeed.ts'
 
@@ -58,11 +58,11 @@ export function statusOf(levels: Levels, sums: Sums): Status {
   return { shape, tier }
 }
 
-/** Placeholder names (DEC-011 Q5). Rename here; stored rows hold only keys. */
+/** Status names, approved by Khairul on 2026-11-30 (DEC-011 Q5; "Clean Eater" became "Nourisher"). Rename here; stored rows hold only keys. */
 export const STATUS_NAMES = {
   tier: { rising: 'Rising', glowing: 'Glowing', radiant: 'Radiant', iconic: 'Iconic' } as Record<Tier, string>,
   shape: {
-    balanced: 'Balanced', move: 'Mover', meal: 'Clean Eater', mindset: 'Calm Mind', meet_up: 'Connector',
+    balanced: 'Balanced', move: 'Mover', meal: 'Nourisher', mindset: 'Calm Mind', meet_up: 'Connector',
     'meet_up+move': 'Social Mover', 'meal+meet_up': 'Table Setter', 'meal+move': 'Fuelled Mover',
     'mindset+move': 'Mindful Mover', 'meal+mindset': 'Nourished Mind', 'meet_up+mindset': 'Kind Connector',
   } as Record<string, string>,

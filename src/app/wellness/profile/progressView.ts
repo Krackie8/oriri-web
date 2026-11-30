@@ -48,7 +48,7 @@ export function profileScreen(r: Result<ProfileOutcome>): 'member' | 'guest' | '
   return r.data.outcome === 'profile' ? 'member' : 'guest'
 }
 
-/** "a Glowing Clean Eater", "an Iconic Balanced". */
+/** "a Glowing Nourisher", "an Iconic Balanced". */
 export const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
 
 /**

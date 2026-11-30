@@ -51,7 +51,6 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         <p className="mt-4 text-[16px] leading-relaxed text-wb-soft">
           Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
         </p>
-        {import.meta.env.DEV && <p className="mt-1 text-[12px] text-wb-taupe">(Status names are placeholders.)</p>}
         {p.streak && (
           <p className="mt-3 flex items-center gap-2 text-[16px] text-wb-ink">
             <Flame className="h-4 w-4 text-wb-plum" strokeWidth={1.6} aria-hidden />
