@@ -18,6 +18,7 @@ import { fromServerPlan } from './serverPlan';
 import { toCleanJpeg } from './photo';
 import { readyLabel } from './proofView';
 import { MorningCard, WrapUpHeader, useMorning } from './MorningCard';
+import { MarketingAsk } from '../profile/Choices';
 import { isWrapUpTime, wrapUpView } from './morningView';
 import { CHECK_IN_AGAIN } from './returning';
 import { useViewer } from './viewer';
@@ -333,6 +334,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
       {isMember && moment && <StatusMoment moment={moment} onClose={() => setMoment(null)} />}
 
       <Tracker items={plan.items} done={doneMap} isMember={isMember} />
+
+      {/* DEC-029: marketing is asked once, after she completes her whole Day plan. */}
+      {isMember && <MarketingAsk items={plan.items.map((i) => ({ done: !!doneMap[i.id] }))} />}
 
       {isMember && (
         <div className="mt-6">

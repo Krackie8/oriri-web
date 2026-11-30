@@ -16,6 +16,7 @@ import { ShareStatus } from './ShareStatus';
 import { CHART_AXES, PILLAR_LABEL, profileScreen, toNextLine } from './progressView';
 import { Flame } from 'lucide-react';
 import { streakLine } from '../bestie/morningView';
+import { YourChoices } from './Choices';
 
 export default function ProfilePage() {
   const [r, setR] = useState<Result<ProfileOutcome> | null>(null);
@@ -110,6 +111,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
           Today’s plan
         </PillLink>
       </div>
+      <YourChoices className="mt-10" />
       <SignOut onSignedOut={onSignedOut} />
     </Screen>
   );

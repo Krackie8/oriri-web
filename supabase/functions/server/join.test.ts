@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DUBAI_AREAS } from '../../../src/app/wellness/content'
-import { CONSENT_PURPOSES, CONSENT_VERSION, HOME_AREAS, createMemoryJoinStore, join, memberOf } from './join'
+import { BESTIE_PURPOSES, CONSENT_PURPOSES, CONSENT_VERSION, HOME_AREAS, choicesOf, createMemoryJoinStore, join, memberOf, setChoice } from './join'
 
 const NOW = new Date('2026-11-16T08:00:00.000Z')
 const ME = { id: 'u-1', email: 'Me@X.com' }
@@ -9,24 +9,47 @@ const valid = {
   adult: true,
   homeArea: 'Dubai Marina',
   instagram: '',
+  consents: { terms: true, bestie: true },
+}
+
+/** The six-box Join (before 2026-11-30), still accepted from a page loaded before the release. */
+const legacy = {
+  ...valid,
   consents: { terms: true, location: false, wellness_signals: true, personalisation: false, push: false, marketing: true },
 }
 
 describe('join', () => {
-  it('creates a Member in Dubai with her home area, 18+ time and every consent recorded separately', async () => {
+  it('creates a Member in Dubai with her home area and 18+ time; box 2 records its four purposes, and marketing is not asked', async () => {
     const store = createMemoryJoinStore()
     const r = await join(store, ME, valid, NOW)
     expect(r).toEqual({ outcome: 'joined', member: { city: 'dubai', homeArea: 'Dubai Marina', instagram: null } })
     expect(store.members.get('u-1')).toMatchObject({ city: 'dubai', home_area: 'Dubai Marina', adult_confirmed_at: NOW.toISOString() })
+    expect(store.consents.map((c) => c.purpose)).toEqual(['terms', ...BESTIE_PURPOSES])
+    for (const c of store.consents) {
+      expect(c).toEqual({ member_id: 'u-1', purpose: c.purpose, version: CONSENT_VERSION, granted: true, recorded_at: NOW.toISOString() })
+    }
+    expect(store.consents.find((c) => c.purpose === 'marketing')).toBeUndefined()
+  })
+
+  it('records the four box 2 purposes as refused when box 2 is left unticked', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, { ...valid, consents: { terms: true, bestie: false } }, NOW)
+    expect(store.consents.filter((c) => c.granted).map((c) => c.purpose)).toEqual(['terms'])
+    expect(store.consents.filter((c) => !c.granted).map((c) => c.purpose)).toEqual([...BESTIE_PURPOSES])
+  })
+
+  it('never records marketing at Join, even if a page sends it with box 2', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, { ...valid, consents: { terms: true, bestie: true, marketing: true } }, NOW)
+    expect(store.consents.some((c) => c.purpose === 'marketing')).toBe(false)
+  })
+
+  it('still records all six, separately, from the six-box page (old version)', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, legacy, NOW)
     expect(store.consents).toHaveLength(6)
     for (const purpose of CONSENT_PURPOSES) {
-      expect(store.consents).toContainEqual({
-        member_id: 'u-1',
-        purpose,
-        version: CONSENT_VERSION,
-        granted: valid.consents[purpose],
-        recorded_at: NOW.toISOString(),
-      })
+      expect(store.consents).toContainEqual({ member_id: 'u-1', purpose, version: '2026-11-16', granted: legacy.consents[purpose], recorded_at: NOW.toISOString() })
     }
   })
 
@@ -51,16 +74,16 @@ describe('join', () => {
     expect(await join(store, ME, { ...valid, homeArea: undefined }, NOW)).toMatchObject({ outcome: 'invalid' })
   })
 
-  it('treats a missing optional consent as refused, never granted', async () => {
+  it('treats a missing box 2 as refused, never granted', async () => {
     const store = createMemoryJoinStore()
     await join(store, ME, { ...valid, consents: { terms: true } }, NOW)
     expect(store.consents.filter((c) => c.granted).map((c) => c.purpose)).toEqual(['terms'])
   })
 
-  it('only counts a consent as granted when it is exactly true', async () => {
+  it('only counts box 2 as granted when it is exactly true', async () => {
     const store = createMemoryJoinStore()
-    await join(store, ME, { ...valid, consents: { terms: true, marketing: 'yes' } }, NOW)
-    expect(store.consents.find((c) => c.purpose === 'marketing')?.granted).toBe(false)
+    await join(store, ME, { ...valid, consents: { terms: true, bestie: 'yes' } }, NOW)
+    expect(store.consents.filter((c) => c.granted).map((c) => c.purpose)).toEqual(['terms'])
   })
 
   it('keeps a self-added Instagram handle, cleaned of a leading @', async () => {
@@ -85,7 +108,7 @@ describe('join', () => {
     const later = new Date('2026-11-17T08:00:00.000Z')
     const r = await join(store, ME, { ...valid, homeArea: 'Deira', consents: { terms: true } }, later)
     expect(r).toEqual({ outcome: 'alreadyJoined', member: { city: 'dubai', homeArea: 'Dubai Marina', instagram: null } })
-    expect(store.consents).toHaveLength(6)
+    expect(store.consents).toHaveLength(5)
   })
 
   it('marks her earlier Free day lead as joined, matched by lower-cased email', async () => {
@@ -112,6 +135,58 @@ describe('memberOf', () => {
     expect(await memberOf(store, 'u-1')).toBeNull()
     await join(store, ME, valid, NOW)
     expect(await memberOf(store, 'u-1')).toEqual({ city: 'dubai', homeArea: 'Dubai Marina', instagram: null })
+  })
+})
+
+describe('her consent choices after Join (DEC-029)', () => {
+  const LATER = new Date('2026-11-20T08:00:00.000Z')
+
+  it('are null before she joins, and setting one refuses', async () => {
+    const store = createMemoryJoinStore()
+    expect(await choicesOf(store, 'u-1')).toBeNull()
+    expect(await setChoice(store, 'u-1', { choice: 'marketing', granted: true }, LATER)).toEqual({ outcome: 'notJoined' })
+    expect(store.consents).toHaveLength(0)
+  })
+
+  it('show box 2 as she answered it and marketing as not asked yet', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    expect(await choicesOf(store, 'u-1')).toEqual({ bestie: true, marketing: null })
+  })
+
+  it('record a marketing yes or no as a new row, and the latest row wins', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    expect(await setChoice(store, 'u-1', { choice: 'marketing', granted: true }, LATER)).toEqual({ outcome: 'saved', choices: { bestie: true, marketing: true } })
+    const later2 = new Date('2026-11-21T08:00:00.000Z')
+    expect(await setChoice(store, 'u-1', { choice: 'marketing', granted: false }, later2)).toEqual({ outcome: 'saved', choices: { bestie: true, marketing: false } })
+    expect(store.consents.filter((c) => c.purpose === 'marketing')).toEqual([
+      { member_id: 'u-1', purpose: 'marketing', version: CONSENT_VERSION, granted: true, recorded_at: LATER.toISOString() },
+      { member_id: 'u-1', purpose: 'marketing', version: CONSENT_VERSION, granted: false, recorded_at: later2.toISOString() },
+    ])
+  })
+
+  it('switch box 2 off and on as its four purposes together', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    expect(await setChoice(store, 'u-1', { choice: 'bestie', granted: false }, LATER)).toEqual({ outcome: 'saved', choices: { bestie: false, marketing: null } })
+    const rows = store.consents.filter((c) => c.recorded_at === LATER.toISOString())
+    expect(rows.map((c) => [c.purpose, c.granted])).toEqual(BESTIE_PURPOSES.map((p) => [p, false]))
+  })
+
+  it('show box 2 as on only when all four of its purposes are on (the six-box answers count)', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, legacy, NOW)
+    expect(await choicesOf(store, 'u-1')).toEqual({ bestie: false, marketing: true })
+  })
+
+  it('refuse anything but box 2 or marketing with a true or false answer', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    for (const bad of [{ choice: 'terms', granted: false }, { choice: 'push', granted: true }, { choice: 'marketing', granted: 'yes' }, null, {}]) {
+      expect(await setChoice(store, 'u-1', bad, LATER), JSON.stringify(bad)).toMatchObject({ outcome: 'invalid' })
+    }
+    expect(store.consents).toHaveLength(5)
   })
 })
 

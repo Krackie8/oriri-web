@@ -1,8 +1,14 @@
 /**
  * Join (GLOSSARY.md): a signed-in woman becomes a Member.
  * - She must confirm she is 18+, pick a Home area from the Check-in's list and grant terms.
- * - Every Consent is recorded separately, with CONSENT_VERSION and a timestamp. Anything not
+ * - Two boxes (DEC-029): `terms` (required) and `bestie` ("Make Bestie mine"), which records
+ *   BESTIE_PURPOSES together. Marketing is not asked at Join: no row means "not asked yet".
+ * - Every Consent is still recorded as its own row, with CONSENT_VERSION and a timestamp. Anything not
  *   exactly `true` is recorded as refused.
+ * - A page loaded before the two-box release still sends all six purposes: they are recorded as before,
+ *   under LEGACY_CONSENT_VERSION.
+ * - After Join she changes `bestie` or `marketing` with setChoice. bestie.consents is append-only:
+ *   the latest row per purpose wins.
  * - Joining twice changes nothing.
  * - Her earlier Free day lead (same email) is marked joined. That is best-effort: it never blocks joining.
  *
@@ -53,8 +59,20 @@ export const HOME_AREAS = [
 export const CONSENT_PURPOSES = ['terms', 'location', 'wellness_signals', 'personalisation', 'push', 'marketing'] as const
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number]
 
+/** The purposes the "Make Bestie mine" box records, on together or off together. */
+export const BESTIE_PURPOSES = ['location', 'wellness_signals', 'personalisation', 'push'] as const satisfies readonly ConsentPurpose[]
+
 /** One version for the whole consent set: change it whenever any consent wording changes. */
-export const CONSENT_VERSION = '2026-11-16'
+export const CONSENT_VERSION = '2026-11-30'
+/** The six-box wording, still accepted from a page loaded before the two-box release. */
+export const LEGACY_CONSENT_VERSION = '2026-11-16'
+
+/** What she can change after Join. Null: no answer yet (for marketing, "not asked yet"). */
+export interface ConsentChoices {
+  bestie: boolean | null
+  marketing: boolean | null
+}
+export type ConsentChoice = keyof ConsentChoices
 
 export interface MemberView {
   city: string
@@ -84,7 +102,13 @@ export interface JoinStore {
   /** Returns false when the Member already existed (nothing written). */
   createMember(member: MemberRow, consents: ConsentRow[]): Promise<boolean>
   markFreeDayLeadJoined(email: string, memberId: string, joinedAt: string): Promise<void>
+  /** Her latest row per purpose (purposes she has no row for are left out). */
+  latestConsents(memberId: string): Promise<{ purpose: ConsentPurpose; granted: boolean }[]>
+  /** Appends rows; never updates or deletes. */
+  addConsents(rows: ConsentRow[]): Promise<void>
 }
+
+export type SetChoiceOutcome = { outcome: 'saved'; choices: ConsentChoices } | { outcome: 'notJoined' } | { outcome: 'invalid'; message: string }
 
 export type JoinOutcome =
   | { outcome: 'joined'; member: MemberView }
@@ -131,13 +155,18 @@ export async function join(
     instagram_handle: rawHandle || null,
     adult_confirmed_at: at,
   }
-  const consents: ConsentRow[] = CONSENT_PURPOSES.map((purpose) => ({
+  const row = (purpose: ConsentPurpose, granted: boolean, version: string): ConsentRow => ({
     member_id: user.id,
     purpose,
-    version: CONSENT_VERSION,
-    granted: given[purpose] === true,
+    version,
+    granted,
     recorded_at: at,
-  }))
+  })
+  // The six-box page sends no `bestie`; it sends each purpose on its own.
+  const legacy = !('bestie' in given) && CONSENT_PURPOSES.some((p) => p !== 'terms' && p in given)
+  const consents: ConsentRow[] = legacy
+    ? CONSENT_PURPOSES.map((p) => row(p, given[p] === true, LEGACY_CONSENT_VERSION))
+    : [row('terms', true, CONSENT_VERSION), ...BESTIE_PURPOSES.map((p) => row(p, given.bestie === true, CONSENT_VERSION))]
 
   const created = await store.createMember(member, consents)
   if (!created) {
@@ -155,6 +184,35 @@ export async function join(
     }
   }
   return { outcome: 'joined', member: view(member) }
+}
+
+const choicesFrom = (latest: { purpose: ConsentPurpose; granted: boolean }[]): ConsentChoices => {
+  const by = new Map(latest.map((c) => [c.purpose, c.granted]))
+  const four = BESTIE_PURPOSES.map((p) => by.get(p))
+  return {
+    bestie: four.every((g) => g === undefined) ? null : four.every((g) => g === true),
+    marketing: by.get('marketing') ?? null,
+  }
+}
+
+/** Her two choices, or null before she joins. */
+export async function choicesOf(store: JoinStore, memberId: string): Promise<ConsentChoices | null> {
+  if (!(await store.getMember(memberId))) return null
+  return choicesFrom(await store.latestConsents(memberId))
+}
+
+/** She switches "Make Bestie mine" or marketing on or off: new rows, the latest wins. */
+export async function setChoice(store: JoinStore, memberId: string, input: unknown, now: Date): Promise<SetChoiceOutcome> {
+  const body = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  if ((body.choice !== 'bestie' && body.choice !== 'marketing') || typeof body.granted !== 'boolean') {
+    return { outcome: 'invalid', message: 'That choice is not one you can change here.' }
+  }
+  if (!(await store.getMember(memberId))) return { outcome: 'notJoined' }
+  const at = now.toISOString()
+  const purposes: readonly ConsentPurpose[] = body.choice === 'bestie' ? BESTIE_PURPOSES : ['marketing']
+  const granted = body.granted
+  await store.addConsents(purposes.map((purpose) => ({ member_id: memberId, purpose, version: CONSENT_VERSION, granted, recorded_at: at })))
+  return { outcome: 'saved', choices: choicesFrom(await store.latestConsents(memberId)) }
 }
 
 /** In-memory store for tests. */
@@ -179,6 +237,14 @@ export function createMemoryJoinStore(opts: { freeDayLeads?: string[]; failLeadM
     async markFreeDayLeadJoined(email, memberId, joinedAt) {
       if (opts.failLeadMark) throw new Error('kv down')
       if (leads.has(email)) joinedLeads.push({ email, memberId, joinedAt })
+    },
+    async latestConsents(memberId) {
+      const latest = new Map<ConsentPurpose, boolean>()
+      for (const c of consents) if (c.member_id === memberId) latest.set(c.purpose, c.granted) // in order: later rows win
+      return [...latest].map(([purpose, granted]) => ({ purpose, granted }))
+    },
+    async addConsents(rows) {
+      consents.push(...rows)
     },
   }
   return store

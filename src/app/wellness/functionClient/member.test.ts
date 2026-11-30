@@ -16,7 +16,7 @@ const input: JoinInput = {
   adult: true,
   homeArea: 'Dubai Marina',
   instagram: '@ren',
-  consents: { terms: true, location: false, wellness_signals: false, personalisation: true, push: false, marketing: false },
+  consents: { terms: true, bestie: true },
 }
 const member = { city: 'dubai', homeArea: 'Dubai Marina', instagram: 'ren' }
 
@@ -76,5 +76,31 @@ describe('member.me', () => {
   it('signedOut when there is no session', async () => {
     const { fc } = client({ 'GET /bestie/member': reply(401, { success: false, error: 'Unauthorized' }) })
     expect(await fc.member.me()).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+  })
+})
+
+describe('member consent choices (DEC-029)', () => {
+  const choices = { bestie: true, marketing: null }
+
+  it('reads her two choices; marketing null means not asked yet', async () => {
+    const { fc } = client({ 'GET /bestie/consents': reply(200, { success: true, choices }) })
+    expect(await fc.member.choices()).toEqual({ ok: true, data: { outcome: 'choices', choices } })
+  })
+
+  it('notJoined before she joins, signedOut without a session', async () => {
+    expect(await client({ 'GET /bestie/consents': reply(200, { success: true, choices: null }) }).fc.member.choices()).toEqual({ ok: true, data: { outcome: 'notJoined' } })
+    expect(await client({ 'GET /bestie/consents': reply(401, { success: false, error: 'Unauthorized' }) }).fc.member.choices()).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+  })
+
+  it('sends one change with her own token and returns the saved choices', async () => {
+    const saved = { bestie: true, marketing: true }
+    const { fc, fake } = client({ 'POST /bestie/consents': reply(200, { success: true, choices: saved }) })
+    expect(await fc.member.setChoice('marketing', true)).toEqual({ ok: true, data: { outcome: 'choices', choices: saved } })
+    expect(fake.calls).toEqual([{ method: 'POST', path: '/bestie/consents', body: { choice: 'marketing', granted: true }, form: undefined, token: 'user-token' }])
+  })
+
+  it('a refused change is an error, not a saved choice', async () => {
+    const { fc } = client({ 'POST /bestie/consents': reply(500, { success: false, error: 'Could not save your choice. Please try again.' }) })
+    expect((await fc.member.setChoice('bestie', false)).ok).toBe(false)
   })
 })

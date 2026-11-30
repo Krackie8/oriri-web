@@ -15,6 +15,24 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           joined through our earlier waitlist form, we also keep the first name, home area, age group and workouts you gave us then.
         </p>
         <p>
+          <strong className="font-medium text-wb-ink">When you become a Member</strong>, you confirm you are 18 or older, pick your home area, and can
+          add your Instagram handle. You agree to our terms and this notice. We record each choice you make, with the date.
+        </p>
+        <p>
+          <strong className="font-medium text-wb-ink">If you tick “Make Bestie mine”</strong>, you let Bestie:
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>keep your Check-ins (energy, time, budget and goal) to plan your day;</li>
+          <li>learn from what you accept, skip and complete, to suggest things you’ll love;</li>
+          <li>use your area while you use Oriri, to suggest things near you (we keep the area, never where exactly you are);</li>
+          <li>send you morning and evening reminders, at times you choose.</li>
+        </ul>
+        <p>You can switch it off any time in your Profile.</p>
+        <p>
+          <strong className="font-medium text-wb-ink">Oriri news by email</strong> (news, events and offers) is asked separately, once, after you
+          finish a whole Day plan. Nothing is sent unless you say yes. You can switch it off any time in your Profile.
+        </p>
+        <p>
           <strong className="font-medium text-wb-ink">Your checklist progress</strong> is saved only in your own browser, not on our servers.
         </p>
         <p>
@@ -48,7 +66,9 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: 'Where it is stored',
     body: (
       <p>
-        Waitlist sign-ups and free-day requests are stored securely in our database (Supabase) and in a private Google Sheet that only the ORIRI team can access.
+        Your data is stored outside the UAE. Members’ data, waitlist sign-ups and free-day requests are kept in our database (Supabase), hosted
+        in the European Union (Stockholm, Sweden). Waitlist sign-ups and free-day requests are also kept in a private Google Sheet that only the
+        ORIRI team can access.
         Analytics data is processed by Google and Microsoft under their own privacy terms.
       </p>
     ),

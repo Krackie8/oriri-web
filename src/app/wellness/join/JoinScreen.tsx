@@ -9,13 +9,13 @@ import { useNavigate } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../utils/supabase/client';
-import { functionClient, type ConsentPurpose } from '../functionClient';
+import { functionClient } from '../functionClient';
 import { Card, PillButton, Screen, StepHeader, cx } from '../bestie/kit';
 import { loadInputs } from '../bestie/state';
 import { LOCALE } from '../bestie/config';
 import { formSubmit } from '../analytics/track';
 import { getUtm } from '../analytics/utm';
-import { CONSENT_LINES } from './consents';
+import { JOIN_BOXES } from './consents';
 import { joinRedirectUrl } from './redirect';
 import { afterJoin as landing } from './afterJoin';
 
@@ -150,7 +150,7 @@ function Details({ onJoined }: { onJoined: () => void }) {
   const [adult, setAdult] = useState(false);
   const [homeArea, setHomeArea] = useState((LOCALE.areas as readonly string[]).includes(checkInArea) ? checkInArea : '');
   const [instagram, setInstagram] = useState('');
-  const [consents, setConsents] = useState<Partial<Record<ConsentPurpose, boolean>>>({});
+  const [consents, setConsents] = useState({ terms: false, bestie: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -204,16 +204,16 @@ function Details({ onJoined }: { onJoined: () => void }) {
         <input id="join-instagram" maxLength={31} value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@you" className={field} />
 
         <fieldset className="mt-6 space-y-4">
-          <legend className="text-[14px] text-wb-taupe">Your choices. Change them any time.</legend>
-          {CONSENT_LINES.map((c) => (
-            <label key={c.purpose} className="flex cursor-pointer items-start gap-3">
+          <legend className="text-[14px] text-wb-taupe">Your choices. You can change Make Bestie mine any time in your Profile.</legend>
+          {JOIN_BOXES.map((c) => (
+            <label key={c.key} className="flex cursor-pointer items-start gap-3">
               <input
                 type="checkbox"
-                checked={!!consents[c.purpose]}
-                onChange={(e) => setConsents({ ...consents, [c.purpose]: e.target.checked })}
+                checked={!!consents[c.key]}
+                onChange={(e) => setConsents({ ...consents, [c.key]: e.target.checked })}
                 className="peer sr-only"
               />
-              <Tick on={!!consents[c.purpose]} />
+              <Tick on={!!consents[c.key]} />
               <span className="text-[14px] leading-relaxed text-wb-soft">
                 {c.label}
                 {c.required && <span className="text-wb-taupe"> (needed to join)</span>}

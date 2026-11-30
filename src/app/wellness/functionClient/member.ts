@@ -12,8 +12,17 @@ export interface JoinInput {
   homeArea: string
   /** Optional, shown as "self-added". */
   instagram?: string
-  consents: Partial<Record<ConsentPurpose, boolean>>
+  /** The two Join boxes (DEC-029): `bestie` is "Make Bestie mine". Marketing is asked later. */
+  consents: { terms: boolean; bestie: boolean }
 }
+
+/** Her choices after Join. Null: no answer yet (for marketing, "not asked yet"). */
+export interface ConsentChoices {
+  bestie: boolean | null
+  marketing: boolean | null
+}
+export type ConsentChoice = keyof ConsentChoices
+export type ChoicesOutcome = { outcome: 'choices'; choices: ConsentChoices } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 
 export interface Member {
   city: string
@@ -36,6 +45,21 @@ export function createMember(core: Core) {
       if (r.ok) return { ok: true, data: { outcome: r.data.outcome, member: r.data.member } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 400) return { ok: true, data: { outcome: 'invalid', message: r.error.message } }
+      return r
+    },
+
+    async choices(): Promise<Result<ChoicesOutcome>> {
+      const r = await core.request<{ choices: ConsentChoices | null }>('GET', '/bestie/consents')
+      if (r.ok) return { ok: true, data: r.data.choices ? { outcome: 'choices', choices: r.data.choices } : { outcome: 'notJoined' } }
+      if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
+      return r
+    },
+
+    async setChoice(choice: ConsentChoice, granted: boolean): Promise<Result<ChoicesOutcome>> {
+      const r = await core.request<{ choices: ConsentChoices }>('POST', '/bestie/consents', { body: { choice, granted } })
+      if (r.ok) return { ok: true, data: { outcome: 'choices', choices: r.data.choices } }
+      if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
+      if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }
       return r
     },
 
