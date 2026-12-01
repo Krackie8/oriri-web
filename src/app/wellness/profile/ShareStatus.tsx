@@ -1,6 +1,6 @@
 /**
  * "Share or save" for a Status moment: the image is made on her phone, and only she decides where it goes.
- * The share carries a link to join Bestie (SHARE_LINK), which names nothing of hers.
+ * The share carries a link to join Bestie (shareLink). It carries her random invite code and still names nothing of hers.
  */
 import React, { useState } from 'react';
 import { Share2 } from 'lucide-react';
@@ -8,13 +8,13 @@ import type { PillarNumbers } from '../functionClient';
 import { PillButton } from '../bestie/kit';
 import { track } from '../analytics/track';
 import { shareOrSave, statusImage } from './shareCard';
-import { SHARE_LINK, shareText } from './progressView';
+import { shareLink, shareText } from './progressView';
 
-export function ShareStatus({ name, levels, className }: { name: string; levels: PillarNumbers; className?: string }) {
+export function ShareStatus({ name, levels, code, className }: { name: string; levels: PillarNumbers; code?: string; className?: string }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const text = shareText(name);
+  const text = shareText(name, code);
   const go = async () => {
     setBusy(true);
     setNote(null);
@@ -28,7 +28,7 @@ export function ShareStatus({ name, levels, className }: { name: string; levels:
   };
   const copy = async () => {
     const ok = await navigator.clipboard?.writeText(text).then(() => true, () => false);
-    setNote(ok ? 'Copied. Paste it with your image.' : `Add this link when you share it: ${SHARE_LINK}`);
+    setNote(ok ? 'Copied. Paste it with your image.' : `Add this link when you share it: ${shareLink(code)}`);
     track('status_share_copy', { ok: !!ok });
   };
   return (
