@@ -40,9 +40,9 @@ function Hero() {
       <Screen className="relative flex min-h-[74svh] flex-col justify-end pb-12 pt-32">
         <div className="wb-rise">
           <p className="text-[14px] font-medium uppercase tracking-[0.18em] text-white/80">Wellness Bestie by ORIRI</p>
-          <h1 className="mt-4 text-[31px] leading-[1.1] text-white">
-            <span className="block whitespace-nowrap">Your day,</span>
-            <span className="block whitespace-nowrap">planned in 2 minutes</span>
+          <h1 className="mt-4 text-[28px] leading-[1.1] text-white min-[390px]:text-[31px]">
+            <span className="block">Your day,</span>
+            <span className="block">planned in 2 minutes</span>
           </h1>
           <p className="mt-3 text-[17px] leading-relaxed text-white/90">Tell Bestie your energy, time and budget. Get a Move, Meal, Mindset and Meet up that fit.</p>
           <Link
