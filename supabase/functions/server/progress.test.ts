@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LEVEL_AT, levelOf, nextAt, pointsFor, progressChanges, statusName, statusOf,
+  LEVEL_AT, STATUS_NAMES, levelOf, nextAt, pointsFor, progressChanges, statusName, statusOf,
   type Levels, type RecordedRow, type Status, type Sums,
 } from './progress'
 
@@ -75,10 +75,13 @@ describe('statusOf (DEC-011 Q5)', () => {
     expect(statusOf(total(28), sums()).tier).toBe('iconic')
     expect(statusOf(total(40), sums()).tier).toBe('iconic')
   })
-  it('names are placeholders built from keys', () => {
+  it('names are built from keys, as approved by Khairul on 2026-11-30', () => {
     expect(statusName({ shape: 'balanced', tier: 'rising' })).toBe('Rising Balanced')
-    expect(statusName({ shape: 'meal', tier: 'glowing' })).toBe('Glowing Clean Eater')
+    expect(statusName({ shape: 'meal', tier: 'glowing' })).toBe('Glowing Nourisher')
     expect(statusName({ shape: 'meet_up+move', tier: 'radiant' })).toBe('Radiant Social Mover')
+  })
+  it('no name uses diet-culture words (Oriri voice rules)', () => {
+    for (const n of [...Object.values(STATUS_NAMES.tier), ...Object.values(STATUS_NAMES.shape)]) expect(n, n).not.toMatch(/clean|diet|skinny|slim|lean|detox/i)
   })
 })
 
@@ -100,7 +103,7 @@ function replay() {
 const named = (m: Status | null) => (m ? statusName(m) : null)
 
 describe('progressChanges: the prototype scenario "Status changes"', () => {
-  it('Balanced, then Clean Eater, then a pair, then a year of everything', () => {
+  it('Balanced, then Nourisher, then a pair, then a year of everything', () => {
     const r = replay()
     const day = (d: number) => ({ at: `2026-${String(11 + Math.floor(d / 30)).padStart(2, '0')}-${String((d % 30) + 1).padStart(2, '0')}T08:00:00.000Z`, dayStart: `2026-${String(11 + Math.floor(d / 30)).padStart(2, '0')}-${String((d % 30) + 1).padStart(2, '0')}T00:00:00.000Z` })
     // Reset: she starts Rising Balanced, silently.
@@ -112,7 +115,7 @@ describe('progressChanges: the prototype scenario "Status changes"', () => {
     // Weeks of Meal Completions.
     s = sums({ meal: 300, move: 40, mindset: 30, meet_up: 10 })
     ch = r.settle(s, day(1).at, day(1).dayStart)
-    expect(named(ch.moment)).toBe('Glowing Clean Eater')
+    expect(named(ch.moment)).toBe('Glowing Nourisher')
     expect(ch.levels).toEqual({ move: 2, meal: 5, mindset: 2, meet_up: 1 })
     // Then lots of Meet ups.
     s = sums({ meal: 300, move: 60, mindset: 30, meet_up: 310 })
@@ -163,12 +166,12 @@ describe('progressChanges: Level-ups and never dropping (DEC-011 Q4, Q6, Q7)', (
 
   it('undoing back to the Status she had earlier today retracts only the rows after it', () => {
     const r = replay()
-    r.settle(sums({ meal: 280, move: 30, mindset: 30 }), today.at, today.dayStart) // Glowing Clean Eater
+    r.settle(sums({ meal: 280, move: 30, mindset: 30 }), today.at, today.dayStart) // Glowing Nourisher
     r.settle(sums({ meal: 280, meet_up: 280, move: 30, mindset: 30 }), today.at, today.dayStart) // Glowing Table Setter
     const back = r.settle(sums({ meal: 280, meet_up: 150, move: 30, mindset: 30 }), today.at, today.dayStart)
     expect(back.moment).toBeNull()
-    expect(named(back.status)).toBe('Glowing Clean Eater')
-    expect(r.rows.filter((x) => x.kind === 'status').map((x) => statusName({ shape: x.shape!, tier: x.tier as any }))).toEqual(['Glowing Clean Eater'])
+    expect(named(back.status)).toBe('Glowing Nourisher')
+    expect(r.rows.filter((x) => x.kind === 'status').map((x) => statusName({ shape: x.shape!, tier: x.tier as any }))).toEqual(['Glowing Nourisher'])
   })
 
   it('a jump of several Levels is announced once, and recorded one row per Level crossed', () => {
