@@ -2,7 +2,7 @@
  * Her invite link and how many women joined through it (DEC-032). Loads nothing: the Profile gives it the view.
  * Resetting replaces the code; the old link stops working, and women who already joined stay counted.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { functionClient, type InviteView } from '../functionClient';
 import { PillButton } from '../bestie/kit';
@@ -12,6 +12,16 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
   const [note, setNote] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+
+  // Keyboard users: focus moves into the confirm when it opens and back to "Reset link" when it closes.
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+    else if (wasConfirming.current) resetRef.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
 
   const copy = async () => {
     setNote(null);
@@ -54,13 +64,15 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
       </div>
       <p className="mt-3 text-[15px] text-wb-soft">{joinedLine(invite.joined)}</p>
       {note && (
-        <p className="mt-1 break-words text-[13px] text-wb-taupe" role="status">
+        <p className="mt-1 break-words text-[14px] text-wb-taupe" role="status">
           {note}
         </p>
       )}
       {confirming ? (
         <div className="mt-3">
-          <p className="text-[13px] text-wb-taupe">{RESET_WARNING}</p>
+          <p className="text-[14px] text-wb-taupe" role="status">
+            {RESET_WARNING}
+          </p>
           <div className="mt-2 flex gap-4">
             <button
               type="button"
@@ -71,6 +83,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
               {busy ? 'Resetting…' : 'Confirm'}
             </button>
             <button
+              ref={cancelRef}
               type="button"
               disabled={busy}
               onClick={() => setConfirming(false)}
@@ -82,12 +95,13 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
         </div>
       ) : (
         <button
+          ref={resetRef}
           type="button"
           onClick={() => {
             setNote(null);
             setConfirming(true);
           }}
-          className="mt-3 rounded text-[13px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold"
+          className="mt-3 rounded py-2 text-[14px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold"
         >
           Reset link
         </button>
