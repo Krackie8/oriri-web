@@ -8,6 +8,7 @@ import { registerVipRoutes } from './vipRoutes.ts'
 import { hasAdminRole, adminUserIds, type RolesReader } from './adminRole.ts'
 import postgres from 'npm:postgres@3.4.5'
 import { choicesOf, join as joinOriri, memberOf, setChoice, type JoinStore } from './join.ts'
+import { inviteOf, resetInvite, type InviteStore } from './invites.ts'
 import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
@@ -8002,6 +8003,63 @@ const postgresJoinStore: JoinStore = {
       await tx`insert into bestie.consents ${tx(rows, 'member_id', 'purpose', 'version', 'granted', 'recorded_at')}`;
     });
   },
+  async codeOwner(code) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select member_id from bestie.invite_codes where code = ${code} and revoked_at is null`;
+    });
+    return (rows[0] as any)?.member_id ?? null;
+  },
+  async addInvite(row) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`insert into bestie.invites (invitee_id, inviter_id, code, joined_at)
+               values (${row.invitee_id}, ${row.inviter_id}, ${row.code}, ${row.joined_at})
+               on conflict (invitee_id) do nothing`;
+    });
+  },
+};
+
+// ── Invite link (#99). Same rules as Join: service_role for every statement.
+// The statements are replayed on the local twin in supabase/tests/invite_store.test.sql.
+const postgresInviteStore: InviteStore = {
+  async isMember(id) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select 1 from bestie.members where id = ${id}`;
+    });
+    return rows.length > 0;
+  },
+  async activeCode(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select code from bestie.invite_codes where member_id = ${memberId} and revoked_at is null`;
+    });
+    return (rows[0] as any)?.code ?? null;
+  },
+  async addCode(memberId, code, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`insert into bestie.invite_codes (code, member_id, created_at)
+                values (${code}, ${memberId}, ${at})
+                on conflict do nothing returning code`;
+    });
+    return rows.length > 0;
+  },
+  async revokeCodes(memberId, at) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`update bestie.invite_codes set revoked_at = ${at}
+               where member_id = ${memberId} and revoked_at is null`;
+    });
+  },
+  async countJoined(inviterId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select count(*) from bestie.invites where inviter_id = ${inviterId}`;
+    });
+    return Number((rows[0] as any).count);
+  },
 };
 
 app.get('/make-server-a278ea32/bestie/member', async (c) => {
@@ -8053,6 +8111,33 @@ app.post('/make-server-a278ea32/bestie/consents', async (c) => {
   } catch (e) {
     console.log(`bestie/consents save failed: ${e}`);
     return c.json({ success: false, error: 'Could not save your choice. Please try again.' }, 500);
+  }
+});
+
+// Her invite link and how many women joined through it (never who). Made on first ask.
+app.get('/make-server-a278ea32/bestie/invite', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const invite = await inviteOf(postgresInviteStore, user.id, new Date());
+    if (!invite) return c.json({ success: false, error: 'Join Oriri first.' }, 404);
+    return c.json({ success: true, invite });
+  } catch (e) {
+    console.log(`bestie/invite failed: ${e}`);
+    return c.json({ success: false, error: 'Could not load your invite link.' }, 500);
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/invite/reset', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const invite = await resetInvite(postgresInviteStore, user.id, new Date());
+    if (!invite) return c.json({ success: false, error: 'Join Oriri first.' }, 404);
+    return c.json({ success: true, invite });
+  } catch (e) {
+    console.log(`bestie/invite reset failed: ${e}`);
+    return c.json({ success: false, error: 'Could not reset your invite link. Please try again.' }, 500);
   }
 });
 
