@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../utils/supabase/client';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
 import type { AuthError, Session, User } from '@supabase/supabase-js';
 
 
@@ -32,84 +31,7 @@ export function useAuth() {
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    try {
-      console.log('[useAuth] Attempting to sign in with:', email);
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-      if (error) {
-        console.error('[useAuth] Sign in error:', error);
-
-        if (error.message === 'Email not confirmed' && email === 'admin@oriri.com') {
-          console.log('[useAuth] Admin user email not confirmed, attempting admin setup...');
-
-          try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-            const adminResponse = await fetch(
-              `https://${projectId}.supabase.co/functions/v1/make-server-a278ea32/setup-admin`,
-              {
-                method: 'POST',
-                headers: {
-                  'Authorization': `Bearer ${publicAnonKey}`,
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({}),
-                signal: controller.signal,
-              }
-            );
-
-            clearTimeout(timeoutId);
-
-            if (adminResponse.ok) {
-              console.log('[useAuth] Admin setup result:', await adminResponse.json());
-              await new Promise(resolve => setTimeout(resolve, 1000));
-
-              const { data: retryData, error: retryError } = await supabase.auth.signInWithPassword({ email, password });
-              if (!retryError) {
-                console.log('[useAuth] Sign in successful after admin setup');
-                return { data: retryData, error: null };
-              }
-            }
-          } catch (setupError) {
-            console.log('[useAuth] Admin setup failed or timed out:', setupError);
-          }
-
-          return { data, error };
-        }
-      } else {
-        console.log('[useAuth] Sign in successful:', data.user?.id, data.user?.email);
-      }
-
-      return { data, error };
-    } catch (err) {
-      console.error('[useAuth] Unexpected sign in error:', err);
-      return { data: null, error: err as AuthError };
-    }
-  }, []);
-
-  const signUp = useCallback(async (email: string, password: string) => {
-    try {
-      console.log('Attempting to sign up with:', email);
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { data: { name: email.split('@')[0] } },
-      });
-
-      if (error) {
-        console.error('Sign up error:', error);
-      } else {
-        console.log('Sign up successful:', data.user?.id);
-      }
-
-      return { data, error };
-    } catch (err) {
-      console.error('Unexpected sign up error:', err);
-      return { data: null, error: err as AuthError };
-    }
-  }, []);
+  // No signIn or signUp: Oriri has no passwords. Members sign in on /join (email link or Google), the team on /admin.
 
   const signOut = useCallback(async () => {
     try {
@@ -134,8 +56,6 @@ export function useAuth() {
     user,
     session,
     loading,
-    signIn,
-    signUp,
     signOut,
     isLoggedIn: !!user,
   };

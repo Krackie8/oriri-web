@@ -31,7 +31,7 @@ function AppContent() {
   console.log('[App] AppContent rendering...');
   
   const [isReady, setIsReady] = useState(true); // Start as ready immediately
-  const { handleLogin, handleGuestMode, handleLogout } = useAuthHandlers();
+  const { handleLogout } = useAuthHandlers();
   const location = useLocation();
 
   useEffect(() => {
@@ -103,16 +103,9 @@ function AppContent() {
       <SplashWrapper>
         <UserFlowCoordinator>
           <VipUserExperience>
-            <AppLayout 
-              onLogin={handleLogin}
-              onLogout={handleLogout} 
-            />
+            <AppLayout onLogout={handleLogout} />
             
-            <AppModals
-              onLogin={handleLogin}
-              onGuestMode={handleGuestMode}
-              onLogout={handleLogout}
-            />
+            <AppModals onLogout={handleLogout} />
           </VipUserExperience>
         </UserFlowCoordinator>
         

@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from './ui/alert';
 import { Button } from './ui/button';
 import { Shield, AlertTriangle, Loader2 } from 'lucide-react';
 import OririLoader from './OririLoader';
+import { goToSignIn } from './signInPath';
 
 interface AdminProtectedRouteProps {
   children: React.ReactNode;
@@ -37,6 +38,13 @@ export default function AdminProtectedRoute({ children, onShowLogin }: AdminProt
     }
   }, [authLoading, adminLoading, isInitialized]);
 
+  // Signed out: go straight to the team's email-link sign-in on /admin. Don't wait for the admin check,
+  // which never settles without a session.
+  const signedOut = !authLoading && !isLoggedIn;
+  useEffect(() => {
+    if (signedOut) goToSignIn();
+  }, [signedOut]);
+
   // Show loading state while checking authentication and admin status
   if (isLoading || !hasChecked) {
     return (
@@ -58,12 +66,8 @@ export default function AdminProtectedRoute({ children, onShowLogin }: AdminProt
           </Alert>
           <div className="flex space-x-3">
             <Button 
-              onClick={() => {
-                if (onShowLogin) {
-                  onShowLogin();
-                }
-                navigate('/', { replace: true });
-              }}
+              // The team signs in with an email link on /admin; there is no password sign-in.
+              onClick={goToSignIn}
               className="flex-1"
             >
               Login
