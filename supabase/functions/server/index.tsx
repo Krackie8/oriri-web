@@ -7,7 +7,7 @@ import * as vipHelpers from './vipHelpers.ts'
 import { registerVipRoutes } from './vipRoutes.ts'
 import { hasAdminRole, adminUserIds, type RolesReader } from './adminRole.ts'
 import postgres from 'npm:postgres@3.4.5'
-import { join as joinOriri, memberOf, type JoinStore } from './join.ts'
+import { choicesOf, join as joinOriri, memberOf, setChoice, type JoinStore } from './join.ts'
 import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
@@ -7987,6 +7987,21 @@ const postgresJoinStore: JoinStore = {
     if (!lead) return;
     await kv.set(key, { ...lead, joined: 'yes', member_id: memberId, joined_at: joinedAt });
   },
+  async latestConsents(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select distinct on (purpose) purpose, granted from bestie.consents
+                where member_id = ${memberId} order by purpose, recorded_at desc, id`;
+    });
+    return rows.map((r: any) => ({ purpose: r.purpose, granted: r.granted === true }));
+  },
+  async addConsents(rows) {
+    if (rows.length === 0) return;
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`insert into bestie.consents ${tx(rows, 'member_id', 'purpose', 'version', 'granted', 'recorded_at')}`;
+    });
+  },
 };
 
 app.get('/make-server-a278ea32/bestie/member', async (c) => {
@@ -8011,6 +8026,33 @@ app.post('/make-server-a278ea32/bestie/join', async (c) => {
   } catch (e) {
     console.log(`bestie/join failed: ${e}`);
     return c.json({ success: false, error: 'Could not join right now. Please try again.' }, 500);
+  }
+});
+
+// Her two choices after Join (DEC-029): "Make Bestie mine" and marketing. Null marketing = not asked yet.
+app.get('/make-server-a278ea32/bestie/consents', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    return c.json({ success: true, choices: await choicesOf(postgresJoinStore, user.id) });
+  } catch (e) {
+    console.log(`bestie/consents failed: ${e}`);
+    return c.json({ success: false, error: 'Could not load your choices.' }, 500);
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/consents', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const body = await c.req.json().catch(() => ({}));
+    const r = await setChoice(postgresJoinStore, user.id, body, new Date());
+    if (r.outcome === 'invalid') return c.json({ success: false, error: r.message }, 400);
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri first.' }, 404);
+    return c.json({ success: true, choices: r.choices });
+  } catch (e) {
+    console.log(`bestie/consents save failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save your choice. Please try again.' }, 500);
   }
 });
 
