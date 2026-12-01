@@ -110,16 +110,14 @@ const CALLOUTS = [
   { text: 'Check in with your energy, time and budget. Bestie plans the rest.', pos: 'top-[6%] right-0' },
   { text: 'Move, Meal, Mindset and Meet up picks, each linked to book, cook or listen.', pos: 'top-[31%] left-0' },
   { text: 'Tick things off and watch your week build.', pos: 'top-[56%] right-0' },
-  { text: 'Bestie match: someone nearby booked the same class. Say hi with Premium.', pos: 'top-[78%] left-0' },
+  { text: 'Meet up picks bring you to Stepsisters walks and events.', pos: 'top-[78%] left-0' },
 ];
 
 export default function PhoneShowcase() {
   return (
     <section className="mt-12 bg-[#DDD4CD] py-14">
       <Screen>
-        <p className="text-center text-[14px] font-medium uppercase tracking-[0.18em] text-wb-soft">On your phone</p>
-        <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Your day, planned in your pocket</h2>
-        <div className="relative mt-8">
+        <div className="relative">
           <Phone />
           {CALLOUTS.map((c) => (
             <p

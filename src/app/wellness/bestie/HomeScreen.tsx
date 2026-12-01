@@ -1,17 +1,16 @@
 /** 1 · Homepage: Ren's four pillars (small, free), then Bestie the app. */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Award, Brain, ChevronDown, Share2, HeartHandshake, ListChecks, MapPin, Pin, Sparkles, Sun, Zap } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
 import { Eyebrow, PillarIcon, PillLink, Screen, cx } from './kit';
 import type { PillarKey } from './picks';
 import { cardClick, ctaClick } from '../analytics/track';
 import { countPlaceClick } from '../analytics/firstParty';
-import { MembershipCard } from './OptionsScreen';
 import { sourceLabel, withUtm } from '../analytics/utm';
 import { checkEmail } from '../../utils/emailCheck';
-import { unsplash } from '../components/ui';
+import { InstagramLink, unsplash } from '../components/ui';
 import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
 
@@ -19,15 +18,11 @@ export default function HomeScreen() {
   return (
     <>
       <Hero />
-      <Directory />
-      <BestieIntro />
+      <RenNote />
       <HowItWorks />
-      <PhoneShowcase />
-      <AppFeatures />
+      <Directory />
+      <UpcomingMeetups />
       <PlumBand />
-      <Screen className="pb-14 pt-10">
-        <MembershipCard source="home" />
-      </Screen>
     </>
   );
 }
@@ -36,50 +31,59 @@ const HERO_PHOTO = unsplash('1747239685045-fcbcf98985db', 1200, 1500);
 
 function Hero() {
   return (
-    <section className="relative mt-16 overflow-hidden bg-wb-ink">
+    <section id="hero" className="relative mt-16 overflow-hidden bg-wb-ink">
       <img src={HERO_PHOTO} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-center" />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/10" />
       <Screen className="relative flex min-h-[74svh] flex-col justify-end pb-12 pt-32">
         <div className="wb-rise">
           <p className="text-[14px] font-medium uppercase tracking-[0.18em] text-white/80">Wellness Bestie by ORIRI</p>
           <h1 className="mt-4 text-[31px] leading-[1.1] text-white">
-            <span className="block whitespace-nowrap">Your Wellness,</span>
-            <span className="block whitespace-nowrap">Curated for You</span>
+            <span className="block whitespace-nowrap">Your day,</span>
+            <span className="block whitespace-nowrap">planned in 2 minutes</span>
           </h1>
-          <p className="mt-3 text-[17px] leading-relaxed text-white/90">A planner that learns what works for you.</p>
-          <a
-            href="#guide"
-            onClick={() => ctaClick('Explore the guide', 'hero')}
+          <p className="mt-3 text-[17px] leading-relaxed text-white/90">Tell Bestie your energy, time and budget. Get a Move, Meal, Mindset and Meet up that fit.</p>
+          <Link
+            to={withUtm('/plan/inputs')}
+            onClick={() => ctaClick('Plan my day, free', 'hero')}
             className="mt-8 flex h-[52px] w-full items-center justify-center rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#6B5C51]"
           >
-            Explore the guide
+            Plan my day, free
+          </Link>
+          <p className="mt-3 text-center text-[14px] text-white/80">Free to join. No app, no card.</p>
+          <a
+            href="#guide"
+            onClick={() => ctaClick('Browse favourites', 'hero')}
+            className="mx-auto mt-4 block w-fit text-[15px] text-white/90 underline underline-offset-4"
+          >
+            Or browse Ren’s favourite places
           </a>
-          <HandLink />
         </div>
       </Screen>
     </section>
   );
 }
 
-/** "Or let Bestie plan your day", handwritten with a sketched underline and arrow. */
-function HandLink() {
+/** A short note from Ren, so the page has a person behind it. */
+function RenNote() {
   return (
-    <Link
-      to={withUtm('/plan/inputs')}
-      onClick={() => ctaClick('Plan my day', 'hero')}
-      className="group mx-auto mt-6 flex w-fit items-center gap-2 text-white"
-      style={{ fontFamily: 'var(--font-wb-hand)' }}
-    >
-      <span className="relative whitespace-nowrap text-[26px] leading-none">
-        Or let Bestie plan your day
-        <svg aria-hidden viewBox="0 0 300 14" preserveAspectRatio="none" className="absolute -bottom-2.5 left-0 h-3 w-full text-[#E9D9C8]">
-          <path d="M3 9c40-6 90-7 140-5s100 3 154-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-        </svg>
-      </span>
-      <svg aria-hidden viewBox="0 0 40 30" className="h-7 w-9 shrink-0 text-[#E9D9C8] transition-transform group-hover:translate-x-1">
-        <path d="M2 18c10-1 22-2 33-6M27 4c3 3 6 6 9 8-4 2-8 5-10 9" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </Link>
+    <section className="bg-wb-shell py-10">
+      <Screen>
+        <div className="flex items-start gap-4">
+          <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-wb-plum font-wb-serif text-[24px] text-white">
+            R
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[22px] leading-snug text-wb-plum" style={{ fontFamily: 'var(--font-wb-hand)' }}>
+              I built Bestie to plan the day I wish someone had planned for me.
+            </p>
+            <p className="mt-2 text-[15px] leading-relaxed text-wb-soft">
+              It started with Tea for Two, our podcast. Now Bestie fits real places and real people into your busy day. — Ren
+            </p>
+            <InstagramLink location="home_ren" variant="text" className="mt-3" />
+          </div>
+        </div>
+      </Screen>
+    </section>
   );
 }
 
@@ -339,8 +343,8 @@ function Directory() {
   return (
     <section id="guide" className="scroll-mt-20 bg-wb-stone py-10">
       <Screen>
-        <p className="text-center text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe">My favourites · free to explore</p>
-        <p className="mt-1 text-center text-[14px] text-wb-soft">Hover or tap a name to see why I love it.</p>
+        <p className="text-center text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe">Ren’s favourites</p>
+        <p className="mt-1 text-center text-[14px] text-wb-soft">Bestie fits places like these into your day. Tap a name to see why I love it.</p>
 
         <div role="tablist" aria-label="Pillar" className="mt-4 grid grid-cols-4 gap-2">
           {PILLAR_ORDER.map((n) => {
@@ -391,6 +395,9 @@ function Directory() {
           )}
           {pillar === 'Meetup' ? <MeetupEvents /> : <div className="pb-2" />}
         </div>
+        <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
+          Plan my day, free
+        </PillLink>
       </Screen>
     </section>
   );
@@ -412,105 +419,73 @@ export function MeetupEvents() {
   );
 }
 
-function BestieIntro() {
-  return (
-    <Screen className="pt-16 text-center">
-      <p className="text-[22px] leading-none text-wb-plum" style={{ fontFamily: 'var(--font-wb-hand)' }}>
-        Experience full features
-      </p>
-      <h2 className="mt-1 text-[32px] text-wb-plum">Meet Bestie</h2>
-      <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">
-        Bestie curates where to move, what to eat and who to meet.
-      </p>
-      <div className="mt-6 rounded-[14px] bg-wb-plum px-6 py-6 text-left text-white">
-        <Brain className="h-6 w-6 text-[#E9D9C8]" strokeWidth={1.4} />
-        <p className="mt-3 font-wb-serif text-[20px] font-medium uppercase leading-snug tracking-[0.02em]">It remembers you</p>
-        <p className="mt-2 text-[15px] leading-relaxed text-white/90">
-          Bestie learns your patterns and the places you love, so every plan fits you and your goal.
-        </p>
-      </div>
-    </Screen>
-  );
-}
-
 const STEPS = [
   { title: 'Check in', body: 'Share your energy, the time you have and your budget.' },
   { title: 'Get your plan', body: 'Move, Meal, Mindset and Meet up picks that fit your day.' },
-  { title: 'Tap & Track', body: "Tick what you've done and close your rings. Bestie learns what works for you." },
+  { title: 'Tap & Track', body: 'Tick what you’ve done. Bestie learns what works for you, so tomorrow fits better.' },
 ];
 
 function HowItWorks() {
   return (
-    <Screen className="pt-8">
-      <p className="text-center text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe">How it works</p>
-      <ol className="mt-4 space-y-3">
-        {STEPS.map((st, n) => (
-          <li key={st.title} className="flex items-start gap-4 rounded-[14px] bg-wb-stone px-5 py-5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wb-shell font-wb-serif text-[18px] font-medium text-wb-plum">{n + 1}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-wb-serif text-[18px] font-medium uppercase tracking-[0.02em] text-wb-ink">{st.title}</span>
-              <span className="mt-1 block text-[15px] leading-relaxed text-wb-soft">{st.body}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Screen>
+    <>
+      <Screen className="pt-14">
+        <Eyebrow className="text-center">How it works</Eyebrow>
+        <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Check in. Get your day. Tick it off.</h2>
+        <ol className="mt-6 space-y-3">
+          {STEPS.map((st, n) => (
+            <li key={st.title} className="flex items-start gap-4 rounded-[14px] bg-wb-stone px-5 py-5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wb-shell font-wb-serif text-[18px] font-medium text-wb-plum">{n + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-wb-serif text-[18px] font-medium uppercase tracking-[0.02em] text-wb-ink">{st.title}</span>
+                <span className="mt-1 block text-[15px] leading-relaxed text-wb-soft">{st.body}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Screen>
+      <PhoneShowcase />
+      <Screen>
+        <PillLink to="/plan/inputs" className="mt-8 w-full" onClick={() => ctaClick('Plan my day, free', 'how')}>
+          Plan my day, free
+        </PillLink>
+      </Screen>
+    </>
   );
 }
 
-const FEATURES: { icon: typeof Sun; title: string; text: string; tag?: string }[] = [
-  { icon: Sun, title: 'Daily affirmation', text: 'A few words just for you, every time you check in.' },
-  { icon: Zap, title: 'The Wellness Planner with tracker', text: 'Check in with your energy and Bestie builds your daily and weekly plan, with rings to close. Bestie remembers you and learns your patterns, so every plan fits you better.' },
-  { icon: ListChecks, title: 'Be well organised with a to-do list', text: 'Your whole day in one list. Tick it off as you go.' },
-  { icon: Award, title: 'Badges to unlock', text: 'Little wins for showing up for yourself.', tag: 'Soon' },
-  {
-    icon: HeartHandshake,
-    title: 'Bestie match',
-    text: 'Booked the same class or café as someone nearby? Bestie suggests you meet. Everyone can see profiles; swiping and saying hi is for members.',
-    tag: 'Premium',
-  },
-];
-
-function AppFeatures() {
+/** Upcoming Stepsisters walks and events. Renders nothing when there are none. */
+function UpcomingMeetups() {
+  const rows = useUpcoming();
+  if (!rows || !rows.length) return null;
   return (
     <Screen className="pt-14">
-      <Eyebrow className="text-center">Full features</Eyebrow>
-      <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Everything you need to show up for you</h2>
-      <ul className="mt-6 divide-y divide-wb-sand/70 rounded-[14px] border border-wb-sand/60 bg-wb-shell px-5">
-        {FEATURES.map(({ icon: Icon, title, text, tag }) => (
-          <li key={title} className="flex items-start gap-4 py-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wb-stone text-wb-plum">
-              <Icon className="h-5 w-5" strokeWidth={1.5} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2 text-[16px] font-medium text-wb-ink">
-                {title}
-                {tag && (
-                  <span className={cx('rounded-full px-2 py-0.5 text-[14px] font-normal', tag === 'Premium' ? 'bg-wb-plum text-white' : 'bg-wb-stone text-wb-taupe')}>{tag}</span>
-                )}
-              </span>
-              <span className="mt-0.5 block text-[15px] leading-relaxed text-wb-soft">{text}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <Eyebrow className="text-center">Meet up</Eyebrow>
+      <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
+      <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events, free to join.</p>
+      <div className="mt-6 rounded-[14px] bg-wb-shell px-5 py-2">
+        <ul className="divide-y divide-wb-sand/70">
+          {rows.map((r) => (
+            <EventItem key={r.id} row={r} />
+          ))}
+        </ul>
+      </div>
     </Screen>
   );
 }
 
 function PlumBand() {
   return (
-    <section className="mt-12 bg-wb-plum py-14 text-wb-paper">
+    <section id="plan-band" className="mt-12 bg-wb-plum py-14 text-wb-paper">
       <Screen>
         <Sparkles className="mx-auto h-6 w-6 text-[#E9D9C8]" strokeWidth={1.4} />
         <h2 className="mt-3 text-center text-[30px] leading-[1.1] text-white">
-          Try Bestie free
+          Free,
           <br />
-          for a day
+          every day
         </h2>
-        <p className="mt-4 text-center text-[16px] leading-relaxed text-white/90">Check in in two minutes and see your curated day straight away. No card, no app download.</p>
-        <PillLink to="/plan/inputs" tone="ivory" className="mt-8 w-full" onClick={() => ctaClick('Check in — it\'s free', 'band')}>
-          Check in · it's free
+        <p className="mt-4 text-center text-[16px] leading-relaxed text-white/90">Check in in two minutes and see your day straight away. No card, no app download.</p>
+        <PillLink to="/plan/inputs" tone="ivory" className="mt-8 w-full" onClick={() => ctaClick('Plan my day, free', 'band')}>
+          Plan my day, free
         </PillLink>
       </Screen>
     </section>
