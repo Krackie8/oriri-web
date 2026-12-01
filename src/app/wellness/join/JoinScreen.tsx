@@ -70,7 +70,7 @@ function SignIn() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const redirectTo = joinRedirectUrl(window.location.origin);
+  const redirectTo = joinRedirectUrl(window.location.origin, readInviteRef());
 
   const magicLink = async (e: React.FormEvent) => {
     e.preventDefault();
