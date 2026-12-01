@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
-import { Eyebrow, Photo, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
+import { Eyebrow, Photo, photoUrl, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
 import { PILLARS } from './picks';
 import type { PillarKey } from './picks';
 import renPhoto from '../../../assets/ren.jpg';
@@ -77,7 +77,7 @@ function RenNote() {
     <section className="bg-wb-shell py-10">
       <Screen>
         <div className="flex items-start gap-4">
-          <img src={renPhoto} alt="Ren" width={72} height={72} className="h-[72px] w-[72px] shrink-0 rounded-full object-cover" />
+          <img src={renPhoto} alt="Ren" width={72} height={72} loading="lazy" decoding="async" className="h-[72px] w-[72px] shrink-0 rounded-full object-cover" />
           <div className="min-w-0 flex-1">
             <p className="text-[22px] leading-snug text-wb-plum" style={{ fontFamily: 'var(--font-wb-hand)' }}>
               I built Bestie to plan the day I wish someone had planned for me.
@@ -535,7 +535,7 @@ function StickyPlanBar() {
 function PlumBand() {
   return (
     <section id="plan-band" className="relative mt-12 overflow-hidden bg-wb-plum py-14 text-wb-paper">
-      <img src={unsplash(PILLAR_PHOTO.meetup, 800, 600)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={photoUrl(PILLAR_PHOTO.meetup, 800, 600)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       <div aria-hidden className="absolute inset-0 bg-wb-plum/85" />
       <Screen className="relative">
         <Sparkles className="mx-auto h-6 w-6 text-[#E9D9C8]" strokeWidth={1.4} />

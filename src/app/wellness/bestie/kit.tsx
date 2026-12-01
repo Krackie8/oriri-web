@@ -129,8 +129,13 @@ export function Card({ children, className, as: As = 'div' }: { children: React.
 }
 
 /** Real photo (Unsplash ID, URL or imported file) on a stone ground. */
+/** An Unsplash id becomes a sized Unsplash URL; an imported file, path, data URI or full URL is used as is. */
+export function photoUrl(src: string, w = 800, h?: number) {
+  return /^(https?:)?\/\//.test(src) || src.startsWith('/') || src.startsWith('data:') ? src : unsplash(src, w, h);
+}
+
 export function Photo({ src, alt = '', className, w = 800, h }: { src: string; alt?: string; className?: string; w?: number; h?: number }) {
-  const url = /^(https?:)?\/\//.test(src) || src.startsWith('/') || src.startsWith('data:') ? src : unsplash(src, w, h);
+  const url = photoUrl(src, w, h);
   return (
     <div className={cx('overflow-hidden bg-wb-stone', className)}>
       <img src={url} alt={alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
