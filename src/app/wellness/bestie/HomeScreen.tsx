@@ -479,7 +479,7 @@ function UpcomingMeetups({ rows }: { rows: EventRow[] | null }) {
 }
 
 /**
- * Phones: a bar pinned above the tab bar once the hero has scrolled away, until the closing band
+ * A bar pinned above the tab bar (it shows wherever the tab bar does) once the hero has scrolled away, until the closing band
  * (which has its own button) comes into view. No IntersectionObserver, no bar.
  */
 function StickyPlanBar() {
@@ -505,11 +505,11 @@ function StickyPlanBar() {
     <div
       aria-hidden={!show}
       className={cx(
-        'fixed inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom))] z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
-        show ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0',
+        'pointer-events-none fixed inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom))] z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
+        show ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0',
       )}
     >
-      <div className="mx-auto w-full max-w-[430px] border-t border-wb-sand bg-wb-paper/95 px-3 py-2.5">
+      <div className={cx('mx-auto w-full max-w-[430px] border-t border-wb-sand bg-wb-paper/95 px-3 py-2.5', show ? 'pointer-events-auto' : 'pointer-events-none')}>
         <PillLink to="/plan/inputs" className="w-full" tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day, free', 'sticky')}>
           Plan my day, free
         </PillLink>
