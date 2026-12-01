@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
-import { Eyebrow, PillarIcon, PillLink, Screen, cx } from './kit';
+import { Eyebrow, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
 import type { PillarKey } from './picks';
 import { cardClick, ctaClick } from '../analytics/track';
 import { countPlaceClick } from '../analytics/firstParty';
@@ -48,7 +48,7 @@ function Hero() {
           <Link
             to={withUtm('/plan/inputs')}
             onClick={() => ctaClick('Plan my day, free', 'hero')}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-wb-ink mt-8 flex h-[52px] w-full items-center justify-center rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#6B5C51]"
+            className={cx(btnClass('plum', 'lg'), 'mt-8 w-full !text-white focus-visible:!ring-white focus-visible:!ring-offset-wb-ink')}
           >
             Plan my day, free
           </Link>
@@ -492,7 +492,7 @@ function StickyPlanBar() {
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (e.target === hero) seen.heroVisible = e.isIntersecting;
-        else if (e.target === band) seen.bandVisible = e.isIntersecting;
+        else if (e.target === band) seen.bandVisible = e.isIntersecting || e.boundingClientRect.top < 0;
       }
       setShow(showStickyCta(seen));
     });

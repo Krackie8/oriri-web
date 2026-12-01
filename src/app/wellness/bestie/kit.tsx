@@ -27,7 +27,7 @@ export function Eyebrow({ children, className, tone = 'taupe' }: { children: Rea
 export const GoldRule = ({ className }: { className?: string }) => <span aria-hidden className={cx('block h-px w-10 bg-wb-gold', className)} />;
 
 type BtnTone = 'plum' | 'ivory' | 'outline' | 'gold';
-const btn = (tone: BtnTone, size: 'md' | 'lg') =>
+export const btnClass = (tone: BtnTone, size: 'md' | 'lg') =>
   cx(
     'group inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
     'uppercase tracking-[0.12em]',
@@ -50,7 +50,7 @@ interface BtnProps {
 
 export function PillLink({ to, children, tone = 'plum', size = 'lg', className, arrow = false, onClick, tabIndex }: BtnProps & { to: string }) {
   return (
-    <Link to={withUtm(to)} onClick={onClick} tabIndex={tabIndex} className={cx(btn(tone, size), className)}>
+    <Link to={withUtm(to)} onClick={onClick} tabIndex={tabIndex} className={cx(btnClass(tone, size), className)}>
       {children}
       {arrow && <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" strokeWidth={1.7} />}
     </Link>
@@ -65,7 +65,7 @@ export function PillLink({ to, children, tone = 'plum', size = 'lg', className, 
 export function WaitlistLink({ source, tone = 'plum', size = 'lg', className, label = 'Join the waitlist' }: Omit<BtnProps, 'children' | 'onClick'> & { source: string; label?: string }) {
   if (onWaitlist())
     return (
-      <span className={cx(btn(tone, size), 'pointer-events-none opacity-80', className)}>
+      <span className={cx(btnClass(tone, size), 'pointer-events-none opacity-80', className)}>
         <Check className="h-4 w-4" strokeWidth={2} /> You’re on the waitlist
       </span>
     );
@@ -87,7 +87,7 @@ export function PillButton({
   disabled,
 }: BtnProps & { type?: 'button' | 'submit'; disabled?: boolean }) {
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className={cx(btn(tone, size), className)}>
+    <button type={type} onClick={onClick} disabled={disabled} className={cx(btnClass(tone, size), className)}>
       {children}
       {arrow && <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" strokeWidth={1.7} />}
     </button>
