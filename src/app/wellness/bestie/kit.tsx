@@ -45,11 +45,12 @@ interface BtnProps {
   className?: string;
   arrow?: boolean;
   onClick?: () => void;
+  tabIndex?: number;
 }
 
-export function PillLink({ to, children, tone = 'plum', size = 'lg', className, arrow = false, onClick }: BtnProps & { to: string }) {
+export function PillLink({ to, children, tone = 'plum', size = 'lg', className, arrow = false, onClick, tabIndex }: BtnProps & { to: string }) {
   return (
-    <Link to={withUtm(to)} onClick={onClick} className={cx(btn(tone, size), className)}>
+    <Link to={withUtm(to)} onClick={onClick} tabIndex={tabIndex} className={cx(btn(tone, size), className)}>
       {children}
       {arrow && <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" strokeWidth={1.7} />}
     </Link>

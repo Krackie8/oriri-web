@@ -13,6 +13,7 @@ import { checkEmail } from '../../utils/emailCheck';
 import { InstagramLink, unsplash } from '../components/ui';
 import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
+import { showStickyCta } from './stickyCta';
 
 export default function HomeScreen() {
   const upcoming = useUpcoming();
@@ -21,9 +22,10 @@ export default function HomeScreen() {
       <Hero />
       <RenNote />
       <HowItWorks />
-      <Directory upcoming={upcoming} />
+      <Directory />
       <UpcomingMeetups rows={upcoming} />
       <PlumBand />
+      <StickyPlanBar />
     </>
   );
 }
@@ -330,7 +332,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
  * Compact directory: four pillar icons on one seamless band, and the
  * names for the chosen pillar. Free, and short, so Bestie is a quick scroll away.
  */
-function Directory({ upcoming }: { upcoming: EventRow[] | null }) {
+function Directory() {
   const { places, failed, retry } = usePlaces();
   const [pillar, setPillar] = useState<PillarName>('Move');
   const info = PILLAR_INFO[pillar];
@@ -394,7 +396,7 @@ function Directory({ upcoming }: { upcoming: EventRow[] | null }) {
             <p className="py-4 text-[15px] text-wb-soft">My favourites are coming soon.</p>
           )
           )}
-          {pillar === 'Meetup' ? <EventList rows={upcoming} /> : <div className="pb-2" />}
+          <div className="pb-2" />
         </div>
         <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
           Plan my day, free
@@ -473,6 +475,46 @@ function UpcomingMeetups({ rows }: { rows: EventRow[] | null }) {
         </ul>
       </div>
     </Screen>
+  );
+}
+
+/**
+ * Phones: a bar pinned above the tab bar once the hero has scrolled away, until the closing band
+ * (which has its own button) comes into view. No IntersectionObserver, no bar.
+ */
+function StickyPlanBar() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const hero = document.getElementById('hero');
+    const band = document.getElementById('plan-band');
+    if (!hero || !band || typeof IntersectionObserver === 'undefined') return;
+    const seen = { heroVisible: true, bandVisible: false };
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === hero) seen.heroVisible = e.isIntersecting;
+        else if (e.target === band) seen.bandVisible = e.isIntersecting;
+      }
+      setShow(showStickyCta(seen));
+    });
+    io.observe(hero);
+    io.observe(band);
+    return () => io.disconnect();
+  }, []);
+  return (
+    // 65px = the tab bar (h-16 plus its 1px top border), plus the phone's bottom safe area. z-30 sits under the tab bar (z-40) and the cookie banner (z-50).
+    <div
+      aria-hidden={!show}
+      className={cx(
+        'fixed inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom))] z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
+        show ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0',
+      )}
+    >
+      <div className="mx-auto w-full max-w-[430px] border-t border-wb-sand bg-wb-paper/95 px-3 py-2.5">
+        <PillLink to="/plan/inputs" className="w-full" tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day, free', 'sticky')}>
+          Plan my day, free
+        </PillLink>
+      </div>
+    </div>
   );
 }
 
