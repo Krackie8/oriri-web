@@ -16,6 +16,10 @@ _Avoid_: "the old site", "AppLayout".
 
 **Join**: how a woman becomes a Member: she signs in (email magic link or Google), confirms she is 18 or older, picks her Home area and gives her Consents. Joining twice changes nothing.
 
+**Invite link**: a Member's personal link, `oriri.me/join?ref=<code>`, which her Status share also carries. She can reset it; after that the old link credits no one new.
+
+**Invite**: a woman who finishes Join through a Member's Invite link within 30 days of first opening it is credited to that Member, once. The Member sees only how many joined, never who. There are no rewards in v1.
+
 **Home area**: the part of Dubai a Member picks when she Joins, from the same list of areas the Check-in uses. Suggestions use it when location is off.
 
 **Consent**: one separate permission a Member gives or refuses (terms, location, wellness signals, personalisation, push, marketing), recorded with the version of its wording and when she gave it. Terms is required to Join; the rest are optional and start off.
