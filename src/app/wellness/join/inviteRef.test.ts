@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CODE_PATTERN } from '../../../../supabase/functions/server/invites'
-import { INVITE_REF_PATTERN, INVITE_REF_TTL_MS, JOIN_INVITE_LINE, captureInviteRef, clearInviteRef, readInviteRef } from './inviteRef'
+import { INVITE_REF_PATTERN, INVITE_REF_TTL_MS, JOIN_INVITE_LINE, captureInviteRef, clearInviteRef, readInviteRef, withoutInviteRef } from './inviteRef'
 
 const memory = (): Storage => {
   const m = new Map<string, string>()
@@ -65,5 +65,20 @@ describe('the invite ref the browser remembers', () => {
 
   it('has the signed-off Join line', () => {
     expect(JOIN_INVITE_LINE).toBe('You’re joining through a friend’s invite. She’ll see that one more woman joined, never who.')
+  })
+})
+
+describe('withoutInviteRef', () => {
+  it.each([
+    ['/bestie?utm_source=x&ref=abcdefgh23', '/bestie?utm_source=x'],
+    ['/join?ref=abcdefgh23', '/join'],
+    ['https://www.oriri.me/bestie?ref=abcdefgh23&utm_source=x#top', 'https://www.oriri.me/bestie?utm_source=x#top'],
+    ['/bestie?a=1&ref=abcdefgh23&b=2', '/bestie?a=1&b=2'],
+    ['/join?ref=abcdefgh23#top', '/join#top'],
+    ['/bestie?utm_source=x', '/bestie?utm_source=x'],
+    ['/bestie', '/bestie'],
+    ['/bestie?preref=1', '/bestie?preref=1'],
+  ])('%s -> %s', (input, expected) => {
+    expect(withoutInviteRef(input)).toBe(expected)
   })
 })

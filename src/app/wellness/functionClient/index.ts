@@ -6,6 +6,7 @@ import { nativeFetch } from '../../utils/sameOriginFetch'
 import { supabase } from '../../utils/supabase/client'
 import { projectId, publicAnonKey } from '../../utils/supabase/info'
 import { getAttribution, sourceLabel } from '../analytics/utm'
+import { withoutInviteRef } from '../join/inviteRef'
 import { localDay } from '../bestie/state'
 import { createFunctionClient } from './client'
 import { createHttpTransport } from './httpTransport'
@@ -28,7 +29,7 @@ export const functionClient = createFunctionClient({
     attribution: getAttribution,
     sourceLabel,
     localDay: () => localDay(),
-    pageUrl: () => window.location.href,
+    pageUrl: () => withoutInviteRef(window.location.href),
     now: () => new Date(),
   },
 })

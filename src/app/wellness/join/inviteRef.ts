@@ -58,3 +58,18 @@ export function clearInviteRef(storage: Storage | null = defaultStorage()): void
     /* no storage */
   }
 }
+
+/** Drops only the `ref` query parameter (the invite code) from a path or URL; keeps other params, their order and the hash. */
+export function withoutInviteRef(urlOrPathWithQuery: string): string {
+  const hashAt = urlOrPathWithQuery.indexOf('#')
+  const beforeHash = hashAt === -1 ? urlOrPathWithQuery : urlOrPathWithQuery.slice(0, hashAt)
+  const hash = hashAt === -1 ? '' : urlOrPathWithQuery.slice(hashAt)
+  const qAt = beforeHash.indexOf('?')
+  if (qAt === -1) return urlOrPathWithQuery
+  const base = beforeHash.slice(0, qAt)
+  const kept = beforeHash
+    .slice(qAt + 1)
+    .split('&')
+    .filter((p) => p !== '' && p.split('=')[0] !== 'ref')
+  return `${base}${kept.length ? `?${kept.join('&')}` : ''}${hash}`
+}
