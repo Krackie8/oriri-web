@@ -59,6 +59,12 @@ Read the enabled sources in this order: **events, then places, then (nothing els
 
 If no enabled source lists events (or places to eat), there are none this run: go on.
 
+Source notes (from `sources.md`):
+- **Events** come from `platinumlist` (`dubai.platinumlist.net`) and `happening` (`happening.ae`).
+  - On Platinumlist, read **only the first page** of each list. Its robots.txt blocks `page=`, so never follow a next-page link.
+  - The event's ticket price is on its Platinumlist page. That page counts as "the event's own page" for `costAed`.
+- **Wellness places** come from `wellbeingvoice`. No enabled source lists places to eat.
+
 From each list page take only the facts (rule 4): a venue's name, area and website (or an event's title, venue, date or time note, end date and event link), and the page's own link as `sourceUrl`.
 
 ### 4. Build candidates from venue sites
@@ -118,7 +124,7 @@ curl -sS -X POST "$SWEEP_BASE/places" -H "Content-Type: application/json" -d @pl
   "title": "Sunset market",                // 1-200 chars
   "timeNote": "Evenings",                  // optional, at most 60 chars: a time remark when there is no single time
   "endsOn": "2026-12-31",                  // YYYY-MM-DD, today (Dubai) or later
-  "sourceUrl": "https://example-listing.test/...",  // the event's link on an enabled events site; https (placeholder: no enabled site lists events yet)
+  "sourceUrl": "https://dubai.platinumlist.net/event-tickets/...",  // the event's link on an enabled events site (platinumlist or happening); https
   "venueName": "Calm Yoga Studio",         // optional; linked to a known place when exactly one matches
   "pillars": ["meet_up"],                  // 1 or 2 of move, meal, mindset, meet_up
   "kind": "event",                         // 1-40 chars; use "event"

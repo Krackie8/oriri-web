@@ -17,6 +17,10 @@ export const SOURCE_KEYS: readonly string[] = [
 /** Keyed as in SOURCE_KEYS. Add a key here only after its row in sources.md says `enabled`. */
 export const ENABLED_SOURCE_HOSTS: Record<string, string[]> = {
   wellbeingvoice: ['thewellbeingvoice.com'],
+  // Events. Both enabled 2026-11-30: Platinumlist's only terms (the customer terms) say nothing on automated reading,
+  // and Happening.ae publishes no terms at all (ruled in by Khairul). Platinumlist: first list page only (robots blocks page=).
+  platinumlist: ['platinumlist.net'],
+  happening: ['happening.ae'],
 }
 
 export const SHARED_HOSTS: readonly string[] = [
