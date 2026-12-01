@@ -104,3 +104,25 @@ describe('member consent choices (DEC-029)', () => {
     expect((await fc.member.setChoice('bestie', false)).ok).toBe(false)
   })
 })
+
+describe('member invite', () => {
+  const invite = { code: 'abcdefgh23', link: 'https://www.oriri.me/bestie?ref=abcdefgh23', joined: 2 }
+
+  it('join sends ref in the body', async () => {
+    const { fc, fake } = client({ 'POST /bestie/join': reply(200, { success: true, outcome: 'joined', member }) })
+    await fc.member.join({ ...input, ref: 'abcdefgh23' })
+    expect(fake.calls[0].body).toEqual({ ...input, ref: 'abcdefgh23' })
+  })
+
+  it('invite() GETs /bestie/invite', async () => {
+    const { fc, fake } = client({ 'GET /bestie/invite': reply(200, { success: true, invite }) })
+    expect(await fc.member.invite()).toEqual({ ok: true, data: invite })
+    expect(fake.calls[0]).toMatchObject({ method: 'GET', path: '/bestie/invite', token: 'user-token' })
+  })
+
+  it('resetInvite() POSTs /bestie/invite/reset', async () => {
+    const { fc, fake } = client({ 'POST /bestie/invite/reset': reply(200, { success: true, invite }) })
+    expect(await fc.member.resetInvite()).toEqual({ ok: true, data: invite })
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/invite/reset' })
+  })
+})

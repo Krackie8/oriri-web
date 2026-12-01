@@ -15,6 +15,7 @@ import BestiePage from './pages/BestiePage';
 import ProfilePage from './profile/MemberProfilePage';
 import WeeklyRecap from './bestie/WeeklyRecap';
 import { captureAttribution } from './analytics/utm';
+import { captureInviteRef } from './join/inviteRef';
 import { countPageView } from './analytics/firstParty';
 import { functionClient } from './functionClient';
 import { getConsent, loadTrackers, onConsentChange } from './analytics/consent';
@@ -62,7 +63,10 @@ function applySeo(path: string) {
 }
 
 // Capture UTMs as early as possible, before any route change can drop them.
-if (typeof window !== 'undefined') captureAttribution();
+if (typeof window !== 'undefined') {
+  captureAttribution();
+  captureInviteRef();
+}
 
 export default function WellnessSite() {
   const location = useLocation();
