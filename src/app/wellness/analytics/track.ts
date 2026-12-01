@@ -29,7 +29,7 @@ export function trackPageView(title: string) {
 }
 
 // ── Named events (exact names agreed in the brief) ────────────────────────
-/** Where a CTA sits, e.g. 'hero', 'band', 'options', 'input', 'day_used', 'membership', 'header', 'footer'. */
+/** Where a CTA sits, e.g. 'hero', 'how', 'guide', 'sticky', 'band', 'options', 'input', 'day_used', 'membership', 'header', 'footer'. */
 export type CtaLocation = string;
 
 export const ctaClick = (cta_label: string, cta_location: CtaLocation) =>
