@@ -13,11 +13,10 @@ import { useEpisodePlayer } from '../hooks/useEpisodePlayer';
 import { useReferralCapture } from '../hooks/useReferralCapture';
 
 interface AppLayoutProps {
-  onLogin: (email: string, password: string) => Promise<void>;
   onLogout: () => Promise<void>;
 }
 
-export const AppLayout: React.FC<AppLayoutProps> = ({ onLogin, onLogout }) => {
+export const AppLayout: React.FC<AppLayoutProps> = ({ onLogout }) => {
   const { isLoggedIn } = useAuth();
   const location = useLocation();
   // The link-in-bio page is a standalone poster and carries its own footer links.

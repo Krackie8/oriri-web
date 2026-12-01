@@ -145,80 +145,6 @@ export function useAdmin() {
   }, [user?.id, isLoggedIn]); // Simplified dependencies
 
   // Setup admin user
-  const setupAdmin = useCallback(async (email?: string, password?: string, name?: string) => {
-    if (checkInProgressRef.current) {
-      console.log('[useAdmin] Another operation in progress, skipping setup...');
-      return {
-        success: false,
-        error: 'Another operation is in progress'
-      };
-    }
-
-    checkInProgressRef.current = true;
-    setLoading(true);
-    setError(null);
-
-    try {
-      // Add timeout to prevent hanging
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12 second timeout
-
-      const response = await fetch(`https://${projectId}.supabase.co/functions/v1/make-server-a278ea32/setup-admin`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${publicAnonKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          password,
-          name
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      const data = await response.json();
-
-      if (data.success) {
-        console.log('[useAdmin] Admin setup successful:', data);
-        // Reset check status to allow re-checking
-        lastCheckedUserIdRef.current = null;
-        setIsInitialized(false);
-        return {
-          success: true,
-          admin: data.admin,
-          credentials: data.credentials,
-          message: data.message
-        };
-      } else {
-        throw new Error(data.error || 'Failed to setup admin');
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        console.error('[useAdmin] Admin setup request was aborted due to timeout');
-        const errorMessage = 'Request timeout - please try again';
-        setError(errorMessage);
-        return {
-          success: false,
-          error: errorMessage
-        };
-      } else {
-        console.error('[useAdmin] Error setting up admin:', err);
-        const errorMessage = err instanceof Error ? err.message : 'Failed to setup admin';
-        setError(errorMessage);
-        return {
-          success: false,
-          error: errorMessage
-        };
-      }
-    } finally {
-      setLoading(false);
-      checkInProgressRef.current = false;
-    }
-  }, []);
-
   // Check admin status when user changes, but only once per user session
   useEffect(() => {
     // Only check if we haven't checked for this user yet
@@ -244,7 +170,6 @@ export function useAdmin() {
     loading,
     error,
     checkAdminStatus,
-    setupAdmin,
     isInitialized,
   };
 }

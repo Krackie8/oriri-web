@@ -16,7 +16,6 @@ import {
   BugIcon,
   RotateCcwIcon
 } from 'lucide-react';
-import AdminSetupModal from './AdminSetupModal';
 import ErrorBoundary from './ErrorBoundary';
 import DebugUtils from '../utils/debugUtils';
 import { Slider } from './ui/slider';
@@ -47,7 +46,6 @@ function SettingsContent({ onBack }: SettingsScreenProps) {
   const [language, setLanguage] = useState('en');
   const [downloadQuality, setDownloadQuality] = useState('medium');
   const [wifiOnly, setWifiOnly] = useState(true);
-  const [showAdminSetup, setShowAdminSetup] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [debugMode, setDebugMode] = useState(false);
 
@@ -454,19 +452,6 @@ function SettingsContent({ onBack }: SettingsScreenProps) {
               Terms of Service
             </Button>
 
-            {/* Admin-only: Setup Admin Account */}
-            {isAdmin && (
-              <ErrorBoundary>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start gap-3 border-primary/30 hover:border-primary hover:bg-primary/5"
-                  onClick={() => setShowAdminSetup(true)}
-                >
-                  <CrownIcon className="w-4 h-4 text-primary" />
-                  Setup Admin Account
-                </Button>
-              </ErrorBoundary>
-            )}
           </div>
         </div>
 
@@ -535,13 +520,6 @@ function SettingsContent({ onBack }: SettingsScreenProps) {
         </div>
       </div>
 
-      {/* Admin Setup Modal */}
-      <ErrorBoundary>
-        <AdminSetupModal 
-          open={showAdminSetup}
-          onOpenChange={setShowAdminSetup}
-        />
-      </ErrorBoundary>
     </div>
   );
 }
