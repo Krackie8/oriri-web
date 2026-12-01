@@ -1,4 +1,4 @@
-/** 1 · Homepage: Ren's four pillars (small, free), then Bestie the app. */
+/** 1 · Homepage, check-in first: hero, Ren's note, how it works, her favourites, upcoming meetups, then a closing call to plan your day. */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
@@ -15,13 +15,14 @@ import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
 
 export default function HomeScreen() {
+  const upcoming = useUpcoming();
   return (
     <>
       <Hero />
       <RenNote />
       <HowItWorks />
-      <Directory />
-      <UpcomingMeetups />
+      <Directory upcoming={upcoming} />
+      <UpcomingMeetups rows={upcoming} />
       <PlumBand />
     </>
   );
@@ -45,7 +46,7 @@ function Hero() {
           <Link
             to={withUtm('/plan/inputs')}
             onClick={() => ctaClick('Plan my day, free', 'hero')}
-            className="mt-8 flex h-[52px] w-full items-center justify-center rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#6B5C51]"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-wb-ink mt-8 flex h-[52px] w-full items-center justify-center rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#6B5C51]"
           >
             Plan my day, free
           </Link>
@@ -53,7 +54,7 @@ function Hero() {
           <a
             href="#guide"
             onClick={() => ctaClick('Browse favourites', 'hero')}
-            className="mx-auto mt-4 block w-fit text-[15px] text-white/90 underline underline-offset-4"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-wb-ink mx-auto mt-4 block w-fit rounded-sm text-[15px] text-white/90 underline underline-offset-4"
           >
             Or browse Ren’s favourite places
           </a>
@@ -329,7 +330,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
  * Compact directory: four pillar icons on one seamless band, and the
  * names for the chosen pillar. Free, and short, so Bestie is a quick scroll away.
  */
-function Directory() {
+function Directory({ upcoming }: { upcoming: EventRow[] | null }) {
   const { places, failed, retry } = usePlaces();
   const [pillar, setPillar] = useState<PillarName>('Move');
   const info = PILLAR_INFO[pillar];
@@ -393,7 +394,7 @@ function Directory() {
             <p className="py-4 text-[15px] text-wb-soft">My favourites are coming soon.</p>
           )
           )}
-          {pillar === 'Meetup' ? <MeetupEvents /> : <div className="pb-2" />}
+          {pillar === 'Meetup' ? <EventList rows={upcoming} /> : <div className="pb-2" />}
         </div>
         <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
           Plan my day, free
@@ -405,7 +406,10 @@ function Directory() {
 
 /** Inside Meet up: upcoming Stepsisters meetups and events from the admin calendar. */
 export function MeetupEvents() {
-  const rows = useUpcoming();
+  return <EventList rows={useUpcoming()} />;
+}
+
+function EventList({ rows }: { rows: EventRow[] | null }) {
   if (!rows || !rows.length) return <div className="pb-2" />;
   return (
     <div className="border-t border-wb-sand/70 pb-2 pt-4">
@@ -454,8 +458,7 @@ function HowItWorks() {
 }
 
 /** Upcoming Stepsisters walks and events. Renders nothing when there are none. */
-function UpcomingMeetups() {
-  const rows = useUpcoming();
+function UpcomingMeetups({ rows }: { rows: EventRow[] | null }) {
   if (!rows || !rows.length) return null;
   return (
     <Screen className="pt-14">
