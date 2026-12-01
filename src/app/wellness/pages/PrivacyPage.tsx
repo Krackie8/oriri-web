@@ -33,6 +33,11 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           finish a whole Day plan. Nothing is sent unless you say yes. You can switch it off any time in your Profile.
         </p>
         <p>
+          <strong className="font-medium text-wb-ink">If you join through a friend’s invite link</strong>, we record that she invited you, so she
+          can see how many women joined through her link. She sees a number, never your name. If either of you deletes her account, the record
+          goes too.
+        </p>
+        <p>
           <strong className="font-medium text-wb-ink">Your checklist progress</strong> is saved only in your own browser, not on our servers.
         </p>
         <p>
