@@ -47,9 +47,9 @@ function Hero() {
           <p className="text-[14px] font-medium uppercase tracking-[0.18em] text-white/80">Wellness Bestie by ORIRI</p>
           <h1 className="mt-4 text-[28px] leading-[1.1] text-white min-[390px]:text-[31px]">
             <span className="block">Your day,</span>
-            <span className="block">planned in 2 minutes</span>
+            <span className="block">curated by Bestie</span>
           </h1>
-          <p className="mt-3 text-[17px] leading-relaxed text-white/90">Tell Bestie your energy, time and budget. Get a Move, Meal, Mindset and Meet up that fit.</p>
+          <p className="mt-3 text-[17px] leading-relaxed text-white/90">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
           <Link
             to={withUtm('/plan/inputs')}
             onClick={() => ctaClick('Plan my day, free', 'hero')}
