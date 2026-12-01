@@ -11,10 +11,14 @@
  *   the latest row per purpose wins.
  * - Joining twice changes nothing.
  * - Her earlier Free day lead (same email) is marked joined. That is best-effort: it never blocks joining.
+ * - If she arrived through an invite link (`ref`, DEC-032), the owner of that active code is credited once.
+ *   Her own code, a revoked code, an unknown code or junk credits no one. Also best-effort.
  *
  * No Deno or network code here, so vitest drives it with the in-memory store.
  * The Postgres store lives in index.tsx.
  */
+
+import { normaliseRef, type InviteRow } from './invites.ts'
 
 /** Same list, same order as DUBAI_AREAS in src/app/wellness/content.ts (a test keeps them equal). */
 export const HOME_AREAS = [
@@ -106,6 +110,10 @@ export interface JoinStore {
   latestConsents(memberId: string): Promise<{ purpose: ConsentPurpose; granted: boolean }[]>
   /** Appends rows; never updates or deletes. */
   addConsents(rows: ConsentRow[]): Promise<void>
+  /** The Member who owns this code, or null. Active codes only: a revoked code has no owner here. */
+  codeOwner(code: string): Promise<string | null>
+  /** Credits an invite. Does nothing when she is already credited. */
+  addInvite(row: InviteRow): Promise<void>
 }
 
 export type SetChoiceOutcome = { outcome: 'saved'; choices: ConsentChoices } | { outcome: 'notJoined' } | { outcome: 'invalid'; message: string }
@@ -175,6 +183,16 @@ export async function join(
     return { outcome: 'alreadyJoined', member: view(winner ?? member) }
   }
 
+  try {
+    const ref = normaliseRef(body.ref)
+    const inviter = ref ? await store.codeOwner(ref) : null
+    if (ref && inviter && inviter !== user.id) {
+      await store.addInvite({ invitee_id: user.id, inviter_id: inviter, code: ref, joined_at: at })
+    }
+  } catch (e) {
+    console.log(`join: could not credit invite for member ${user.id}: ${e}`)
+  }
+
   const email = (user.email ?? '').trim().toLowerCase()
   if (email) {
     try {
@@ -216,13 +234,24 @@ export async function setChoice(store: JoinStore, memberId: string, input: unkno
 }
 
 /** In-memory store for tests. */
-export function createMemoryJoinStore(opts: { freeDayLeads?: string[]; failLeadMark?: boolean } = {}) {
+export function createMemoryJoinStore(
+  opts: {
+    freeDayLeads?: string[]
+    failLeadMark?: boolean
+    codes?: { code: string; member_id: string; revoked?: boolean }[]
+    failInvite?: boolean
+    /** Pass the array of a memory invite store to share it. */
+    invites?: InviteRow[]
+  } = {},
+) {
   const members = new Map<string, MemberRow>()
   const consents: ConsentRow[] = []
   const leads = new Set(opts.freeDayLeads ?? [])
   const joinedLeads: { email: string; memberId: string; joinedAt: string }[] = []
-  const store: JoinStore & { members: typeof members; consents: typeof consents; joinedLeads: typeof joinedLeads } = {
+  const invites: InviteRow[] = opts.invites ?? []
+  const store: JoinStore & { members: typeof members; consents: typeof consents; joinedLeads: typeof joinedLeads; invites: typeof invites } = {
     members,
+    invites,
     consents,
     joinedLeads,
     async getMember(id) {
@@ -245,6 +274,13 @@ export function createMemoryJoinStore(opts: { freeDayLeads?: string[]; failLeadM
     },
     async addConsents(rows) {
       consents.push(...rows)
+    },
+    async codeOwner(code) {
+      return (opts.codes ?? []).find((c) => c.code === code && !c.revoked)?.member_id ?? null
+    },
+    async addInvite(row) {
+      if (opts.failInvite) throw new Error('db down')
+      if (!invites.some((i) => i.invitee_id === row.invitee_id)) invites.push(row)
     },
   }
   return store
