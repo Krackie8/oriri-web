@@ -53,9 +53,11 @@ export const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 
 
 /**
  * The link sent with a shared Status: Bestie on the live site, tagged so shares show up in analytics.
- * It names no Member and opens nothing of hers; crediting her for who joins is its own ticket.
+ * With her invite code it also carries `ref`, so she is credited for who joins (DEC-032). The code is random
+ * and names nothing of hers.
  */
-export const SHARE_LINK = 'https://www.oriri.me/bestie?utm_source=status_share&utm_medium=share&utm_campaign=status'
+export const shareLink = (code?: string) =>
+  `https://www.oriri.me/bestie?utm_source=status_share&utm_medium=share&utm_campaign=status${code ? `&ref=${code}` : ''}`
 
-export const shareText = (statusName: string) =>
-  `I’m now ${withArticle(statusName)} on Oriri. Bestie plans my day around my energy, time and budget. Try it free: ${SHARE_LINK}`
+export const shareText = (statusName: string, code?: string) =>
+  `I’m now ${withArticle(statusName)} on Oriri. Bestie plans my day around my energy, time and budget. Try it free: ${shareLink(code)}`

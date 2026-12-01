@@ -4,7 +4,7 @@
  * Anyone else sees the sign-in page.
  */
 import React, { useEffect, useState } from 'react';
-import { functionClient, type Profile } from '../functionClient';
+import { functionClient, type InviteView, type Profile } from '../functionClient';
 import type { Result } from '../functionClient/types';
 import type { ProfileOutcome } from '../functionClient';
 import GuestProfilePage from '../pages/GuestProfilePage';
@@ -17,6 +17,7 @@ import { CHART_AXES, PILLAR_LABEL, profileScreen, toNextLine } from './progressV
 import { Flame } from 'lucide-react';
 import { streakLine } from '../bestie/morningView';
 import { YourChoices } from './Choices';
+import { Invite } from './Invite';
 
 export default function ProfilePage() {
   const [r, setR] = useState<Result<ProfileOutcome> | null>(null);
@@ -43,6 +44,14 @@ export default function ProfilePage() {
 const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric' });
 
 function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSignedOut: () => void }) {
+  const [invite, setInvite] = useState<InviteView | null>(null);
+  useEffect(() => {
+    let live = true;
+    functionClient.member.invite().then((x) => live && x.ok && setInvite(x.data));
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <Screen className="pb-16">
       <div className="pt-16">
@@ -84,7 +93,8 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         ))}
       </ul>
 
-      <ShareStatus name={p.status.name} levels={p.levels} className="mt-6" />
+      <ShareStatus name={p.status.name} levels={p.levels} code={invite?.code} className="mt-6" />
+      {invite && <Invite invite={invite} onChange={setInvite} className="mt-8" />}
 
       {p.moments.length > 0 && (
         <section className="mt-8" aria-labelledby="wb-moments">

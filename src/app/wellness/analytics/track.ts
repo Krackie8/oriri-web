@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { getConsent, isDebug, trackersReady } from './consent';
 import { sourceLabel } from './utm';
+import { withoutInviteRef } from '../join/inviteRef';
 
 type Params = Record<string, string | number | boolean | undefined>;
 
@@ -20,7 +21,7 @@ export function track(name: string, params: Params = {}) {
 export function trackPageView(title: string) {
   if (getConsent() !== 'granted' || !trackersReady()) return;
   window.gtag?.('event', 'page_view', {
-    page_location: window.location.href, // keeps utm_* in the URL for attribution
+    page_location: withoutInviteRef(window.location.href), // keeps utm_* in the URL for attribution
     page_path: window.location.pathname,
     page_title: title,
     wb_source: sourceLabel(),

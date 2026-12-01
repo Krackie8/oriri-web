@@ -129,6 +129,52 @@ describe('join', () => {
   })
 })
 
+describe('join credits the invite (DEC-032)', () => {
+  const CODE = 'abcdefgh23'
+  const codes = [{ code: CODE, member_id: 'inviter-1' }]
+
+  it('credits the owner of an active code, with the code and the Join time', async () => {
+    const store = createMemoryJoinStore({ codes })
+    const r = await join(store, ME, { ...valid, ref: CODE }, NOW)
+    expect(r.outcome).toBe('joined')
+    expect(store.invites).toEqual([{ invitee_id: 'u-1', inviter_id: 'inviter-1', code: CODE, joined_at: NOW.toISOString() }])
+  })
+
+  it('cleans up a code in messy case and spacing', async () => {
+    const store = createMemoryJoinStore({ codes })
+    await join(store, ME, { ...valid, ref: ' ABCDEFGH23 ' }, NOW)
+    expect(store.invites).toEqual([{ invitee_id: 'u-1', inviter_id: 'inviter-1', code: CODE, joined_at: NOW.toISOString() }])
+  })
+
+  it.each([
+    ['her own code', [{ code: CODE, member_id: 'u-1' }], CODE],
+    ['a revoked code', [{ code: CODE, member_id: 'inviter-1', revoked: true }], CODE],
+    ['an unknown code', codes, 'zzzzzzzzzz'],
+    ['something that is not a code', codes, '<script>'],
+  ])('credits no one for %s, and she still joins', async (_name, known, ref) => {
+    const store = createMemoryJoinStore({ codes: known })
+    const r = await join(store, ME, { ...valid, ref }, NOW)
+    expect(r.outcome).toBe('joined')
+    expect(store.invites).toEqual([])
+  })
+
+  it('credits no one when she has already joined', async () => {
+    const store = createMemoryJoinStore({ codes })
+    await join(store, ME, valid, NOW)
+    const r = await join(store, ME, { ...valid, ref: CODE }, NOW)
+    expect(r.outcome).toBe('alreadyJoined')
+    expect(store.invites).toEqual([])
+  })
+
+  it('still joins her when crediting the invite fails', async () => {
+    const store = createMemoryJoinStore({ codes, failInvite: true })
+    const r = await join(store, ME, { ...valid, ref: CODE }, NOW)
+    expect(r.outcome).toBe('joined')
+    expect(store.members.has('u-1')).toBe(true)
+    expect(store.invites).toEqual([])
+  })
+})
+
 describe('memberOf', () => {
   it('is null before she joins, and her Member after', async () => {
     const store = createMemoryJoinStore()

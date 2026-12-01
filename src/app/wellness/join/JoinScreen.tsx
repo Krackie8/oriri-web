@@ -16,6 +16,7 @@ import { LOCALE } from '../bestie/config';
 import { formSubmit } from '../analytics/track';
 import { getUtm } from '../analytics/utm';
 import { JOIN_BOXES } from './consents';
+import { JOIN_INVITE_LINE, clearInviteRef, readInviteRef } from './inviteRef';
 import { joinRedirectUrl } from './redirect';
 import { afterJoin as landing } from './afterJoin';
 
@@ -69,7 +70,7 @@ function SignIn() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const redirectTo = joinRedirectUrl(window.location.origin);
+  const redirectTo = joinRedirectUrl(window.location.origin, readInviteRef());
 
   const magicLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,6 +154,7 @@ function Details({ onJoined }: { onJoined: () => void }) {
   const [consents, setConsents] = useState({ terms: false, bestie: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ref] = useState(() => readInviteRef());
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,11 +163,12 @@ function Details({ onJoined }: { onJoined: () => void }) {
     if (!consents.terms) return setError('Please accept the terms to join.');
     setBusy(true);
     setError('');
-    const r = await functionClient.member.join({ adult, homeArea, instagram, consents });
+    const r = await functionClient.member.join({ adult, homeArea, instagram, consents, ...(ref ? { ref } : {}) });
     setBusy(false);
     if (!r.ok) return setError(r.error.message || 'Something went wrong. Please try again.');
     if (r.data.outcome === 'invalid') return setError(r.data.message);
     if (r.data.outcome === 'signedOut') return setError('Your sign-in expired. Please refresh and sign in again.');
+    clearInviteRef();
     if (r.data.outcome === 'joined') {
       // Keeps the Free day conversion events Ren's reports and ads count, now fired when she actually joins.
       const utm = getUtm();
@@ -179,6 +182,7 @@ function Details({ onJoined }: { onJoined: () => void }) {
   return (
     <Card as="section" className="mt-6 p-6">
       <h2 className="text-[24px]">Almost in</h2>
+      {ref && <p className="mt-2 text-[14px] leading-relaxed text-wb-soft">{JOIN_INVITE_LINE}</p>}
       <form onSubmit={submit} noValidate className="mt-4">
         <label className="flex cursor-pointer items-start gap-3">
           <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} className="peer sr-only" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartPoints, levelUpLine, profileScreen, shareMethod, shareText, toNextLine, withArticle, CHART_AXES, SHARE_LINK } from './progressView'
+import { chartPoints, levelUpLine, profileScreen, shareMethod, shareText, toNextLine, withArticle, CHART_AXES, shareLink } from './progressView'
 
 const L = (move: number, meal: number, mindset: number, meet_up: number) => ({ move, meal, mindset, meet_up })
 
@@ -60,11 +60,20 @@ describe('withArticle', () => {
 
 describe('the join link that goes with a shared Status', () => {
   it('points at Bestie on the live site, tagged so a share shows up in analytics, with nothing about her', () => {
-    const u = new URL(SHARE_LINK)
+    const u = new URL(shareLink())
     expect(u.origin + u.pathname).toBe('https://www.oriri.me/bestie')
     expect(Object.fromEntries(u.searchParams)).toEqual({ utm_source: 'status_share', utm_medium: 'share', utm_campaign: 'status' })
   })
+  it('without a code it is the plain link', () => {
+    expect(shareLink()).toBe('https://www.oriri.me/bestie?utm_source=status_share&utm_medium=share&utm_campaign=status')
+  })
+  it('with her code it carries ref', () => {
+    expect(shareLink('abcdefgh23')).toBe('https://www.oriri.me/bestie?utm_source=status_share&utm_medium=share&utm_campaign=status&ref=abcdefgh23')
+  })
   it('the share text names her Status and carries the link', () => {
-    expect(shareText('Iconic Balanced')).toBe(`I’m now an Iconic Balanced on Oriri. Bestie plans my day around my energy, time and budget. Try it free: ${SHARE_LINK}`)
+    expect(shareText('Iconic Balanced')).toBe(`I’m now an Iconic Balanced on Oriri. Bestie plans my day around my energy, time and budget. Try it free: ${shareLink()}`)
+  })
+  it('the share text ends with the ref link when she has a code', () => {
+    expect(shareText('Mover', 'abcdefgh23').endsWith(shareLink('abcdefgh23'))).toBe(true)
   })
 })

@@ -14,6 +14,15 @@ export interface JoinInput {
   instagram?: string
   /** The two Join boxes (DEC-029): `bestie` is "Make Bestie mine". Marketing is asked later. */
   consents: { terms: boolean; bestie: boolean }
+  /** The invite code she arrived through, if any. */
+  ref?: string
+}
+
+/** Her own invite (DEC-032): the code, the link to share, and how many women joined through it. */
+export interface InviteView {
+  code: string
+  link: string
+  joined: number
 }
 
 /** Her choices after Join. Null: no answer yet (for marketing, "not asked yet"). */
@@ -68,6 +77,16 @@ export function createMember(core: Core) {
       if (r.ok) return { ok: true, data: r.data.member ? { outcome: 'member', member: r.data.member } : { outcome: 'notJoined' } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       return r
+    },
+
+    async invite(): Promise<Result<InviteView>> {
+      const r = await core.request<{ invite: InviteView }>('GET', '/bestie/invite')
+      return r.ok ? { ok: true, data: r.data.invite } : r
+    },
+
+    async resetInvite(): Promise<Result<InviteView>> {
+      const r = await core.request<{ invite: InviteView }>('POST', '/bestie/invite/reset')
+      return r.ok ? { ok: true, data: r.data.invite } : r
     },
   }
 }

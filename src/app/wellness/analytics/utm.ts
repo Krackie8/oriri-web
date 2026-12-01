@@ -11,6 +11,8 @@
  * application, which the applicant consents to.
  */
 
+import { withoutInviteRef } from '../join/inviteRef';
+
 export const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
 type UtmKey = (typeof UTM_KEYS)[number];
 export type Utm = Partial<Record<UtmKey, string>>;
@@ -68,7 +70,7 @@ export function captureAttribution() {
       sessionStorage.setItem(
         SESSION,
         JSON.stringify({
-          landing_page: window.location.pathname + window.location.search,
+          landing_page: withoutInviteRef(window.location.pathname + window.location.search),
           referrer: document.referrer || '',
         }),
       );

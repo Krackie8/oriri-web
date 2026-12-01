@@ -6,6 +6,7 @@ import { nativeFetch } from '../../utils/sameOriginFetch'
 import { supabase } from '../../utils/supabase/client'
 import { projectId, publicAnonKey } from '../../utils/supabase/info'
 import { getAttribution, sourceLabel } from '../analytics/utm'
+import { withoutInviteRef } from '../join/inviteRef'
 import { localDay } from '../bestie/state'
 import { createFunctionClient } from './client'
 import { createHttpTransport } from './httpTransport'
@@ -28,7 +29,7 @@ export const functionClient = createFunctionClient({
     attribution: getAttribution,
     sourceLabel,
     localDay: () => localDay(),
-    pageUrl: () => window.location.href,
+    pageUrl: () => withoutInviteRef(window.location.href),
     now: () => new Date(),
   },
 })
@@ -37,6 +38,6 @@ export { createFunctionClient } from './client'
 export type { FunctionClient, FunctionClientEnv } from './client'
 export type { Result, FunctionError, Transport } from './types'
 export type { FreeDayClaim, ClaimOutcome } from './freeDay'
-export type { JoinInput, JoinOutcome, MeOutcome, Member, ConsentPurpose, ConsentChoices, ConsentChoice, ChoicesOutcome } from './member'
+export type { InviteView, JoinInput, JoinOutcome, MeOutcome, Member, ConsentPurpose, ConsentChoices, ConsentChoice, ChoicesOutcome } from './member'
 export type { CheckInInput, CheckInOutcome, TodayOutcome, OptionsOutcome, ChangeOutcome as SuggestionChange, SwapOption, DayPlan as ServerDayPlan, Suggestion as ServerSuggestion } from './bestie'
 export type { CompleteOutcome, UndoOutcome, PhotoOutcome, JournalEntry, JournalOutcome, RefusalReason, Progress, Profile, ProfileOutcome, StatusView, PillarNumbers, Tier, MorningCard, MorningOutcome, StreakView } from './bestie'
