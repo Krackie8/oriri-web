@@ -66,9 +66,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: 'Where it is stored',
     body: (
       <p>
-        Your data is stored outside the UAE. Members’ data, waitlist sign-ups and free-day requests are kept in our database (Supabase), hosted
-        in the European Union (Stockholm, Sweden). Waitlist sign-ups and free-day requests are also kept in a private Google Sheet that only the
-        ORIRI team can access.
+        Your data is stored securely outside the UAE, with a trusted cloud provider. Only the ORIRI team can access it.
         Analytics data is processed by Google and Microsoft under their own privacy terms.
       </p>
     ),
