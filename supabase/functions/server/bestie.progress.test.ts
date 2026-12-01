@@ -119,7 +119,7 @@ describe('profile', () => {
     expect(r.profile.levels30).toEqual({ move: 1, meal: 5, mindset: 1, meet_up: 1 })
     expect(r.profile.points.meal).toBe(300)
     expect(r.profile.nextAt).toEqual({ move: 80, meal: 450, mindset: 80, meet_up: 30 })
-    expect(r.profile.status).toEqual({ shape: 'meal', tier: 'glowing', name: 'Glowing Clean Eater' })
+    expect(r.profile.status).toEqual({ shape: 'meal', tier: 'glowing', name: 'Glowing Nourisher' })
   })
 
   it('a new Member is Rising Balanced at Level 1 everywhere', async () => {
@@ -137,7 +137,7 @@ describe('profile', () => {
     store.levelRows.push({ id: 2, member_id: 'm1', kind: 'status', pillar: null, level: null, status_shape: 'meal+meet_up', status_tier: 'glowing', reached_at: '2026-11-10T08:00:00.000Z' })
     const r = await profile(store, MEMBER, dubai('09:00'))
     if (r.outcome !== 'profile') throw new Error(r.outcome)
-    expect(r.profile.moments.map((m) => m.name)).toEqual(['Glowing Table Setter', 'Glowing Clean Eater'])
+    expect(r.profile.moments.map((m) => m.name)).toEqual(['Glowing Table Setter', 'Glowing Nourisher'])
     expect((await profile(store, { id: 'nobody' }, dubai('09:00'))).outcome).toBe('notJoined')
   })
 })

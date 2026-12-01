@@ -54,7 +54,7 @@ describe('profileScreen: what /profile shows for each reply', () => {
 describe('withArticle', () => {
   it('uses "an" before a vowel', () => {
     expect(withArticle('Iconic Balanced')).toBe('an Iconic Balanced')
-    expect(withArticle('Glowing Clean Eater')).toBe('a Glowing Clean Eater')
+    expect(withArticle('Glowing Nourisher')).toBe('a Glowing Nourisher')
   })
 })
 
