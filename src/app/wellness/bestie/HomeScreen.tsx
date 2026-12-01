@@ -4,8 +4,10 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
-import { Eyebrow, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
+import { Eyebrow, Photo, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
+import { PILLARS } from './picks';
 import type { PillarKey } from './picks';
+import renPhoto from '../../../assets/ren.jpg';
 import { cardClick, ctaClick } from '../analytics/track';
 import { countPlaceClick } from '../analytics/firstParty';
 import { sourceLabel, withUtm } from '../analytics/utm';
@@ -29,6 +31,9 @@ export default function HomeScreen() {
     </>
   );
 }
+
+const PILLAR_PHOTO = Object.fromEntries(PILLARS.map((p) => [p.key, p.image])) as Record<PillarKey, string>;
+const WALK_PHOTO = PILLARS.find((p) => p.key === 'meetup')!.picks.find((k) => k.title === 'Stepsisters sunset walk')!.image;
 
 const HERO_PHOTO = unsplash('1747239685045-fcbcf98985db', 1200, 1500);
 
@@ -72,9 +77,7 @@ function RenNote() {
     <section className="bg-wb-shell py-10">
       <Screen>
         <div className="flex items-start gap-4">
-          <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-wb-plum font-wb-serif text-[24px] text-white">
-            R
-          </span>
+          <img src={renPhoto} alt="Ren" width={72} height={72} className="h-[72px] w-[72px] shrink-0 rounded-full object-cover" />
           <div className="min-w-0 flex-1">
             <p className="text-[22px] leading-snug text-wb-plum" style={{ fontFamily: 'var(--font-wb-hand)' }}>
               I built Bestie to plan the day I wish someone had planned for me.
@@ -369,7 +372,8 @@ function Directory() {
         </div>
 
         <div className="mt-6 rounded-[14px] bg-wb-shell px-5 pt-4" role="tabpanel">
-          <p className="text-[14px] text-wb-taupe">
+          <Photo src={PILLAR_PHOTO[info.key]} w={800} h={450} className="mt-4 aspect-[16/9] w-full rounded-[12px]" />
+          <p className="mt-4 text-[14px] text-wb-taupe">
             {info.covers}
           </p>
           {places === null ? (
@@ -437,6 +441,15 @@ function HowItWorks() {
       <Screen className="pt-14">
         <Eyebrow className="text-center">How it works</Eyebrow>
         <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Check in. Get your day. Tick it off.</h2>
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          {PILLARS.map((p) => (
+            <div key={p.key} className="relative aspect-square overflow-hidden rounded-[16px]">
+              <Photo src={p.image} w={400} h={400} className="absolute inset-0 h-full w-full" />
+              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+              <span className="absolute bottom-3 left-3 font-wb-serif text-[16px] uppercase text-white">{p.key === 'meetup' ? 'Meet up' : p.name}</span>
+            </div>
+          ))}
+        </div>
         <ol className="mt-6 space-y-3">
           {STEPS.map((st, n) => (
             <li key={st.title} className="flex items-start gap-4 rounded-[14px] bg-wb-stone px-5 py-5">
@@ -467,6 +480,7 @@ function UpcomingMeetups({ rows }: { rows: EventRow[] | null }) {
       <Eyebrow className="text-center">Meet up</Eyebrow>
       <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
       <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events, free to join.</p>
+      <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[16px]" />
       <div className="mt-6 rounded-[14px] bg-wb-shell px-5 py-2">
         <ul className="divide-y divide-wb-sand/70">
           {rows.map((r) => (
@@ -520,8 +534,10 @@ function StickyPlanBar() {
 
 function PlumBand() {
   return (
-    <section id="plan-band" className="mt-12 bg-wb-plum py-14 text-wb-paper">
-      <Screen>
+    <section id="plan-band" className="relative mt-12 overflow-hidden bg-wb-plum py-14 text-wb-paper">
+      <img src={unsplash(PILLAR_PHOTO.meetup, 800, 600)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      <div aria-hidden className="absolute inset-0 bg-wb-plum/85" />
+      <Screen className="relative">
         <Sparkles className="mx-auto h-6 w-6 text-[#E9D9C8]" strokeWidth={1.4} />
         <h2 className="mt-3 text-center text-[30px] leading-[1.1] text-white">
           Free,
