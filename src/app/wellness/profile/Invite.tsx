@@ -3,10 +3,10 @@
  * Resetting replaces the code; the old link stops working, and women who already joined stay counted.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy } from 'lucide-react';
+import { Share2 } from 'lucide-react';
 import { functionClient, type InviteView } from '../functionClient';
 import { PillButton } from '../bestie/kit';
-import { joinedLine, RESET_WARNING } from './inviteView';
+import { INVITE_COPY as C, joinedLine, RESET_WARNING } from './inviteView';
 
 export function Invite({ invite, onChange, className }: { invite: InviteView; onChange: (v: InviteView) => void; className?: string }) {
   const [note, setNote] = useState<string | null>(null);
@@ -16,7 +16,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
   const resetRef = useRef<HTMLButtonElement>(null);
   const wasConfirming = useRef(false);
 
-  // Keyboard users: focus moves into the confirm when it opens and back to "Reset link" when it closes.
+  // Keyboard users: focus moves into the confirm when it opens and back to "Get a new link" when it closes.
   useEffect(() => {
     if (confirming) cancelRef.current?.focus();
     else if (wasConfirming.current) resetRef.current?.focus();
@@ -27,14 +27,14 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
     setNote(null);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'Try Bestie on Oriri', url: invite.link });
+        await navigator.share({ title: C.shareTitle, text: C.shareText, url: invite.link });
         return;
       } catch (e) {
         if ((e as Error)?.name === 'AbortError') return;
       }
     }
     const ok = await navigator.clipboard?.writeText(invite.link).then(() => true, () => false);
-    setNote(ok ? 'Copied.' : `Copy this link to share it: ${invite.link}`);
+    setNote(ok ? C.copied : C.copyFallback(invite.link));
   };
 
   const reset = async () => {
@@ -48,18 +48,18 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
       return;
     }
     setConfirming(false);
-    setNote('Couldn’t reset your link. Please try again.');
+    setNote(C.resetFailed);
   };
 
   return (
     <section className={className} aria-labelledby="wb-invite">
       <h2 id="wb-invite" className="text-[22px] text-wb-ink">
-        Invite a friend
+        {C.heading}
       </h2>
-      <p className="mt-3 break-all text-[16px] text-wb-ink">{invite.link}</p>
+      <p className="mt-3 text-[16px] leading-relaxed text-wb-ink">{C.intro}</p>
       <div className="mt-3">
         <PillButton onClick={() => void copy()} tone="outline" size="md">
-          <Copy className="h-4 w-4" strokeWidth={1.6} aria-hidden /> Copy link
+          <Share2 className="h-4 w-4" strokeWidth={1.6} aria-hidden /> {C.share}
         </PillButton>
       </div>
       <p className="mt-3 text-[15px] text-wb-soft">{joinedLine(invite.joined)}</p>
@@ -80,7 +80,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
               onClick={() => void reset()}
               className="rounded text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold disabled:opacity-50"
             >
-              {busy ? 'Resetting…' : 'Confirm'}
+              {busy ? C.making : C.confirmNew}
             </button>
             <button
               ref={cancelRef}
@@ -89,7 +89,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
               onClick={() => setConfirming(false)}
               className="rounded text-[15px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold disabled:opacity-50"
             >
-              Cancel
+              {C.keep}
             </button>
           </div>
         </div>
@@ -103,7 +103,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
           }}
           className="mt-3 rounded py-2 text-[14px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold"
         >
-          Reset link
+          {C.newLink}
         </button>
       )}
     </section>
