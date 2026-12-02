@@ -105,14 +105,16 @@ export function Chip({
   children: React.ReactNode;
   selected: boolean;
   onClick: () => void;
-  role?: 'checkbox' | 'radio';
+  role?: 'checkbox' | 'radio' | 'tab';
   className?: string;
 }) {
+  // A tab reports aria-selected; a checkbox or radio reports aria-checked.
+  const state = role === 'tab' ? { 'aria-selected': selected } : { 'aria-checked': selected };
   return (
     <button
       type="button"
       role={role}
-      aria-checked={selected}
+      {...state}
       onClick={onClick}
       className={cx(
         'h-11 whitespace-nowrap rounded-full border px-4 text-[14px] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',

@@ -1,43 +1,37 @@
-/** Homepage: what Bestie looks like on your phone, with callouts around it (InCharge-style). */
+/**
+ * Homepage: a small picture of the Day plan on a phone, in the new look (greeting, Journal date,
+ * four Pillar cards, summary), with readable callouts around it. The phone is decorative and
+ * aria-hidden, so its text may go below 14px; the callouts carry the words.
+ */
 import React from 'react';
-import { Check, Heart, Plus } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { PillarIcon, Screen, cx } from './kit';
 import type { PillarKey } from './picks';
+import { journalDay } from './journalDay';
 
-const DAYS = (() => {
-  const now = new Date();
-  const mon = new Date(now);
-  mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  return Array.from({ length: 5 }, (_, i) => {
-    const d = new Date(mon);
-    d.setDate(mon.getDate() + i);
-    return d;
-  });
-})();
-const todayIdx = Math.min((new Date().getDay() + 6) % 7, 4);
-
-const PLAN: { pillar: PillarKey; title: string; time: string; done?: boolean }[] = [
-  { pillar: 'move', title: 'Reformer Pilates', time: '7:00 AM', done: true },
-  { pillar: 'meal', title: 'Matcha & oats', time: '8:15 AM', done: true },
-  { pillar: 'mindset', title: 'Tea for Two', time: '12:30 PM' },
-  { pillar: 'meetup', title: 'Stepsisters walk', time: '6:00 PM' },
+const PLAN: { pillar: PillarKey; label: string; title: string; minutes: number; done?: boolean }[] = [
+  { pillar: 'move', label: 'Move', title: 'Reformer Pilates', minutes: 50, done: true },
+  { pillar: 'meal', label: 'Meal', title: 'Matcha & oats', minutes: 15, done: true },
+  { pillar: 'mindset', label: 'Mindset', title: 'Tea for Two', minutes: 20 },
+  { pillar: 'meetup', label: 'Meet up', title: 'Stepsisters walk', minutes: 35 },
 ];
+const DONE = PLAN.filter((p) => p.done).length;
 
-const DOT: Record<PillarKey, string> = { move: '#B8A291', meal: '#9DB59A', mindset: '#C9B2C6', meetup: '#D9B79C' };
-
-function Ring({ value, label, pillar }: { value: number; label: string; pillar: PillarKey }) {
-  const r = 17;
-  const c = 2 * Math.PI * r;
+/** The Journal date card: "Today", the weekday, the date, and the seven-part week line. */
+function MiniJournal() {
+  const now = new Date();
+  const todayIdx = (now.getDay() + 6) % 7;
+  const j = journalDay(now, todayIdx, true, DONE, PLAN.length);
   return (
-    <div className="flex flex-1 flex-col items-center rounded-[12px] bg-white px-1 py-2 shadow-[0_2px_8px_-4px_rgba(43,37,34,0.15)]">
-      <div className="relative h-11 w-11">
-        <svg viewBox="0 0 44 44" className="h-11 w-11 -rotate-90" aria-hidden>
-          <circle cx="22" cy="22" r={r} fill="none" stroke="#EFEAE5" strokeWidth="4" />
-          <circle cx="22" cy="22" r={r} fill="none" stroke="#B8A291" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${c * value} ${c}`} />
-        </svg>
-        <PillarIcon pillar={pillar} className="absolute inset-0 m-auto h-4 w-4 text-wb-plum" />
+    <div className="mt-2.5 rounded-[12px] border border-wb-sand bg-wb-shell px-3 pb-2.5 pt-2.5 text-center">
+      <p className="text-[8px] uppercase tracking-[0.14em] text-wb-taupe">{j.tag}</p>
+      <p className="mt-1 font-wb-serif text-[16px] leading-tight text-wb-ink">{j.dayName}</p>
+      <p className="font-wb-serif text-[11px] leading-snug text-wb-soft">{j.dateLine}</p>
+      <div className="mt-2 flex gap-[3px]">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i} className={cx('h-[4px] flex-1 rounded-full', i < todayIdx ? 'bg-wb-sage' : i === todayIdx ? 'bg-wb-plum' : 'bg-wb-sand')} />
+        ))}
       </div>
-      <span className="mt-1 text-[9px] text-wb-taupe">{label}</span>
     </div>
   );
 }
@@ -45,61 +39,45 @@ function Ring({ value, label, pillar }: { value: number; label: string; pillar: 
 /** The phone itself. Purely decorative: the real screens are one tap away. */
 function Phone() {
   return (
-    <div aria-hidden className="relative mx-auto w-[236px] rounded-[40px] border-[7px] border-[#1d1a19] bg-[#1d1a19] shadow-[0_30px_60px_-25px_rgba(43,37,34,0.6)]">
-      <div className="overflow-hidden rounded-[33px] bg-[#FBFAF8]">
-        <div className="mx-auto mt-2 h-[18px] w-[76px] rounded-full bg-[#1d1a19]" />
-        <div className="px-3 pb-3 pt-3">
-          <div className="flex items-center justify-between">
-            <span className="rounded-full border border-[#DDD4CD] px-2.5 py-0.5 text-[9px] uppercase tracking-[0.12em] text-wb-taupe">Today</span>
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EFE9E3] text-[9px] text-wb-plum">L</span>
-          </div>
-          <p className="mt-2 text-[13px] font-medium text-wb-ink" style={{ fontFamily: 'var(--font-wb-serif)' }}>Good morning, Layla</p>
-          <p className="text-[9px] text-wb-taupe">Steady energy · 2 hrs · AED 100</p>
+    <div aria-hidden className="relative mx-auto w-[236px] rounded-[40px] border-[7px] border-wb-ink bg-wb-ink">
+      <div className="overflow-hidden rounded-[33px] bg-wb-paper">
+        <div className="mx-auto mt-2 h-[18px] w-[76px] rounded-full bg-wb-ink" />
+        <div className="px-3 pb-4 pt-3">
+          <p className="font-wb-serif text-[15px] leading-tight text-wb-ink">Good morning, Layla</p>
+          <p className="mt-0.5 text-[9px] text-wb-soft">Steady energy · 2 hrs · AED 100</p>
 
-          <div className="mt-2 grid grid-cols-5 gap-1">
-            {DAYS.map((d, i) => (
-              <div key={i} className={cx('flex flex-col items-center rounded-full py-1.5', i === todayIdx ? 'border border-[#DDD4CD] bg-white' : '')}>
-                <span className="text-[8px] text-wb-taupe">{d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
-                <span className="h-1 w-1 rounded-full bg-[#D9CFC6]" />
-                <span className="text-[11px] text-wb-ink">{d.getDate()}</span>
-              </div>
-            ))}
-          </div>
+          <MiniJournal />
 
-          <div className="mt-2 flex items-center justify-between">
-            <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-wb-taupe">Your day</span>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#E7DED6] text-white">
-              <Plus className="h-3 w-3" strokeWidth={2} />
-            </span>
-          </div>
-          <ul className="mt-1.5 space-y-1.5">
+          <ul className="mt-2.5 space-y-1.5">
             {PLAN.map((p) => (
-              <li key={p.title} className="flex items-center gap-2 rounded-[10px] bg-white px-2.5 py-2 shadow-[0_2px_8px_-4px_rgba(43,37,34,0.15)]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: DOT[p.pillar] }} />
-                <span className={cx('min-w-0 flex-1 truncate text-[10px]', p.done ? 'text-wb-taupe line-through' : 'text-wb-ink')}>{p.title}</span>
-                <span className="text-[9px] text-wb-taupe">{p.time}</span>
-                <span className={cx('flex h-3.5 w-3.5 items-center justify-center rounded-full border', p.done ? 'border-[#B8A291] bg-[#B8A291] text-white' : 'border-[#DDD4CD]')}>
+              <li key={p.title} className={cx('flex items-start gap-2 rounded-[12px] border bg-wb-shell px-2.5 py-2', p.done ? 'border-wb-sage' : 'border-wb-sand')}>
+                <span
+                  className={cx(
+                    'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                    p.done ? 'border-wb-sage bg-wb-sage text-wb-shell' : 'border-wb-gold bg-wb-shell',
+                  )}
+                >
                   {p.done && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-wb-taupe">
+                    <PillarIcon pillar={p.pillar} className="h-2.5 w-2.5 text-wb-plum" />
+                    {p.label} · {p.minutes} min
+                  </span>
+                  <span className={cx('mt-0.5 block truncate font-wb-serif text-[13px] leading-snug', p.done ? 'text-wb-soft' : 'text-wb-ink')}>{p.title}</span>
                 </span>
               </li>
             ))}
           </ul>
 
-          <div className="mt-2 flex gap-1.5">
-            <Ring value={0.75} label="Move" pillar="move" />
-            <Ring value={0.5} label="Meal" pillar="meal" />
-            <Ring value={0.3} label="Mindset" pillar="mindset" />
+          <div className="mt-2.5 rounded-[12px] border border-wb-sand bg-wb-shell px-2.5 py-2">
+            <p className="text-[9px] text-wb-soft">
+              {DONE} of {PLAN.length} done
+            </p>
+            <div className="mt-1.5 h-[4px] overflow-hidden rounded-full bg-wb-stone">
+              <span className="block h-full rounded-full bg-wb-sage" style={{ width: `${(DONE / PLAN.length) * 100}%` }} />
+            </div>
           </div>
-
-          <div className="mt-2 flex items-center gap-2 rounded-[10px] bg-[#EFE9E3] px-2.5 py-2">
-            <Heart className="h-3 w-3 text-wb-plum" strokeWidth={2} />
-            <span className="text-[9px] text-wb-soft">Maya likes reformer too. Say hi?</span>
-          </div>
-        </div>
-        <div className="flex justify-around border-t border-[#EEE9E4] bg-[#F5F3F0] py-2">
-          {(['move', 'meal', 'mindset', 'meetup'] as PillarKey[]).map((k) => (
-            <PillarIcon key={k} pillar={k} className="h-3.5 w-3.5 text-[#C2B5AA]" />
-          ))}
         </div>
       </div>
     </div>
@@ -115,15 +93,12 @@ const CALLOUTS = [
 
 export default function PhoneShowcase() {
   return (
-    <section className="mt-12 bg-[#DDD4CD] py-14">
+    <section className="mt-12 bg-wb-stone py-14">
       <Screen>
         <div className="relative">
           <Phone />
           {CALLOUTS.map((c) => (
-            <p
-              key={c.text}
-              className={cx('absolute w-[150px] rounded-[10px] bg-[#7D6D61] px-3.5 py-3 text-[14px] leading-snug text-white shadow-[0_10px_24px_-14px_rgba(43,37,34,0.6)]', c.pos)}
-            >
+            <p key={c.text} className={cx('absolute w-[150px] rounded-[14px] border border-wb-sand bg-wb-shell px-3.5 py-3 text-[14px] leading-snug text-wb-ink', c.pos)}>
               {c.text}
             </p>
           ))}
