@@ -16,10 +16,10 @@ describe('sign-in code', () => {
 })
 
 describe('signInCopy', () => {
-  it('in the browser, offers the link and mentions the code', () => {
+  it('in the browser, leads with the code and still mentions the link', () => {
     const c = signInCopy(false)
-    expect(c.send).toBe('Email me a link')
-    expect(c.sent('a@example.test')).toContain('Open its link')
+    expect(c.send).toBe('Email me a code')
+    expect(c.sent('a@example.test')).toBe('We sent a code to a@example.test. Type it here, or use the link in the email.')
     expect(c.linkNote).toBeNull()
   })
   it('in the Home Screen app, asks for the code and says the link opens in Safari', () => {
