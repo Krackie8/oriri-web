@@ -29,13 +29,20 @@ These are the rules for any change to Oriri. They hold until a ruling changes th
 - **Ask for as little as possible.** Never ask for a phone number to Join.
 - **Every Suggestion has a follow-through:** a link to find, book, cook, watch or listen, or in-app steps.
 
-## Look: soft mocha, editorial
+## Look: warm journal (Ren, 2026-12-02)
 
-- **Colours, fonts and sizes come from the `wb-*` tokens** in `wellness.css`. Don't hard-code colours on Wellness pages.
-  - The Admin uses the same palette, plus its blush accent `#C98A90` for buttons and focus rings.
-- **Headings** are uppercase Red Hat Display (`font-wb-serif`). **Body and UI** are Figtree. Bodoni Moda is for the ORIRI wordmark only.
-- **No italics anywhere.** The minimum text size is 14px.
-- **Shapes:** pill buttons; cards with a 16–20px radius on a white shell.
+The reference is `design/oriri-revamp-preview.html` (DEC-039). It must never look like the InCharge app: no rows of date pills, no clock-time schedules, no callouts floating round a phone.
+
+- **Colours, fonts and sizes come from the `wb-*` tokens** in `wellness.css` (values in `src/app/wellness/design/palette.ts`). Don't hard-code colours on Wellness pages. `legacyColours.test.ts` fails on the old mocha palette.
+  - Canvas `#F6F1EA`, cards `#FFFDF9` with a 1px `#E7DDCF` line, ink `#342E28`, muted text `#6B5E52`, label text `#7A6655`.
+  - **Rich brown `#6B3F26`** is the one primary: buttons, progress segments, selected tiles and focus rings (`ring-wb-plum`; never the gold).
+  - **Sage `#8B9C7A` means done:** ticked circles, meters, rings and switches that are on. Text on a filled chip uses the deeper sage `#5C6B52`, so it stays readable. The learning card is `#EAEFE4` with `#3F4B37` text.
+  - The Admin uses the same palette, plus its blush accent `#C98A90`.
+- **Headings** are sentence-case Georgia (`font-wb-serif`), weight 400, never uppercase. **Body and UI** are Figtree. The wordmark is "Wellness Bestie" in Georgia over "BY ORIRI". The loader keeps its Bodoni "O".
+- **No italics anywhere.** The minimum text size is 14px. The exceptions are uppercase eyebrow labels (`Eyebrow`, 12px), tab-bar labels (12px), and the decorative phone mock-up, which is `aria-hidden`.
+- **Every text colour passes 4.5:1** against the surface it sits on; `palette.test.ts` checks the core pairs.
+- **Shapes:** pill buttons and chips; cards with an 18px radius and tiles with a 20px radius. A selected tile or chip has a `#EFE6DA` fill and a thin brown ring (`selectedClass`). No shadows or gradients.
+- **One question per screen** in the Check-in (`Tile`, `ProgressBars`, `FooterBar`). The Day plan's date is the **Journal date**: the weekday on one line and the date on the next.
 - **Photos are real photos** (`Photo`). Pillar icons are thin line icons (`PillarIcon`), never emoji.
 - **Mobile first:** content sits in a 390–430px column (`Screen` in `bestie/kit.tsx`). Every screen must work on a phone.
 - **Accessibility:**
