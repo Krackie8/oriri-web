@@ -321,7 +321,7 @@ Changes (no logic changes):
 
 **Files:**
 - Modify: `src/app/wellness/bestie/HomeScreen.tsx`: the hero, Ren's note, the favourites tabs, How it works, Coming up and the closing band.
-- Modify: `src/app/wellness/bestie/PhoneShowcase.tsx`: replace its 24 hard-coded colours with tokens, and its mini Day plan with the new look (Journal date, sage ticks). Keep its text.
+- Modify: `src/app/wellness/bestie/PhoneShowcase.tsx`: **rebuild the phone's screen from scratch** (Khairul, 2026-12-02: today's version looks exactly like the InCharge app). See "PhoneShowcase rebuild" below. Keep the four callout texts and the component's export and props.
 - Modify: `src/app/wellness/components/Chrome.tsx`: `Wordmark`, `SiteHeader`, `SiteFooter`, `CookieBanner`, `StickyCta`.
 - Test: `src/app/wellness/design/legacyColours.test.ts`
 
@@ -337,6 +337,23 @@ Changes:
 - **Ren's note:** a `Card` with Ren's 52px round photo, using the existing asset, on the left, and the quote in 17px Georgia.
 - **Favourites tabs:** `Chip`s with `role="tab"` and the same handlers. Place rows become `Card`s.
 - **How it works:** numbered `Card`s, each with a 34px round number (Primary border and Primary Georgia numeral).
+- **PhoneShowcase rebuild:** the mini phone shows the new Day plan as it looks in `design/oriri-revamp-preview.html`, not the InCharge layout. Remove all of these:
+  - the "TODAY" outline pill;
+  - the row of weekday and date pills with a circled today;
+  - the clock times on each row ("7:00 AM");
+  - the coloured dots per Pillar;
+  - the "+" button;
+  - the three white ring tiles;
+  - every shadow.
+
+  Inside the phone, from top to bottom:
+  - "Good morning, Layla" in Georgia, with "Steady energy · 2 hrs · AED 100" under it;
+  - a small Journal date card: a "Today" eyebrow, the weekday name on one line and "day month" on the next, and the thin seven-part week line (past days sage, today brown);
+  - four suggestion cards, Move, Meal, Mindset and Meet up, with the same titles as today ("Reformer Pilates", "Matcha & oats", "Tea for Two", "Stepsisters walk"). Each card has a sage ticked circle (the first two) or an empty circle, a 9–10px uppercase Pillar label with the duration instead of a clock time (e.g. "MOVE · 50 MIN"), and a Georgia title. Done titles are muted;
+  - a slim summary row: "2 of 4 done", with a sage meter.
+
+  The callouts keep their text and positions, but restyle them: `bg-wb-shell` with a 1px `border-wb-sand`, `text-wb-ink`, a 14px radius, and no shadow. The brown filled bubbles go. The section background becomes `bg-wb-stone`, not the mocha band. Colours come from tokens only. Decorative text inside the phone mock-up may go below 14px, because it is a picture of the app and not readable UI, so mark the phone `aria-hidden` and keep the callouts as the readable text. Update the file's header comment, which currently says "InCharge-style".
+- **Floating "Plan my day, free" button (`StickyCta`):** remove the paper-coloured gradient band behind the button (`bg-gradient-to-t from-wb-paper via-wb-paper/90 to-transparent` and the `pt-6`). Today it shows as a white box with hard edges around the pill over photos and coloured sections. The wrapper becomes transparent and only positions the button, keeping the `fixed inset-x-0 bottom-0`, the side padding, the bottom safe-area padding and the hide/show transition. The pill itself stays solid brown. Add a test in `stickyCta.test.ts` (or a new `chromeClasses.test.ts`, if the class string is extracted into an exported `stickyCtaClass(hidden: boolean)`) asserting that the class string contains no `bg-` and no `from-` class.
 - **Coming up:** each event gets a date tile: `bg-wb-stone rounded-[14px]`, weekday and month as 12px eyebrows, and the day number in 22px Georgia `text-wb-plum`.
 
 - [ ] **Step 1: Write the failing test** `legacyColours.test.ts`:
