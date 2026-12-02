@@ -45,6 +45,13 @@ export type JoinOutcome =
   | { outcome: 'invalid'; message: string }
   | { outcome: 'signedOut' }
 
+/** The browser's push subscription as PushSubscription.toJSON() gives it. */
+export interface ReminderSubscription {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+export type ReminderOutcome = { outcome: 'on' } | { outcome: 'off' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
+
 export type MeOutcome = { outcome: 'member'; member: Member } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 
 export function createMember(core: Core) {
@@ -67,6 +74,31 @@ export function createMember(core: Core) {
     async setChoice(choice: ConsentChoice, granted: boolean): Promise<Result<ChoicesOutcome>> {
       const r = await core.request<{ choices: ConsentChoices }>('POST', '/bestie/consents', { body: { choice, granted } })
       if (r.ok) return { ok: true, data: { outcome: 'choices', choices: r.data.choices } }
+      if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
+      if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }
+      return r
+    },
+
+    /** The public key browsers subscribe with (DEC-038). */
+    async reminderKey(): Promise<Result<string>> {
+      const r = await core.request<{ key?: unknown }>('GET', '/push/vapid-public-key')
+      if (r.ok && typeof r.data.key === 'string' && r.data.key) return { ok: true, data: r.data.key }
+      return r.ok ? { ok: false, error: { status: 500, message: 'Reminders are not available yet.' } } : r
+    },
+
+    /** Turns on the morning reminder for this browser: saves it and records push = true. */
+    async remindersOn(subscription: ReminderSubscription): Promise<Result<ReminderOutcome>> {
+      const r = await core.request('POST', '/bestie/reminders', { body: { subscription } })
+      if (r.ok) return { ok: true, data: { outcome: 'on' } }
+      if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
+      if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }
+      return r
+    },
+
+    /** Off for this browser (its endpoint), or for all of hers (no endpoint). */
+    async remindersOff(endpoint?: string): Promise<Result<ReminderOutcome>> {
+      const r = await core.request('POST', '/bestie/reminders/off', { body: endpoint ? { endpoint } : {} })
+      if (r.ok) return { ok: true, data: { outcome: 'off' } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }
       return r

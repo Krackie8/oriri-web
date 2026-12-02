@@ -9,6 +9,7 @@ import { hasAdminRole, adminUserIds, type RolesReader } from './adminRole.ts'
 import postgres from 'npm:postgres@3.4.5'
 import { choicesOf, join as joinOriri, memberOf, setChoice, type JoinStore } from './join.ts'
 import { inviteOf, resetInvite, type InviteStore } from './invites.ts'
+import { startReminders, stopReminders, type ReminderStore } from './reminders.ts'
 import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
@@ -8020,6 +8021,43 @@ const postgresJoinStore: JoinStore = {
   },
 };
 
+// ── Morning reminder (DEC-038). Same rules as Join: service_role for every statement.
+// The statements are replayed on the local twin in supabase/tests/push_store.test.sql.
+const postgresReminderStore: ReminderStore = {
+  async isMember(id) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select 1 from bestie.members where id = ${id}`;
+    });
+    return rows.length > 0;
+  },
+  async saveSubscription(r) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`insert into bestie.push_subscriptions (member_id, endpoint, p256dh, auth)
+               values (${r.member_id}, ${r.endpoint}, ${r.p256dh}, ${r.auth})
+               on conflict (endpoint) do update
+                 set member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth, failures = 0`;
+    });
+  },
+  async removeSubscriptions(memberId, endpoint) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`delete from bestie.push_subscriptions
+               where member_id = ${memberId} and (${endpoint}::text is null or endpoint = ${endpoint}::text)`;
+      return tx`select count(*)::int as n from bestie.push_subscriptions where member_id = ${memberId}`;
+    });
+    return Number((rows[0] as any)?.n ?? 0);
+  },
+  async addPushConsent(memberId, granted, version, at) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`insert into bestie.consents (member_id, purpose, version, granted, recorded_at)
+               values (${memberId}, 'push', ${version}, ${granted}, ${at})`;
+    });
+  },
+};
+
 // ── Invite link (#99). Same rules as Join: service_role for every statement.
 // The statements are replayed on the local twin in supabase/tests/invite_store.test.sql.
 const postgresInviteStore: InviteStore = {
@@ -8111,6 +8149,36 @@ app.post('/make-server-a278ea32/bestie/consents', async (c) => {
   } catch (e) {
     console.log(`bestie/consents save failed: ${e}`);
     return c.json({ success: false, error: 'Could not save your choice. Please try again.' }, 500);
+  }
+});
+
+// The morning reminder on this browser (DEC-038): yes saves its push subscription and records push = true.
+app.post('/make-server-a278ea32/bestie/reminders', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await startReminders(postgresReminderStore, user.id, await c.req.json().catch(() => ({})), new Date());
+    if (r.outcome === 'invalid') return c.json({ success: false, error: r.message }, 400);
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri first.' }, 404);
+    return c.json({ success: true, reminders: 'on' });
+  } catch (e) {
+    console.log(`bestie/reminders on failed: ${e}`);
+    return c.json({ success: false, error: 'Could not turn on reminders. Please try again.' }, 500);
+  }
+});
+
+// Off for this browser (its endpoint), or for all of hers (no endpoint).
+app.post('/make-server-a278ea32/bestie/reminders/off', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await stopReminders(postgresReminderStore, user.id, await c.req.json().catch(() => ({})), new Date());
+    if (r.outcome === 'invalid') return c.json({ success: false, error: r.message }, 400);
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri first.' }, 404);
+    return c.json({ success: true, reminders: 'off' });
+  } catch (e) {
+    console.log(`bestie/reminders off failed: ${e}`);
+    return c.json({ success: false, error: 'Could not turn off reminders. Please try again.' }, 500);
   }
 });
 

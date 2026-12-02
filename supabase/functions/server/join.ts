@@ -7,7 +7,8 @@
  *   exactly `true` is recorded as refused.
  * - A page loaded before the two-box release still sends all six purposes: they are recorded as before,
  *   under LEGACY_CONSENT_VERSION.
- * - After Join she changes `bestie` or `marketing` with setChoice. bestie.consents is append-only:
+ * - After Join she changes `bestie` (CHOICE_PURPOSES: box 2 without `push`, which the morning reminder owns, DEC-038)
+ *   or `marketing` with setChoice. bestie.consents is append-only:
  *   the latest row per purpose wins.
  * - Joining twice changes nothing.
  * - Her earlier Free day lead (same email) is marked joined. That is best-effort: it never blocks joining.
@@ -65,6 +66,12 @@ export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number]
 
 /** The purposes the "Make Bestie mine" box records, on together or off together. */
 export const BESTIE_PURPOSES = ['location', 'wellness_signals', 'personalisation', 'push'] as const satisfies readonly ConsentPurpose[]
+
+/**
+ * What the Profile switch "Make Bestie mine" reads and writes after Join: box 2 without `push`.
+ * Since DEC-038 the morning reminder owns `push` on its own (server/reminders.ts).
+ */
+export const CHOICE_PURPOSES = ['location', 'wellness_signals', 'personalisation'] as const satisfies readonly ConsentPurpose[]
 
 /** One version for the whole consent set: change it whenever any consent wording changes. */
 export const CONSENT_VERSION = '2026-11-30'
@@ -206,9 +213,9 @@ export async function join(
 
 const choicesFrom = (latest: { purpose: ConsentPurpose; granted: boolean }[]): ConsentChoices => {
   const by = new Map(latest.map((c) => [c.purpose, c.granted]))
-  const four = BESTIE_PURPOSES.map((p) => by.get(p))
+  const three = CHOICE_PURPOSES.map((p) => by.get(p))
   return {
-    bestie: four.every((g) => g === undefined) ? null : four.every((g) => g === true),
+    bestie: three.every((g) => g === undefined) ? null : three.every((g) => g === true),
     marketing: by.get('marketing') ?? null,
   }
 }
@@ -227,7 +234,7 @@ export async function setChoice(store: JoinStore, memberId: string, input: unkno
   }
   if (!(await store.getMember(memberId))) return { outcome: 'notJoined' }
   const at = now.toISOString()
-  const purposes: readonly ConsentPurpose[] = body.choice === 'bestie' ? BESTIE_PURPOSES : ['marketing']
+  const purposes: readonly ConsentPurpose[] = body.choice === 'bestie' ? CHOICE_PURPOSES : ['marketing']
   const granted = body.granted
   await store.addConsents(purposes.map((purpose) => ({ member_id: memberId, purpose, version: CONSENT_VERSION, granted, recorded_at: at })))
   return { outcome: 'saved', choices: choicesFrom(await store.latestConsents(memberId)) }

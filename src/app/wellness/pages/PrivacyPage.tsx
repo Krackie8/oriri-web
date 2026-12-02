@@ -24,10 +24,16 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <ul className="list-disc space-y-1 pl-5">
           <li>keep your Check-ins (energy, time, budget and goal) to plan your day;</li>
           <li>learn from what you accept, skip and complete, to suggest things you’ll love;</li>
-          <li>use your area while you use Oriri, to suggest things near you (we keep the area, never where exactly you are);</li>
-          <li>send you morning and evening reminders, at times you choose.</li>
+          <li>use your area while you use Oriri, to suggest things near you (we keep the area, never where exactly you are).</li>
         </ul>
         <p>You can switch it off any time in your Profile.</p>
+        <p>
+          <strong className="font-medium text-wb-ink">Your morning reminder</strong> is asked separately, after your first Check-in. If you say
+          yes on a phone or computer, we keep the delivery address its browser gives us for notifications, and send one at 7:30 am through the
+          notification service that browser uses, on days you have not checked in yet. After 7 days without a Check-in we send one last note,
+          then nothing until you check in again. You can switch it off any time in your Profile or in your browser’s settings. We delete that
+          address when you switch it off in your Profile, or when the notification service tells us it no longer works.
+        </p>
         <p>
           <strong className="font-medium text-wb-ink">Oriri news by email</strong> (news, events and offers) is asked separately, once, after you
           finish a whole Day plan. Nothing is sent unless you say yes. You can switch it off any time in your Profile.
