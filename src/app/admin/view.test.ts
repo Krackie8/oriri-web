@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { AFTER_SIGN_IN_KEY, consentWord, countWord, CONSENT_LABELS, dayWord, decideScreen, greeting, lastSignInWord, memberLoadProblem, signsInWithWord, summaryLine, teamProblemWord, timeWord, trendWord } from './view'
+import { AFTER_SIGN_IN_KEY, checkInWord, consentWord, countWord, CONSENT_LABELS, dayWord, decideScreen, greeting, lastSignInWord, memberLoadProblem, signsInWithWord, summaryLine, teamProblemWord, timeWord, trendWord } from './view'
 import type { Overview } from '../wellness/functionClient/admin'
 
 const overview = (o: Partial<{ members: number; week: number }> = {}): Overview => ({
   visits: { week: o.week ?? 0, weekBefore: 0, month: 0, monthBefore: 0 },
   members: { total: o.members ?? 0, week: 0, month: 0 },
   activeWeek: 0,
+  activeToday: 0,
   leads: 0,
   paying: null,
 })
@@ -89,6 +90,15 @@ describe('timeWord', () => {
     expect(timeWord('2026-11-23T05:12:00Z')).toBe('09:12')
     expect(timeWord('2026-11-22T20:05:00Z')).toBe('00:05')
   })
+})
+
+describe('checkInWord', () => {
+  const now = new Date('2026-11-23T08:00:00Z')
+  it('says No check-ins yet', () => expect(checkInWord(null, 0, now)).toBe('No check-ins yet'))
+  it('says how many of the last 7 days and when', () =>
+    expect(checkInWord('2026-11-22T08:00:00Z', 3, now)).toBe('Checked in 3 of the last 7 days · last yesterday'))
+  it('says 0 days when the last check-in is older than a week', () =>
+    expect(checkInWord('2026-11-01T08:00:00Z', 0, now)).toBe('Checked in 0 of the last 7 days · last 1 Nov'))
 })
 
 describe('lastSignInWord', () => {

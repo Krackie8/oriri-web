@@ -56,7 +56,10 @@ insert into bestie.check_ins (member_id, energy, time_min, budget_aed, created_a
   ('00000000-0000-0000-0000-0000000a0005', 'low', 60, 0, pg_temp.d(1)),
   ('00000000-0000-0000-0000-0000000a0006', 'low', 60, 0, pg_temp.d(6)),
   ('00000000-0000-0000-0000-0000000a0007', 'low', 60, 0, pg_temp.d(7)),
-  ('00000000-0000-0000-0000-0000000a000a', 'low', 60, 0, pg_temp.utc_edge(6));
+  ('00000000-0000-0000-0000-0000000a000a', 'low', 60, 0, pg_temp.utc_edge(6)),
+  -- Today: a (counts), the excluded a0004 (does not).
+  ('00000000-0000-0000-0000-0000000a0001', 'low', 60, 0, pg_temp.d(0)),
+  ('00000000-0000-0000-0000-0000000a0004', 'low', 60, 0, pg_temp.d(0));
 
 prepare q(uuid[], text[]) as
 with d as (
@@ -74,6 +77,8 @@ select
   (select count(*) from counted, d where joined > d.today - 30) as members_month,
   (select count(distinct c.member_id) from bestie.check_ins c join counted on counted.id = c.member_id, d
     where (c.created_at at time zone 'Asia/Dubai')::date > d.today - 7) as active_week,
+  (select count(distinct c.member_id) from bestie.check_ins c join counted on counted.id = c.member_id, d
+    where (c.created_at at time zone 'Asia/Dubai')::date = d.today) as active_today,
   (select coalesce(array_agg(email) filter (where email is not null), '{}'::text[]) from (
     select lower(u.email) as email from bestie.members m join auth.users u on u.id = m.id
     union
@@ -93,6 +98,8 @@ select pg_temp.check((select members_month from r) = 6,
   'members_month: 29 days counts, 30 days and 40 days do not');
 select pg_temp.check((select active_week from r) = 4,
   'active_week: 6 days ago counts, 7 days ago does not; the Dubai-day edge counts; excluded do not');
+select pg_temp.check((select active_today from r) = 1,
+  'active_today: a checked in today; yesterday and the excluded do not count');
 select pg_temp.check(
   (select non_lead_emails from r) @> array['a@example.test', 'c@example.test', 'e30@example.test', 'admin@example.test', 'test@example.test', 'adminonly@example.test'],
   'non_lead_emails has every Member, the excluded Members and the admin even when not a Member');

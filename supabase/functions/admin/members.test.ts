@@ -87,8 +87,14 @@ describe('toListItem', () => {
   const row = { id: ID, email: 'Sara@Example.test', display_name: 'Sara Q', joined: new Date('2026-11-01T08:00:00Z'), last_sign_in_at: null }
   it('maps and ISO-formats dates', () => {
     expect(toListItem(row, new Set(), new Set())).toEqual({
-      id: ID, name: 'Sara Q', email: 'Sara@Example.test', joined: '2026-11-01T08:00:00.000Z', lastSeen: null, tags: [],
+      id: ID, name: 'Sara Q', email: 'Sara@Example.test', joined: '2026-11-01T08:00:00.000Z', lastSeen: null,
+      lastCheckIn: null, checkInDaysWeek: 0, tags: [],
     })
+  })
+  it('carries the latest check-in and the days checked in this week (bigint or string counts)', () => {
+    const r = toListItem({ ...row, last_check_in: new Date('2026-11-30T05:00:00Z'), check_in_days_week: '3' }, new Set(), new Set())
+    expect(r.lastCheckIn).toBe('2026-11-30T05:00:00.000Z')
+    expect(r.checkInDaysWeek).toBe(3)
   })
   it('tags an admin as team', () => {
     expect(toListItem(row, new Set([ID]), new Set()).tags).toEqual(['team'])

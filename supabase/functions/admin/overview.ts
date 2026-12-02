@@ -6,6 +6,8 @@ export interface Overview {
   visits: { week: number; weekBefore: number; month: number; monthBefore: number }
   members: { total: number; week: number; month: number }
   activeWeek: number
+  /** Members who checked in today (Dubai day). */
+  activeToday: number
   leads: number
   paying: null
 }
@@ -16,6 +18,7 @@ export interface OverviewRow {
   members_week?: unknown
   members_month?: unknown
   active_week?: unknown
+  active_today?: unknown
   non_lead_emails?: string[] | null
 }
 
@@ -92,6 +95,7 @@ export function buildOverview(input: {
     },
     members: { total: count(row.members_total), week: count(row.members_week), month: count(row.members_month) },
     activeWeek: count(row.active_week),
+    activeToday: count(row.active_today),
     leads: leads.size,
     paying: null,
   }

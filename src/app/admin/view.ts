@@ -86,6 +86,12 @@ export function lastSignInWord(iso: string | null, now: Date = new Date()): stri
   return iso ? `Last sign-in ${dayWord(iso, now)}` : 'Never signed in'
 }
 
+/** "Checked in 3 of the last 7 days · last today" / "No check-ins yet", for a Member row. */
+export function checkInWord(lastCheckIn: string | null, daysWeek: number, now: Date = new Date()): string {
+  if (!lastCheckIn) return 'No check-ins yet'
+  return `Checked in ${daysWeek} of the last 7 days · last ${dayWord(lastCheckIn, now)}`
+}
+
 export function consentWord(v: boolean | null): '✓' | '✗' | 'Not asked' {
   return v === null ? 'Not asked' : v ? '✓' : '✗'
 }

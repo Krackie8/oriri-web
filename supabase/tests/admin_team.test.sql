@@ -104,6 +104,12 @@ insert into bestie.catalogue_items (id, title, pillars, kind) values
 insert into bestie.check_ins (id, member_id, energy, time_min, budget_aed, created_at) values
   ('00000000-0000-0000-0000-0000000c00e1', '00000000-0000-0000-0000-0000000c0001', 'steady', 60, 0, pg_temp.d(3)),
   ('00000000-0000-0000-0000-0000000c00e2', '00000000-0000-0000-0000-0000000c0001', 'low', 30, 0, pg_temp.d(2));
+-- Member 2: two check-ins yesterday (one day), one 6 days ago (counts) and one 7 days ago (does not).
+insert into bestie.check_ins (member_id, energy, time_min, budget_aed, created_at) values
+  ('00000000-0000-0000-0000-0000000c0002', 'low', 30, 0, pg_temp.d(1)),
+  ('00000000-0000-0000-0000-0000000c0002', 'low', 30, 0, pg_temp.d(1) + interval '1 hour'),
+  ('00000000-0000-0000-0000-0000000c0002', 'low', 30, 0, pg_temp.d(6)),
+  ('00000000-0000-0000-0000-0000000c0002', 'low', 30, 0, pg_temp.d(7));
 insert into bestie.day_plans (id, member_id, check_in_id, plan_date) values
   ('00000000-0000-0000-0000-0000000c00d1', '00000000-0000-0000-0000-0000000c0001', '00000000-0000-0000-0000-0000000c00e1', current_date);
 insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, engine_version) values
@@ -132,7 +138,11 @@ insert into bestie.memberships (member_id, status) values ('00000000-0000-0000-0
 
 -- The list.
 prepare ml(text) as
-select m.id, u.email, p.display_name, m.created_at as joined, u.last_sign_in_at
+select m.id, u.email, p.display_name, m.created_at as joined, u.last_sign_in_at,
+  (select max(c.created_at) from bestie.check_ins c where c.member_id = m.id) as last_check_in,
+  (select count(distinct (c.created_at at time zone 'Asia/Dubai')::date)::int from bestie.check_ins c
+    where c.member_id = m.id
+      and (c.created_at at time zone 'Asia/Dubai')::date > (now() at time zone 'Asia/Dubai')::date - 7) as check_in_days_week
 from bestie.members m
 join auth.users u on u.id = m.id
 left join public.profiles p on p.user_id = m.id
@@ -152,6 +162,13 @@ select pg_temp.check((select count(*) from l_all where id = '00000000-0000-0000-
 select pg_temp.check((select display_name from l_all where id = '00000000-0000-0000-0000-0000000c0001') = 'Sara Ali', 'the list carries the display name');
 select pg_temp.check((select display_name from l_all where id = '00000000-0000-0000-0000-0000000c0003') is null, 'a Member with no profile has a null display name');
 select pg_temp.check((select last_sign_in_at from l_all where id = '00000000-0000-0000-0000-0000000c0001') is not null, 'the list carries last_sign_in_at');
+select pg_temp.check((select check_in_days_week from l_all where id = '00000000-0000-0000-0000-0000000c0002') = 2,
+  'check_in_days_week: two on one day count once, 6 days ago counts, 7 days ago does not');
+select pg_temp.check((select last_check_in from l_all where id = '00000000-0000-0000-0000-0000000c0002') = pg_temp.d(1) + interval '1 hour',
+  'the list carries the latest check-in');
+select pg_temp.check((select check_in_days_week from l_all where id = '00000000-0000-0000-0000-0000000c0003') = 0
+  and (select last_check_in from l_all where id = '00000000-0000-0000-0000-0000000c0003') is null,
+  'a Member with no check-ins: 0 days and no last check-in');
 
 create temp table l_sara as execute ml('sara');
 select pg_temp.check((select count(*) from l_sara) = 1 and (select id from l_sara) = '00000000-0000-0000-0000-0000000c0001', 'sara finds Sara');

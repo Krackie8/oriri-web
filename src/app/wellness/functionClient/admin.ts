@@ -11,6 +11,7 @@ export interface Overview {
   visits: { week: number; weekBefore: number; month: number; monthBefore: number }
   members: { total: number; week: number; month: number }
   activeWeek: number
+  activeToday: number
   leads: number
   paying: null
 }
@@ -23,6 +24,8 @@ export interface MemberListItem {
   email: string
   joined: string
   lastSeen: string | null
+  lastCheckIn: string | null
+  checkInDaysWeek: number
   tags: MemberTag[]
 }
 
