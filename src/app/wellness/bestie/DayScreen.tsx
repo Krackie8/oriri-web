@@ -3,10 +3,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
 import { dayCopy } from './dayCopy';
+import { FOOTER_SPACER_PX, dayFooterStatus } from './dayFooter';
 import { BestieSwipe, Noticed, greeting } from './MembershipScreen';
 import { dayKey, doneOn, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
-import { Card, Eyebrow, GoldRule, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, cx } from './kit';
+import { Card, Chip, Eyebrow, FooterBar, GoldRule, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, cx } from './kit';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -227,17 +228,21 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   };
 
   const chips = [inputs.energy + ' energy', ...inputs.goals, money(inputs.budget), inputs.area && inputs.area !== 'Somewhere else' ? inputs.area : null].filter(Boolean) as string[];
-  const chipRow = (
+  // A Member's day is recorded: a new Check-in replaces what she hasn't done yet, so she asks for it on purpose.
+  const editTo = isMember ? CHECK_IN_AGAIN : '/plan/inputs';
+  const editLabel = isMember ? 'Check in again' : 'Edit';
+  const chipRow = (withEdit: boolean) => (
     <div className="mt-4 flex flex-wrap gap-2">
       {chips.map((c) => (
         <span key={c} className="rounded-full border border-wb-sand bg-wb-shell px-3.5 py-1.5 text-[14px] text-wb-soft">
           {c}
         </span>
       ))}
-      {/* A Member's day is recorded: a new Check-in replaces what she hasn't done yet, so she asks for it on purpose. */}
-      <Link to={withUtm(isMember ? CHECK_IN_AGAIN : '/plan/inputs')} className="rounded-full px-2 py-1.5 text-[14px] text-wb-plum underline underline-offset-4">
-        {isMember ? 'Check in again' : 'Edit'}
-      </Link>
+      {withEdit && (
+        <Link to={withUtm(editTo)} className="rounded-full px-2 py-1.5 text-[14px] text-wb-plum underline underline-offset-4">
+          {editLabel}
+        </Link>
+      )}
     </div>
   );
 
@@ -252,7 +257,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
           title="Almost there."
           sub={`${plan.items.length} picks · ${describeTime(plan.minutes)}`}
         />
-        {chipRow}
+        {chipRow(true)}
         <JoinGate />
         <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
       </Screen>
@@ -260,10 +265,10 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   }
 
   return (
-    <Screen className="pb-20">
+    <Screen style={{ paddingBottom: FOOTER_SPACER_PX }}>
       <PlannerHeader isMember={isMember} done={doneCount} total={plan.items.length} />
       <LearnsYou inputs={inputs} isMember={isMember} />
-      {chipRow}
+      {chipRow(false)}
       {isAdmin && !unlockedFor && <p className="mt-3 rounded-[12px] bg-wb-gold-soft/60 px-4 py-2 text-[14px] text-wb-soft">Admin preview: no email needed, nothing is saved.</p>}
 
       {!isMember ? (
@@ -271,26 +276,29 @@ function DayView({ server }: { server?: ServerDayPlan }) {
       ) : wrapUp ? (
         <WrapUpHeader summary={wrapUpView(plan.items, (i) => !!doneMap[i.id]).summary} streak={morningCard?.streak ?? null} />
       ) : (
-        <>
-          {morningCard && <MorningCard card={morningCard} />}
-          <button type="button" onClick={() => setWrapAsked(true)} className="mt-3 text-[15px] text-wb-plum underline underline-offset-4">
-            Wrap up my day
-          </button>
-        </>
+        morningCard && <MorningCard card={morningCard} />
       )}
 
-      <div className="mt-4 grid grid-cols-2 divide-x divide-wb-sand rounded-[16px] border border-wb-sand bg-wb-shell py-3 text-center">
-        <div>
-          <p className="font-wb-serif text-[20px] text-wb-ink">{describeTime(plan.minutes)}</p>
-          <p className="text-[14px] text-wb-taupe">in total</p>
-        </div>
-        <div>
-          <p className="font-wb-serif text-[20px] text-wb-ink">
-            {doneCount}/{plan.items.length}
+      <Card className="mt-3 px-4 py-3.5">
+        <div className="mb-2.5 flex justify-between text-[14px] text-wb-soft">
+          <p>
+            <span className="block font-wb-serif text-[20px] text-wb-ink">{describeTime(plan.minutes)}</span>
+            in total
           </p>
-          <p className="text-[14px] text-wb-taupe">done</p>
+          <p className="text-right">
+            <span className="block font-wb-serif text-[20px] text-wb-ink">
+              {doneCount}/{plan.items.length}
+            </span>
+            done
+          </p>
         </div>
-      </div>
+        <div className="h-1.5 overflow-hidden rounded-md bg-[#EEE6DA]" aria-hidden>
+          <i
+            className="block h-full rounded-md bg-wb-sage transition-[width] duration-300"
+            style={{ width: `${plan.items.length ? (doneCount / plan.items.length) * 100 : 0}%` }}
+          />
+        </div>
+      </Card>
 
       <h2 className="mt-8 text-[24px] text-wb-ink">{wrapUp ? 'Your day' : 'Today’s plan'}</h2>
       <p className="mt-1 text-[15px] text-wb-soft">
@@ -357,6 +365,20 @@ function DayView({ server }: { server?: ServerDayPlan }) {
       {unlockedFor === 'member' ? null : <MembershipPrompt after />}
 
       <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
+
+      {/* Sticks just above the fixed tab bar (64px tall, plus the phone's safe area). */}
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-5 mt-6">
+        <FooterBar status={dayFooterStatus(doneCount, plan.items.length, wrapUp)}>
+          <PillLink to={editTo} tone="outline" size="md" className="flex-1">
+            {editLabel}
+          </PillLink>
+          {isMember && !wrapUp && (
+            <PillButton size="md" className="flex-1" onClick={() => setWrapAsked(true)}>
+              Wrap up my day
+            </PillButton>
+          )}
+        </FooterBar>
+      </div>
     </Screen>
   );
 }
@@ -439,12 +461,10 @@ const AFFIRMATIONS: Record<string, string> = {
 /** The daily affirmation that greets you after checking in. */
 function Affirmation({ energy }: { energy: string }) {
   return (
-    <div className="wb-rise mt-5 rounded-[14px] bg-wb-plum px-5 py-4 text-white">
-      <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-white/75">Today's affirmation</p>
-      <p className="mt-1 text-[26px] leading-tight" style={{ fontFamily: 'var(--font-wb-hand)' }}>
-        {AFFIRMATIONS[energy] || AFFIRMATIONS.Steady}
-      </p>
-    </div>
+    <Card className="wb-rise mt-5 rounded-l-[4px] border-l-[3px] border-l-wb-plum px-[18px] py-4">
+      <Eyebrow>Today’s affirmation</Eyebrow>
+      <p className="mt-1 font-wb-serif text-[19px] leading-[1.35] text-wb-ink">{AFFIRMATIONS[energy] || AFFIRMATIONS.Steady}</p>
+    </Card>
   );
 }
 
@@ -455,13 +475,13 @@ function Ring({ pct, size, stroke = 4, children, label }: { pct: number; size: n
   return (
     <div className="relative" style={{ width: size, height: size }} role="img" aria-label={label}>
       <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#F1EEEA" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#EEE6DA" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#7D6D61"
+          stroke="#8B9C7A"
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}
@@ -485,7 +505,7 @@ function Tracker({ items, done, isMember }: { items: PlanItem[]; done: Record<st
   });
   return (
     <Card as="section" className="mt-4 p-5" aria-label="Tap and track">
-      <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-wb-taupe">Tap &amp; track</p>
+      <Eyebrow>Tap &amp; track</Eyebrow>
       <div className="mt-4 flex items-center gap-5">
         <Ring pct={pct} size={104} stroke={6} label={`${Math.round(pct * 100)} percent of today done`}>
           <span className="text-center">
@@ -556,12 +576,10 @@ function TodayEvent({ event }: { event: StepsistersMoment }) {
   );
 }
 
-/** A follow-through button: internal path or external link (new tab). */
-function ActionLink({ link, onClick, solid }: { link: PlanLink; onClick?: () => void; solid?: boolean }) {
-  const cls = cx(
-    'inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
-    solid ? 'bg-wb-plum text-wb-paper hover:bg-[#6B5C51]' : 'border border-wb-plum/25 text-wb-plum hover:border-wb-plum/60',
-  );
+/** A follow-through button (an outline pill): internal path or external link (new tab). */
+function ActionLink({ link, onClick }: { link: PlanLink; onClick?: () => void }) {
+  const cls =
+    'inline-flex h-9 items-center gap-1 rounded-full border border-wb-plum px-3.5 text-[14px] text-wb-plum transition-colors hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
   return link.url.startsWith('/') ? (
     <Link to={withUtm(link.url)} onClick={onClick} className={cls}>
       {link.label} <ArrowUpRight className="h-4 w-4" strokeWidth={1.7} />
@@ -638,25 +656,25 @@ function LearnsYou({ inputs, isMember }: { inputs: { energy: string; goals: stri
     { day: 'Day 14', text: 'Matches you with a bestie nearby who loves the same class or café.' },
   ];
   return (
-    <Card as="section" className="mt-4 border-wb-gold/50 bg-wb-gold-soft/60 p-5" aria-labelledby="learns-title">
-      <p className="inline-flex items-center gap-1.5 text-[14px] font-medium uppercase tracking-[0.16em] text-wb-plum">
-        <Sparkles className="h-4 w-4 text-wb-gold" strokeWidth={1.5} /> A planner that learns you
+    <section className="mt-4 rounded-[18px] bg-wb-sage-mist px-[18px] py-4 text-wb-mist-ink" aria-labelledby="learns-title">
+      <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-[#5C6B52]">
+        <Sparkles className="h-4 w-4" strokeWidth={1.5} aria-hidden /> A planner that learns you
       </p>
-      <p id="learns-title" className="mt-2 font-wb-serif text-[20px] leading-snug text-wb-ink">
+      <p id="learns-title" className="mt-1.5 font-wb-serif text-[18px] leading-[1.35]">
         {dayCopy(isMember).learnsIntro}
       </p>
-      <ol className="mt-4 space-y-3">
+      <ol className="mt-3 space-y-2">
         {steps.map((s, i) => (
-          <li key={s.day} className="flex gap-3">
-            <span className={cx('mt-0.5 flex h-6 w-14 shrink-0 items-center justify-center rounded-full text-[14px] font-medium', i === 0 ? 'bg-wb-plum text-wb-paper' : 'border border-wb-plum/30 text-wb-plum')}>
+          <li key={s.day} className="flex gap-2.5">
+            <span className={cx('flex h-6 w-[62px] shrink-0 items-center justify-center rounded-full border text-[14px]', i === 0 ? 'border-[#5C6B52] bg-[#5C6B52] text-wb-shell' : 'border-[#B7C4A9]')}>
               {s.day}
             </span>
-            <span className="text-[14px] leading-snug text-wb-soft">{s.text}</span>
+            <span className="text-[14px] leading-[1.45]">{s.text}</span>
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-[14px] text-wb-taupe">Try it: tick a pick when you've done it and tell Bestie how it felt.</p>
-    </Card>
+      <p className="mt-3 text-[14px]">Try it: tick a pick when you’ve done it and tell Bestie how it felt.</p>
+    </section>
   );
 }
 
@@ -688,7 +706,7 @@ function PlanRow({
   note?: string;
 }) {
   return (
-    <Card as="li" className={cx('p-4 transition-colors', done && 'bg-wb-paper')}>
+    <Card as="li" className={cx('p-4 transition-colors', done && '!border-wb-sage')}>
       <div className="flex gap-3.5">
         <button
           type="button"
@@ -698,20 +716,20 @@ function PlanRow({
           onClick={onToggle}
           disabled={busy}
           className={cx(
-            'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
-            done ? 'border-wb-plum bg-wb-plum text-wb-paper' : 'border-wb-plum/30 hover:border-wb-plum',
+            "relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-300 before:absolute before:-inset-[9px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2",
+            done ? 'border-wb-sage bg-wb-sage' : 'border-[#C9BBA9] bg-wb-shell hover:border-wb-plum',
           )}
         >
-          {done && <Check className="h-4 w-4" strokeWidth={2.2} />}
+          {done && <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-wb-shell" />}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[14px] font-medium uppercase tracking-[0.14em] text-wb-taupe">
+            <span className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-wb-taupe">
               <PillarIcon pillar={item.pillar} className="h-4 w-4 text-wb-plum" />
               {item.label}
             </span>
           </div>
-          <p className={cx('mt-1.5 font-wb-serif text-[20px] leading-snug text-wb-ink', done && 'text-wb-taupe line-through decoration-wb-taupe/50')}>{item.title}</p>
+          <p className={cx('mt-1.5 font-wb-serif text-[19px] leading-[1.25] text-wb-ink', done && 'text-wb-soft line-through decoration-wb-soft/50')}>{item.title}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-wb-soft">
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -744,23 +762,19 @@ function PlanRow({
             </ol>
           )}
           {done && (
-            <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
+            <div className="mt-3 rounded-[16px] bg-wb-paper px-3.5 py-3">
               <p className="text-[14px] text-wb-soft">How did it feel?</p>
               <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={`How ${item.title} felt`}>
                 {FEELS.map((f) => (
-                  <button
+                  <Chip
                     key={f.key}
-                    type="button"
                     role="radio"
-                    aria-checked={feel === f.key}
+                    selected={feel === f.key}
                     onClick={() => onFeel(f.key)}
-                    className={cx(
-                      'h-9 rounded-full border px-3.5 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
-                      feel === f.key ? 'border-wb-plum bg-wb-plum text-wb-paper' : 'border-wb-plum/25 text-wb-plum hover:border-wb-plum/60',
-                    )}
+                    className={cx('focus-visible:!ring-wb-plum', feel === f.key && '!border-wb-sage !bg-wb-sage !text-wb-shell !shadow-none')}
                   >
                     {f.label}
-                  </button>
+                  </Chip>
                 ))}
               </div>
               {feel && <p className="mt-2 text-[14px] text-wb-taupe" role="status">{FEELS.find((f) => f.key === feel)?.note}</p>}
@@ -768,8 +782,8 @@ function PlanRow({
           )}
           {item.links.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {item.links.map((l, n) => (
-                <ActionLink key={l.url} link={l} solid={n === 0} onClick={() => track('plan_item_click', { pillar: item.pillar, title: item.title, action: l.label })} />
+              {item.links.map((l) => (
+                <ActionLink key={l.url} link={l} onClick={() => track('plan_item_click', { pillar: item.pillar, title: item.title, action: l.label })} />
               ))}
             </div>
           )}
@@ -780,7 +794,7 @@ function PlanRow({
                   type="button"
                   onClick={onSwap}
                   disabled={busy}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-[14px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50"
                 >
                   <Shuffle className="h-4 w-4" strokeWidth={1.6} /> Not feeling it? Swap
                 </button>
@@ -790,7 +804,7 @@ function PlanRow({
                   type="button"
                   onClick={onSkip}
                   disabled={busy}
-                  className="inline-flex h-10 items-center rounded-full px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold disabled:opacity-50"
+                  className="inline-flex h-10 items-center rounded-full px-1 text-[14px] text-wb-soft underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50"
                 >
                   Skip today
                 </button>
@@ -870,16 +884,16 @@ function StatusMoment({ moment, onClose }: { moment: StatusView; onClose: () => 
     };
   }, [moment.name]);
   return (
-    <Card as="section" className="mt-6 border border-wb-gold/40 p-5 text-center" aria-live="polite">
-      <Sparkles className="mx-auto h-6 w-6 text-wb-gold" strokeWidth={1.4} aria-hidden />
-      <p className="mt-2 text-[14px] uppercase tracking-[0.14em] text-wb-taupe">A new Status</p>
-      <h2 className="mt-1 text-[26px] leading-tight text-wb-ink">You’re now {withArticle(moment.name)}</h2>
+    <Card as="section" className="mt-6 p-5 text-center" aria-live="polite">
+      <Sparkles className="mx-auto h-6 w-6 text-wb-plum" strokeWidth={1.4} aria-hidden />
+      <Eyebrow className="mt-2">A new Status</Eyebrow>
+      <h2 className="mt-1 font-wb-serif text-[26px] font-normal leading-tight text-wb-ink">You’re now {withArticle(moment.name)}</h2>
       {levels && <ShareStatus name={moment.name} levels={levels} className="mt-4" />}
       <div className="mt-4 flex items-center justify-center gap-4 text-[14px]">
-        <Link to="/profile" className="text-wb-plum underline-offset-4 hover:underline">
+        <Link to="/profile" className="text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
           See your Profile
         </Link>
-        <button type="button" onClick={onClose} className="text-wb-taupe underline-offset-4 hover:underline">
+        <button type="button" onClick={onClose} className="text-wb-soft underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
           Close
         </button>
       </div>
