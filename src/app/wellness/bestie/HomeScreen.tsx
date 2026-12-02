@@ -644,7 +644,7 @@ function EventItem({ row }: { row: EventRow }) {
               className="mt-1 inline-flex items-center gap-1 text-[15px] text-wb-soft underline underline-offset-2"
             >
               <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.6} />
-              {row.location} · Open in Maps
+              {row.location} · Get directions
             </a>
           )}
           {row.description && <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-wb-soft">{row.description.trim().replace(/\n{3,}/g, "\n\n")}</p>}
