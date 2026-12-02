@@ -49,8 +49,8 @@ function ListenButton({ href, label, primary }: { href: string; label: string; p
       target="_blank"
       rel="noopener noreferrer"
       className={cx(
-        'inline-flex h-12 flex-1 items-center justify-center rounded-full px-5 text-[14px] font-medium uppercase tracking-[0.12em] transition-colors',
-        primary ? 'bg-wb-plum text-white hover:bg-[#6B5C51]' : 'border border-wb-plum/40 text-wb-plum hover:border-wb-plum',
+        'inline-flex h-12 flex-1 items-center justify-center rounded-full px-5 text-[14px] font-medium transition-colors',
+        primary ? 'bg-wb-plum text-wb-shell hover:bg-wb-plum/90' : 'border border-wb-plum/40 text-wb-plum hover:border-wb-plum',
       )}
     >
       {label}
@@ -71,7 +71,7 @@ export default function PodcastPage() {
   return (
     <Screen className="pb-16 pt-24">
       <div className="flex items-center gap-5">
-        <img src={teaForTwo} alt="Tea for Two podcast cover" className="h-28 w-28 shrink-0 rounded-[14px] object-cover shadow-[0_12px_30px_-14px_rgba(43,37,34,0.45)]" />
+        <img src={teaForTwo} alt="Tea for Two podcast cover" className="h-28 w-28 shrink-0 rounded-[14px] object-cover" />
         <div>
           <Eyebrow>The podcast</Eyebrow>
           <h1 className="mt-2 whitespace-nowrap text-[26px] leading-[1.02] text-wb-ink sm:text-[34px]">Tea for Two</h1>
@@ -91,12 +91,12 @@ export default function PodcastPage() {
           href={latest.platformUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-10 block overflow-hidden rounded-[14px] bg-wb-stone p-5 transition-colors hover:bg-[#EAE5DF]"
+          className="mt-10 block overflow-hidden rounded-[18px] bg-wb-stone p-5 transition-colors hover:bg-wb-sand"
         >
-          <p className="text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe">Latest episode</p>
-          <p className="mt-2 font-wb-serif text-[22px] font-medium uppercase leading-tight tracking-[0.02em] text-wb-ink">{latest.title}</p>
+          <p className="text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Latest episode</p>
+          <p className="mt-2 font-wb-serif text-[22px] leading-tight text-wb-ink">{latest.title}</p>
           <p className="mt-2 text-[14px] text-wb-taupe">{[fmtDate(latest.publishedDate), fmtMins(latest.duration)].filter(Boolean).join(' · ')}</p>
-          <span className="mt-4 inline-flex items-center gap-2 text-[14px] font-medium uppercase tracking-[0.12em] text-wb-plum">
+          <span className="mt-4 inline-flex items-center gap-2 text-[14px] font-medium text-wb-plum">
             <Play className="h-4 w-4" strokeWidth={1.8} /> Listen now
           </span>
         </a>

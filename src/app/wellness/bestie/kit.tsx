@@ -29,9 +29,9 @@ export const GoldRule = (_props: { className?: string }) => null;
 type BtnTone = 'plum' | 'ivory' | 'outline' | 'gold';
 export const btnClass = (tone: BtnTone, size: 'md' | 'lg') =>
   cx(
-    'group inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
+    'group inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
     size === 'lg' ? 'h-[52px] px-7 text-[15px]' : 'h-11 px-5 text-[15px]',
-    tone === 'plum' && 'bg-wb-plum text-wb-shell hover:bg-[#5A3420]',
+    tone === 'plum' && 'bg-wb-plum text-wb-shell hover:bg-wb-plum/90',
     tone === 'ivory' && 'bg-wb-paper text-wb-plum hover:bg-white',
     (tone === 'outline' || tone === 'gold') && 'border border-[#CDBFAE] text-wb-ink',
   );
@@ -117,7 +117,7 @@ export function Chip({
       {...state}
       onClick={onClick}
       className={cx(
-        'h-11 whitespace-nowrap rounded-full border px-4 text-[14px] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
+        'h-11 whitespace-nowrap rounded-full border px-4 text-[14px] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum',
         selected ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
         className,
       )}
@@ -152,7 +152,7 @@ export function Tile({
       aria-checked={selected}
       onClick={onClick}
       className={cx(
-        'rounded-[20px] border px-[18px] py-4 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
+        'rounded-[20px] border px-[18px] py-4 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum',
         selected ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
         wide && 'col-span-2',
         className,

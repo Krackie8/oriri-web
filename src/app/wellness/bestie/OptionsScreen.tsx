@@ -44,15 +44,15 @@ export function MembershipCard({ source, className }: { source: string; classNam
   return (
   <section className={cx('rounded-[20px] bg-wb-plum p-6 text-wb-paper', className)}>
     <div className="flex items-center justify-between">
-      <p className="text-[14px] font-medium uppercase tracking-[0.18em] text-wb-paper/80">Membership</p>
-      <span className="rounded-full border border-wb-gold/60 px-3 py-1 text-[14px] text-wb-gold">Waitlist open</span>
+      <p className="text-[12px] uppercase tracking-[0.14em] text-wb-paper/80">Membership</p>
+      <span className="rounded-full border border-wb-gold/60 px-3 py-1 text-[14px] text-wb-paper">Waitlist open</span>
     </div>
     <h2 className="mt-2 text-[28px] text-wb-paper">Bestie, every day</h2>
     <GoldRule className="mt-4" />
     <ul className="mt-4 space-y-3">
       {MEMBER_PERKS.map((p) => (
         <li key={p} className="flex gap-3 text-[15px] leading-snug text-wb-paper/90">
-          <Check className="mt-0.5 h-4 w-4 shrink-0 text-wb-gold" strokeWidth={2} />
+          <Check className="mt-0.5 h-4 w-4 shrink-0 text-wb-paper" strokeWidth={2} />
           {p}
         </li>
       ))}

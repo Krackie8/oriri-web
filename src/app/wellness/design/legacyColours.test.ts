@@ -9,18 +9,6 @@ const EXTRA = [resolve(SRC, 'app/components/BottomTabBar.tsx')];
 
 const LEGACY = ['#7D6D61', '#B8A291', '#FAF8F5', '#2B2522', '#6B5C51', '#A38D7B', '#5E524A', '#DDD4CD'];
 
-/**
- * Files still waiting for their restyle (Tasks 7 and 8). Each task deletes its entries when it lands;
- * Task 8 leaves this empty.
- */
-const REMAINING: string[] = [
-  // Task 8
-  'app/components/BottomTabBar.tsx',
-  'app/wellness/WellnessSite.tsx',
-  'app/wellness/bestie/MembershipScreen.tsx',
-  'app/wellness/pages/PodcastPage.tsx',
-];
-
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -38,9 +26,7 @@ describe('legacy colours', () => {
   });
 
   it('no Wellness file uses an old palette hex', () => {
-    const skip = new Set(REMAINING);
     const offenders = files
-      .filter((p) => !skip.has(rel(p)))
       .flatMap((p) => {
         const text = readFileSync(p, 'utf8').toLowerCase();
         const hits = LEGACY.filter((hex) => text.includes(hex.toLowerCase()));
@@ -49,11 +35,13 @@ describe('legacy colours', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('REMAINING only lists files that still need it', () => {
-    const stale = REMAINING.filter((r) => {
-      const text = readFileSync(resolve(SRC, r), 'utf8').toLowerCase();
-      return !LEGACY.some((hex) => text.includes(hex.toLowerCase()));
-    });
-    expect(stale).toEqual([]);
+  it('no Wellness file uses the faint gold focus ring', () => {
+    const offenders = files.filter((p) => readFileSync(p, 'utf8').includes('ring-wb-gold')).map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it('no Wellness file carries the old hover brown', () => {
+    const offenders = files.filter((p) => readFileSync(p, 'utf8').toLowerCase().includes('#5a3420')).map(rel);
+    expect(offenders).toEqual([]);
   });
 });

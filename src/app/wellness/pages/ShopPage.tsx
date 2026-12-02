@@ -9,10 +9,10 @@ import { cx } from '../bestie/kit';
 import { countShopClick } from '../analytics/firstParty';
 import { CITIES, FEATURED_ID, PICKS, SHELVES, type CityKey, type ShopPick } from '../shop/catalog';
 
-const DISPLAY: React.CSSProperties = { fontFamily: 'var(--font-wb-logo)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
-const SERIF: React.CSSProperties = { fontFamily: 'var(--font-wb-logo)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
+const DISPLAY: React.CSSProperties = { fontFamily: 'var(--font-wb-serif)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
+const SERIF: React.CSSProperties = { fontFamily: 'var(--font-wb-serif)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
 const CITY_KEY = 'wb_shop_city';
-const label = 'text-[14px] font-semibold uppercase tracking-[0.16em]';
+const label = 'text-[12px] uppercase tracking-[0.14em]';
 
 function startCity(): CityKey {
   try {
@@ -52,14 +52,14 @@ export default function ShopPage() {
   return (
     <div className="pb-6">
       {/* Hero */}
-      <section className="mt-16 overflow-hidden bg-gradient-to-b from-[#CDB49C] to-[#D9C4B0]">
+      <section className="mt-16 overflow-hidden bg-wb-sand">
         <div className="mx-auto max-w-[430px] px-5 pb-10 pt-9">
           <div className="text-center">
-            <p className={cx(label, 'text-[#4A2F24]')}>The ORIRI Shop</p>
-            <h1 className="mt-3 whitespace-nowrap text-[clamp(40px,12vw,52px)] leading-[0.95] text-wb-paper" style={SERIF}>
+            <p className={cx(label, 'text-wb-plum')}>The ORIRI Shop</p>
+            <h1 className="mt-3 whitespace-nowrap text-[clamp(40px,12vw,52px)] leading-[0.95] text-wb-ink" style={SERIF}>
               The Ren Edit
             </h1>
-            <p className="mt-4 whitespace-nowrap text-[clamp(13px,4vw,16px)] text-[#4A2F24]">
+            <p className="mt-4 whitespace-nowrap text-[clamp(13px,4vw,16px)] text-wb-plum">
               The things I actually tried, loved, re-bought.
             </p>
           </div>
@@ -73,7 +73,7 @@ export default function ShopPage() {
                 key={t as string}
                 type="button"
                 onClick={go as () => void}
-                className="bg-wb-paper py-[14px] text-[20px] text-wb-ink transition-colors hover:bg-[#4A2F24] hover:text-wb-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A2F24]"
+                className="rounded-full bg-wb-shell py-[14px] text-[20px] text-wb-ink transition-colors hover:bg-wb-plum hover:text-wb-shell focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
                 style={DISPLAY}
               >
                 {t as string}
@@ -86,13 +86,13 @@ export default function ShopPage() {
       {/* ORIRI Originals */}
       <section id="originals" className="scroll-mt-16 bg-wb-stone">
         <div className="mx-auto max-w-[430px] px-5 py-12">
-          <span className={cx(label, 'text-[#8A6E5C]')}>Made by Ren</span>
-          <h2 className="mt-1 text-[32px] leading-tight text-[#4A2F24]" style={DISPLAY}>
+          <span className={cx(label, 'text-wb-soft')}>Made by Ren</span>
+          <h2 className="mt-1 text-[32px] leading-tight text-wb-plum" style={DISPLAY}>
             ORIRI Originals
           </h2>
           <div className="mt-5 flex flex-col items-center gap-1.5 border border-wb-sand bg-wb-paper px-5 py-11 text-center">
-            <span className={cx(label, 'text-[#8A6E5C]')}>Coming soon</span>
-            <p className="whitespace-nowrap text-[21px] text-[#4A2F24]" style={DISPLAY}>
+            <span className={cx(label, 'text-wb-soft')}>Coming soon</span>
+            <p className="whitespace-nowrap text-[21px] text-wb-plum" style={DISPLAY}>
               Something I'm making for you.
             </p>
           </div>
@@ -101,10 +101,10 @@ export default function ShopPage() {
 
       {/* Ren's Picks */}
       <div id="picks" className="mx-auto max-w-[430px] scroll-mt-16 px-5 pb-4 pt-12 text-center">
-        <h2 className="text-[38px] leading-tight text-[#4A2F24]" style={DISPLAY}>
+        <h2 className="text-[38px] leading-tight text-wb-plum" style={DISPLAY}>
           Ren's Picks
         </h2>
-        <p className="mt-1 text-[15px] text-[#8A6E5C]">Choose your city to shop my favourites.</p>
+        <p className="mt-1 text-[15px] text-wb-soft">Choose your city to shop my favourites.</p>
       </div>
       <nav aria-label="Choose your city" className="sticky top-16 z-30 border-b border-wb-sand bg-wb-paper/95 backdrop-blur">
         <div className="mx-auto grid max-w-[430px] grid-cols-2 px-5 py-3">
@@ -115,8 +115,8 @@ export default function ShopPage() {
               aria-pressed={city === k}
               onClick={() => setCity(k)}
               className={cx(
-                'flex flex-col items-center gap-0.5 border border-[#4A2F24] py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A6E5C] focus-visible:ring-offset-2',
-                city === k ? 'bg-[#4A2F24] text-wb-paper' : 'text-[#4A2F24]',
+                'flex flex-col items-center gap-0.5 rounded-[20px] border border-wb-plum py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2',
+                city === k ? 'bg-wb-plum text-wb-shell' : 'text-wb-plum',
               )}
             >
               <span className="text-[20px] leading-tight" style={DISPLAY}>
@@ -132,8 +132,8 @@ export default function ShopPage() {
 
         {picks.length === 0 ? (
           <div className="mt-10 flex flex-col items-center gap-1.5 border border-wb-sand px-5 py-11 text-center">
-            <span className={cx(label, 'text-[#8A6E5C]')}>{c.label} edit</span>
-            <p className="text-[21px] text-[#4A2F24]" style={DISPLAY}>
+            <span className={cx(label, 'text-wb-soft')}>{c.label} edit</span>
+            <p className="text-[21px] text-wb-plum" style={DISPLAY}>
               My first picks land here this week.
             </p>
           </div>
@@ -153,10 +153,10 @@ export default function ShopPage() {
 
         <aside className="mt-12 flex flex-col items-center gap-4 bg-wb-stone px-6 py-7 text-center">
           <img src="/shop/ren-note.jpg" alt="Ren" className="h-24 w-24 rounded-full object-cover" />
-          <p className="text-[20px] leading-snug text-[#4A2F24]" style={DISPLAY}>
+          <p className="text-[20px] leading-snug text-wb-plum" style={DISPLAY}>
             "I only add things I've used for at least a month. If it's here, it earned its spot in my routine."
           </p>
-          <span className={cx(label, 'text-[#8A6E5C]')}>Ren, founder of ORIRI</span>
+          <span className={cx(label, 'text-wb-soft')}>Ren, founder of ORIRI</span>
         </aside>
       </div>
     </div>
@@ -174,7 +174,7 @@ function Shelf({ title, sub, cover, children }: { title: string; sub: string; co
   useEffect(update, [children]);
   const move = (dir: 1 | -1) => rail.current?.scrollBy({ left: dir * rail.current.clientWidth * 0.8, behavior: 'smooth' });
   const arrow =
-    'hidden h-9 w-9 items-center justify-center rounded-full border border-[#4A2F24]/40 text-[#4A2F24] transition hover:bg-[#4A2F24] hover:text-wb-paper disabled:pointer-events-none disabled:opacity-30 [@media(hover:hover)]:flex';
+    'hidden h-9 w-9 items-center justify-center rounded-full border border-wb-plum/40 text-wb-plum transition hover:bg-wb-plum hover:text-wb-shell disabled:pointer-events-none disabled:opacity-30 [@media(hover:hover)]:flex';
   return (
     <section className="mt-11">
       <div className="flex items-center gap-4">
@@ -183,7 +183,7 @@ function Shelf({ title, sub, cover, children }: { title: string; sub: string; co
           <h3 className="text-[22px] leading-tight" style={SERIF}>
             {title}
           </h3>
-          <p className="mt-0.5 text-[14px] text-[#8A6E5C]">{sub}</p>
+          <p className="mt-0.5 text-[14px] text-wb-soft">{sub}</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
           <button type="button" aria-label="Scroll left" className={arrow} disabled={edge.start} onClick={() => move(-1)}>
@@ -223,18 +223,18 @@ const price = (pick: ShopPick, city: CityKey) => {
 function PickCard({ pick, city }: { pick: ShopPick; city: CityKey }) {
   return (
     <article className="flex min-w-0 snap-start flex-col gap-2.5">
-      <div className="relative aspect-[4/5] overflow-hidden bg-[#F1EEEA]">
+      <div className="relative aspect-[4/5] overflow-hidden bg-wb-stone">
         {pick.image ? (
           <img src={pick.image} alt={pick.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-3 mix-blend-multiply" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center p-5 text-center text-[20px] leading-tight text-[#4A2F24]" style={SERIF}>
+          <div className="flex h-full w-full items-center justify-center p-5 text-center text-[20px] leading-tight text-wb-plum" style={SERIF}>
             {pick.name}
           </div>
         )}
-        {pick.tag && <span className="absolute left-2.5 top-2.5 bg-wb-paper px-2.5 py-1 text-[14px] font-semibold uppercase tracking-[0.16em] text-[#4A2F24]">{pick.tag}</span>}
+        {pick.tag && <span className="absolute left-2.5 top-2.5 bg-wb-paper px-2.5 py-1 text-[12px] uppercase tracking-[0.14em] text-wb-plum">{pick.tag}</span>}
       </div>
       <h4 className="text-[14px] font-medium">{pick.name}</h4>
-      <p className="text-[15px] leading-snug text-[#8A6E5C]" style={DISPLAY}>
+      <p className="text-[15px] leading-snug text-wb-soft" style={DISPLAY}>
         "{pick.why}"
       </p>
       <div className="mt-auto flex items-center justify-between gap-2">
@@ -242,7 +242,7 @@ function PickCard({ pick, city }: { pick: ShopPick; city: CityKey }) {
         <BuyLink
           pick={pick}
           city={city}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#4A2F24] px-3.5 py-2 text-[14px] font-semibold uppercase tracking-[0.14em] text-[#4A2F24] hover:bg-[#4A2F24] hover:text-wb-paper"
+          className="inline-flex items-center gap-1.5 rounded-full border border-wb-plum px-3.5 py-2 text-[14px] font-medium text-wb-plum hover:bg-wb-plum hover:text-wb-shell"
         >
           Shop
         </BuyLink>
@@ -254,24 +254,24 @@ function PickCard({ pick, city }: { pick: ShopPick; city: CityKey }) {
 function Featured({ pick, city }: { pick: ShopPick; city: CityKey }) {
   return (
     <section className="mt-10">
-      <span className={cx(label, 'text-[#8A6E5C]')}>Ren's pick</span>
-      <h2 className="mt-1 whitespace-nowrap text-[28px] leading-tight text-[#4A2F24]" style={DISPLAY}>
+      <span className={cx(label, 'text-wb-soft')}>Ren's pick</span>
+      <h2 className="mt-1 whitespace-nowrap text-[28px] leading-tight text-wb-plum" style={DISPLAY}>
         This week's obsession
       </h2>
       <article className="mt-4 bg-wb-stone">
-        <div className="bg-[#EAE4DE]"><img src={pick.image} alt={pick.name} className="mx-auto aspect-[4/3] w-full object-contain p-4 mix-blend-multiply" /></div>
+        <div className="bg-wb-stone"><img src={pick.image} alt={pick.name} className="mx-auto aspect-[4/3] w-full object-contain p-4 mix-blend-multiply" /></div>
         <div className="flex flex-col gap-3 p-6">
-          {price(pick, city) && <span className={cx(label, 'text-[#8A6E5C]')}>{price(pick, city)}</span>}
+          {price(pick, city) && <span className={cx(label, 'text-wb-soft')}>{price(pick, city)}</span>}
           <h3 className="text-[30px] leading-tight" style={SERIF}>
             {pick.name}
           </h3>
-          <p className="text-[19px] text-[#4A2F24]" style={DISPLAY}>
+          <p className="text-[19px] text-wb-plum" style={DISPLAY}>
             "{pick.why}"
           </p>
           <BuyLink
             pick={pick}
             city={city}
-            className="inline-flex items-center gap-2 self-start rounded-full bg-[#4A2F24] px-5 py-3 text-[14px] font-semibold uppercase tracking-[0.16em] text-wb-paper hover:bg-wb-ink"
+            className="inline-flex items-center gap-2 self-start rounded-full bg-wb-plum px-5 py-3 text-[14px] font-medium text-wb-shell hover:bg-wb-plum/90"
           >
             Shop now
           </BuyLink>

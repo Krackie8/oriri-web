@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
-import { InstagramLink, PilotCta, cx } from './ui';
+import { InstagramLink, cx } from './ui';
 import { withUtm } from '../analytics/utm';
 import { getConsent, onConsentChange, setConsent } from '../analytics/consent';
 import { SITE_CONFIG } from '../analytics/config';
 import { whatsappClick } from '../analytics/track';
 import { JOIN_PATH } from '../join/redirect';
-import { stickyCtaClass } from '../bestie/stickyCta';
 import { selectedClass } from '../bestie/kit';
 
 export function Wordmark({ className }: { className?: string }) {
@@ -120,20 +119,11 @@ export function CookieBanner({ forceOpen, onClose }: { forceOpen: boolean; onClo
         <button
           type="button"
           onClick={() => choose('granted')}
-          className="h-11 rounded-full bg-wb-plum text-[15px] font-medium text-wb-shell transition-colors hover:bg-[#5A3420] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2"
+          className="h-11 rounded-full bg-wb-plum text-[15px] font-medium text-wb-shell transition-colors hover:bg-wb-plum/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2"
         >
           Accept
         </button>
       </div>
-    </div>
-  );
-}
-
-/** Mobile-only sticky CTA that appears once the hero CTA has scrolled away. The wrapper is transparent: only the pill shows. */
-export function StickyCta({ hidden }: { hidden: boolean }) {
-  return (
-    <div className={stickyCtaClass(hidden)}>
-      <PilotCta location="sticky" className="w-full" />
     </div>
   );
 }

@@ -838,7 +838,7 @@ function ReflectionBox({ value, busy, onChange, onSave, onCancel }: { value: str
         maxLength={280}
         rows={2}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-2 w-full resize-none rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3 py-2 text-[15px] text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold"
+        className="mt-2 w-full resize-none rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3 py-2 text-[15px] text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
       />
       <div className="mt-2 flex items-center gap-4">
         <PillButton onClick={onSave} disabled={!ok || busy}>
@@ -966,7 +966,7 @@ function SwapChoices({ options, onPick, onKeep }: { options: SwapOption[]; onPic
             <button
               type="button"
               onClick={() => onPick(o)}
-              className="w-full rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3.5 py-3 text-left transition-colors hover:border-wb-plum/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold"
+              className="w-full rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3.5 py-3 text-left transition-colors hover:border-wb-plum/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="font-wb-serif text-[17px] leading-snug text-wb-ink">{o.title}</span>
