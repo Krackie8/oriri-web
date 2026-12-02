@@ -8,12 +8,12 @@ import { functionClient, type InviteView, type Profile } from '../functionClient
 import type { Result } from '../functionClient/types';
 import type { ProfileOutcome } from '../functionClient';
 import GuestProfilePage from '../pages/GuestProfilePage';
-import { Card, Eyebrow, GoldRule, PillButton, PillLink, PillarIcon, Screen } from '../bestie/kit';
+import { Card, Eyebrow, PillButton, PillLink, PillarIcon, Screen } from '../bestie/kit';
 import { supabase } from '../../utils/supabase/client';
 import { signOutThisDevice } from './signOut';
 import { SpiderChart } from './SpiderChart';
 import { ShareStatus } from './ShareStatus';
-import { CHART_AXES, PILLAR_LABEL, profileScreen, toNextLine } from './progressView';
+import { CHART_AXES, PILLAR_LABEL, levelBarPct, profileScreen, toNextLine } from './progressView';
 import { Flame } from 'lucide-react';
 import { streakLine } from '../bestie/morningView';
 import { YourChoices } from './Choices';
@@ -56,8 +56,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
     <Screen className="pb-16">
       <div className="pt-16">
         <Eyebrow>Your Profile</Eyebrow>
-        <h1 className="mt-3 text-[36px] leading-[1.05] text-wb-ink">{p.status.name}</h1>
-        <GoldRule className="mt-5" />
+        <h1 className="mt-3 text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
         <p className="mt-4 text-[16px] leading-relaxed text-wb-soft">
           Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
         </p>
@@ -73,7 +72,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         <SpiderChart levels={p.levels} levels30={p.levels30} className="mx-auto block w-full max-w-[320px]" />
         <div className="mt-2 flex items-center justify-center gap-5 text-[14px] text-wb-taupe">
           <span className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-3 w-3 rounded-sm bg-wb-sage/60" /> Now
+            <span aria-hidden className="inline-block h-3 w-3 rounded-sm border border-wb-sage bg-[rgba(139,156,122,.45)]" /> Now
           </span>
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="inline-block w-4 border-t border-dashed border-wb-ink" /> 30 days ago
@@ -83,13 +82,18 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
 
       <ul className="mt-6 space-y-2">
         {CHART_AXES.map((pillar) => (
-          <li key={pillar} className="flex items-center justify-between rounded-[14px] bg-wb-shell px-4 py-3">
-            <span className="flex items-center gap-3 text-[16px] text-wb-ink">
-              <PillarIcon pillar={pillar === 'meet_up' ? 'meetup' : pillar} className="h-5 w-5 text-wb-taupe" />
-              {PILLAR_LABEL[pillar]} · Level {p.levels[pillar]}
-            </span>
-            <span className="text-[14px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</span>
-          </li>
+          <Card as="li" key={pillar} className="px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2.5 text-[16px] text-wb-ink">
+                <PillarIcon pillar={pillar === 'meet_up' ? 'meetup' : pillar} className="h-5 w-5 text-wb-plum" />
+                {PILLAR_LABEL[pillar]} · Level {p.levels[pillar]}
+              </span>
+              <span className="text-[14px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</span>
+            </div>
+            <div aria-hidden className="mt-2.5 h-1 overflow-hidden rounded-full bg-[#EEE6DA]">
+              <div className="h-full rounded-full bg-wb-sage" style={{ width: `${levelBarPct(p.points[pillar], p.nextAt[pillar])}%` }} />
+            </div>
+          </Card>
         ))}
       </ul>
 
@@ -103,7 +107,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
           </h2>
           <ul className="mt-3 space-y-2">
             {p.moments.map((m) => (
-              <li key={m.at + m.shape + m.tier} className="flex justify-between text-[15px] text-wb-soft">
+              <li key={m.at + m.shape + m.tier} className="flex justify-between border-b border-wb-sand py-2.5 text-[15px] text-wb-soft">
                 <span>{m.name}</span>
                 <span className="text-wb-taupe">{when.format(new Date(m.at))}</span>
               </li>

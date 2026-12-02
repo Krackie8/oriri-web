@@ -9,9 +9,6 @@ const EXTRA = [resolve(SRC, 'app/components/BottomTabBar.tsx')];
 
 const LEGACY = ['#7D6D61', '#B8A291', '#FAF8F5', '#2B2522', '#6B5C51', '#A38D7B', '#5E524A', '#DDD4CD'];
 
-/** Allowed until Task 7 restyles the share card. */
-const ALLOWED = ['app/wellness/profile/shareCard.ts'];
-
 /**
  * Files still waiting for their restyle (Tasks 7 and 8). Each task deletes its entries when it lands;
  * Task 8 leaves this empty.
@@ -41,7 +38,7 @@ describe('legacy colours', () => {
   });
 
   it('no Wellness file uses an old palette hex', () => {
-    const skip = new Set([...ALLOWED, ...REMAINING]);
+    const skip = new Set(REMAINING);
     const offenders = files
       .filter((p) => !skip.has(rel(p)))
       .flatMap((p) => {

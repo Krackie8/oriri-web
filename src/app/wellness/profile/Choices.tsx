@@ -95,7 +95,7 @@ export function YourChoices({ className }: { className?: string }) {
       </h2>
       <ul className="mt-3 space-y-2">
         {rows.map((r) => (
-          <li key={r.choice} className="flex items-center justify-between gap-4 rounded-[14px] bg-wb-shell px-4 py-3">
+          <Card as="li" key={r.choice} className="flex items-center justify-between gap-4 px-4 py-3.5">
             <span>
               <span className="block text-[16px] text-wb-ink">{r.title}</span>
               <span className="block text-[14px] text-wb-taupe">
@@ -109,11 +109,11 @@ export function YourChoices({ className }: { className?: string }) {
               aria-label={r.title}
               disabled={busy !== null}
               onClick={() => void flip(r.choice, !r.on)}
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${r.on ? 'bg-wb-plum' : 'bg-wb-sand'} disabled:opacity-60`}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 ${r.on ? 'bg-wb-sage' : 'bg-[#DCD2C5]'} disabled:opacity-60`}
             >
-              <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-wb-paper transition-all ${r.on ? 'left-6' : 'left-1'}`} />
+              <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-wb-shell transition-all ${r.on ? 'left-6' : 'left-1'}`} />
             </button>
-          </li>
+          </Card>
         ))}
       </ul>
       {failed && (
