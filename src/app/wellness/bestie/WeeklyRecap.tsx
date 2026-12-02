@@ -96,13 +96,13 @@ export default function WeeklyRecap() {
         <p id="recap-title" className="mt-2 font-wb-serif text-[24px] leading-snug text-wb-ink">
           {r.favourite ? `You showed up ${r.daysActive} ${r.daysActive === 1 ? 'day' : 'days'}, and ${r.favourite} was your thing.` : `You showed up ${r.daysActive} ${r.daysActive === 1 ? 'day' : 'days'} this week.`}
         </p>
-        {sample && <p className="mt-1 text-[13px] text-wb-taupe">Sample week, for preview.</p>}
+        {sample && <p className="mt-1 text-[14px] text-wb-taupe">Sample week, for preview.</p>}
 
         <div className="mt-5 grid grid-cols-4 gap-2 text-center">
           {stats.map((s) => (
             <div key={s.l} className="rounded-[12px] bg-wb-paper px-1 py-3">
               <p className="font-wb-serif text-[20px] text-wb-ink">{s.v}</p>
-              <p className="text-[12px] leading-tight text-wb-taupe">{s.l}</p>
+              <p className="text-[14px] leading-tight text-wb-taupe">{s.l}</p>
             </div>
           ))}
         </div>

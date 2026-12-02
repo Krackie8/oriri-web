@@ -11,6 +11,7 @@ create schema auth;
 create table auth.users (
   id uuid primary key default gen_random_uuid(),
   email text,
+  encrypted_password varchar(255),
   raw_user_meta_data jsonb default '{}'::jsonb,
   raw_app_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz not null default now(),
@@ -22,6 +23,10 @@ create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
 grant usage on schema auth to anon, authenticated, service_role;
+-- The auth server's own role: it is the one that writes auth.users.
+create role supabase_auth_admin nologin noinherit;
+grant usage on schema auth to supabase_auth_admin;
+grant all on auth.users to supabase_auth_admin;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 
 -- Supabase ships these defaults: every new table/function in public is open to the API roles.

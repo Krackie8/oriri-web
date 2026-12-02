@@ -6,13 +6,14 @@ import { withUtm } from '../analytics/utm';
 import { getConsent, onConsentChange, setConsent } from '../analytics/consent';
 import { SITE_CONFIG } from '../analytics/config';
 import { whatsappClick } from '../analytics/track';
+import { JOIN_PATH } from '../join/redirect';
 
 export function Wordmark({ className }: { className?: string }) {
   return (
     <Link to={withUtm('/')} aria-label="Wellness Bestie by ORIRI, home" className={cx('inline-flex flex-col items-center leading-none', className)}>
       <span className="text-[21px] tracking-[0.01em] text-wb-plum" style={{ fontFamily: 'var(--font-wb-logo)' }}>Wellness Bestie</span>
       <span aria-hidden className="mt-1 block h-px w-full bg-wb-sand" />
-      <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.32em] text-wb-taupe">by ORIRI</span>
+      <span className="mt-1 text-[14px] font-medium uppercase tracking-[0.32em] text-wb-taupe">by ORIRI</span>
     </Link>
   );
 }
@@ -42,7 +43,7 @@ export function SiteFooter({ onCookieSettings }: { onCookieSettings: () => void 
           <ul>
             <li><Link to={withUtm('/plan/inputs')} className={link}>Plan my day</Link></li>
             <li><Link to={withUtm('/membership')} className={link}>Membership</Link></li>
-            <li><Link to={withUtm('/plan/inputs')} className={link}>Waitlist</Link></li>
+            <li><Link to={withUtm(JOIN_PATH)} className={link}>Join</Link></li>
             <li><Link to="/bestie#stepsisters" className={link}>Stepsisters</Link></li>
             <li><Link to="/podcast" className={link}>Tea for Two</Link></li>
           </ul>

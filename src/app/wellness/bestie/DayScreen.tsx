@@ -639,14 +639,14 @@ function LearnsYou({ inputs, isMember }: { inputs: { energy: string; goals: stri
       <ol className="mt-4 space-y-3">
         {steps.map((s, i) => (
           <li key={s.day} className="flex gap-3">
-            <span className={cx('mt-0.5 flex h-6 w-14 shrink-0 items-center justify-center rounded-full text-[12px] font-medium', i === 0 ? 'bg-wb-plum text-wb-paper' : 'border border-wb-plum/30 text-wb-plum')}>
+            <span className={cx('mt-0.5 flex h-6 w-14 shrink-0 items-center justify-center rounded-full text-[14px] font-medium', i === 0 ? 'bg-wb-plum text-wb-paper' : 'border border-wb-plum/30 text-wb-plum')}>
               {s.day}
             </span>
             <span className="text-[14px] leading-snug text-wb-soft">{s.text}</span>
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-[13px] text-wb-taupe">Try it: tick a pick when you've done it and tell Bestie how it felt.</p>
+      <p className="mt-4 text-[14px] text-wb-taupe">Try it: tick a pick when you've done it and tell Bestie how it felt.</p>
     </Card>
   );
 }
@@ -754,7 +754,7 @@ function PlanRow({
                   </button>
                 ))}
               </div>
-              {feel && <p className="mt-2 text-[13px] text-wb-taupe" role="status">{FEELS.find((f) => f.key === feel)?.note}</p>}
+              {feel && <p className="mt-2 text-[14px] text-wb-taupe" role="status">{FEELS.find((f) => f.key === feel)?.note}</p>}
             </div>
           )}
           {item.links.length > 0 && (
@@ -791,7 +791,7 @@ function PlanRow({
           {choices}
           {proof}
           {note && (
-            <p className="mt-1 text-[13px] text-wb-taupe" role="status">
+            <p className="mt-1 text-[14px] text-wb-taupe" role="status">
               {note}
             </p>
           )}
@@ -824,7 +824,7 @@ function ReflectionBox({ value, busy, onChange, onSave, onCancel }: { value: str
         <button type="button" onClick={onCancel} className="h-10 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline">
           Not now
         </button>
-        <span className="ml-auto text-[13px] text-wb-taupe">{value.length}/280</span>
+        <span className="ml-auto text-[14px] text-wb-taupe">{value.length}/280</span>
       </div>
     </div>
   );
@@ -863,7 +863,7 @@ function StatusMoment({ moment, onClose }: { moment: StatusView; onClose: () => 
   return (
     <Card as="section" className="mt-6 border border-wb-gold/40 p-5 text-center" aria-live="polite">
       <Sparkles className="mx-auto h-6 w-6 text-wb-gold" strokeWidth={1.4} aria-hidden />
-      <p className="mt-2 text-[13px] uppercase tracking-[0.14em] text-wb-taupe">A new Status</p>
+      <p className="mt-2 text-[14px] uppercase tracking-[0.14em] text-wb-taupe">A new Status</p>
       <h2 className="mt-1 text-[26px] leading-tight text-wb-ink">You’re now {withArticle(moment.name)}</h2>
       {levels && <ShareStatus name={moment.name} levels={levels} className="mt-4" />}
       <div className="mt-4 flex items-center justify-center gap-4 text-[14px]">
@@ -909,13 +909,13 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
       <ul className="mt-4 space-y-3">
         {entries.map((e) => (
           <Card as="li" key={e.completionId} className="p-4">
-            <p className="text-[13px] uppercase tracking-[0.14em] text-wb-taupe">{when.format(new Date(e.completedAt))}</p>
+            <p className="text-[14px] uppercase tracking-[0.14em] text-wb-taupe">{when.format(new Date(e.completedAt))}</p>
             <p className="mt-1 font-wb-serif text-[18px] leading-snug text-wb-ink">{e.title}</p>
-            {e.reflection && <p className="mt-1.5 text-[15px] italic leading-snug text-wb-soft">“{e.reflection}”</p>}
+            {e.reflection && <p className="mt-1.5 text-[15px] leading-snug text-wb-soft">“{e.reflection}”</p>}
             {e.photoUrl && (
               <div className="mt-3">
                 <img src={e.photoUrl} alt={`Your photo for ${e.title}`} className="max-h-64 rounded-[12px] object-cover" loading="lazy" />
-                <button type="button" onClick={() => removePhoto(e.completionId)} className="mt-1 h-9 px-1 text-[13px] text-wb-taupe underline-offset-4 hover:underline">
+                <button type="button" onClick={() => removePhoto(e.completionId)} className="mt-1 h-9 px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline">
                   Remove photo
                 </button>
               </div>
@@ -924,7 +924,7 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
         ))}
       </ul>
       {note && (
-        <p className="mt-2 text-[13px] text-wb-taupe" role="status">
+        <p className="mt-2 text-[14px] text-wb-taupe" role="status">
           {note}
         </p>
       )}
@@ -948,7 +948,7 @@ function SwapChoices({ options, onPick, onKeep }: { options: SwapOption[]; onPic
               <span className="flex items-baseline justify-between gap-2">
                 <span className="font-wb-serif text-[17px] leading-snug text-wb-ink">{o.title}</span>
               </span>
-              <span className="mt-1 block text-[13px] text-wb-soft">
+              <span className="mt-1 block text-[14px] text-wb-soft">
                 {itemMeta(o)} · {o.why}
               </span>
             </button>

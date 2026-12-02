@@ -162,6 +162,7 @@ export default function MembersScreen({ currentGen }: Props) {
     <div>
       <h1 className="text-2xl sm:text-3xl text-wb-ink">Members</h1>
       {list.kind === 'ready' && applied && list.data.length > 0 && <p className="mt-1 text-base text-wb-soft">{list.data.length} found</p>}
+      <p className="mt-1 text-base text-wb-soft">Team and test accounts are listed here but left out of the count on Home.</p>
       <input
         type="search"
         value={q}
