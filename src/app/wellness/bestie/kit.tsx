@@ -17,25 +17,23 @@ export function Screen({ children, className }: { children: React.ReactNode; cla
 
 export function Eyebrow({ children, className, tone = 'taupe' }: { children: React.ReactNode; className?: string; tone?: 'taupe' | 'ivory' }) {
   return (
-    <p className={cx('text-[14px] font-medium uppercase tracking-[0.18em]', tone === 'ivory' ? 'text-wb-paper/80' : 'text-wb-taupe', className)}>
+    <p className={cx('text-[12px] uppercase tracking-[0.14em]', tone === 'ivory' ? 'text-wb-paper/80' : 'text-wb-taupe', className)}>
       {children}
     </p>
   );
 }
 
-/** A short gold hairline: the one decorative accent. */
-export const GoldRule = ({ className }: { className?: string }) => <span aria-hidden className={cx('block h-px w-10 bg-wb-gold', className)} />;
+/** Kept so existing callers still compile. The new look has no decorative rule. */
+export const GoldRule = (_props: { className?: string }) => null;
 
 type BtnTone = 'plum' | 'ivory' | 'outline' | 'gold';
 export const btnClass = (tone: BtnTone, size: 'md' | 'lg') =>
   cx(
     'group inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
-    'uppercase tracking-[0.12em]',
-    size === 'lg' ? 'h-[52px] px-7 text-[14px]' : 'h-11 px-5 text-[14px]',
-    tone === 'plum' && 'bg-wb-plum text-wb-paper hover:bg-[#6B5C51]',
+    size === 'lg' ? 'h-[52px] px-7 text-[15px]' : 'h-11 px-5 text-[15px]',
+    tone === 'plum' && 'bg-wb-plum text-wb-shell hover:bg-[#5A3420]',
     tone === 'ivory' && 'bg-wb-paper text-wb-plum hover:bg-white',
-    tone === 'outline' && 'border border-wb-plum/25 text-wb-plum hover:border-wb-plum/60',
-    tone === 'gold' && 'bg-wb-gold text-wb-ink hover:bg-[#A38D7B]',
+    (tone === 'outline' || tone === 'gold') && 'border border-[#CDBFAE] text-wb-ink',
   );
 
 interface BtnProps {
@@ -94,6 +92,9 @@ export function PillButton({
   );
 }
 
+/** Selected fill, 1px primary border and 1px inset primary ring. Shared by Chip and Tile. */
+export const selectedClass = 'border-wb-plum bg-wb-stone shadow-[inset_0_0_0_1px_#6B3F26]';
+
 export function Chip({
   children,
   selected,
@@ -114,8 +115,8 @@ export function Chip({
       aria-checked={selected}
       onClick={onClick}
       className={cx(
-        'h-11 whitespace-nowrap rounded-full border px-4 text-[15px] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
-        selected ? 'border-wb-plum bg-wb-plum text-wb-paper' : 'border-wb-sand bg-wb-shell text-wb-soft hover:border-wb-plum/40 hover:text-wb-ink',
+        'h-11 whitespace-nowrap rounded-full border px-4 text-[14px] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
+        selected ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
         className,
       )}
     >
@@ -124,8 +125,45 @@ export function Chip({
   );
 }
 
+/** A choice tile: title and a short line under it. */
+export function Tile({
+  title,
+  sub,
+  selected,
+  onClick,
+  role = 'radio',
+  wide = false,
+  className,
+}: {
+  title: string;
+  sub?: string;
+  selected: boolean;
+  onClick: () => void;
+  role?: 'checkbox' | 'radio';
+  wide?: boolean;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role={role}
+      aria-checked={selected}
+      onClick={onClick}
+      className={cx(
+        'rounded-[20px] border px-[18px] py-4 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
+        selected ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
+        wide && 'col-span-2',
+        className,
+      )}
+    >
+      <span className="block text-[16px] font-medium">{title}</span>
+      {sub && <span className="mt-0.5 block text-[14px] text-wb-soft">{sub}</span>}
+    </button>
+  );
+}
+
 export function Card({ children, className, as: As = 'div' }: { children: React.ReactNode; className?: string; as?: 'div' | 'section' | 'li' }) {
-  return <As className={cx('rounded-[14px] border border-wb-sand/60 bg-wb-shell', className)}>{children}</As>;
+  return <As className={cx('rounded-[18px] border border-wb-sand bg-wb-shell', className)}>{children}</As>;
 }
 
 /** Real photo (Unsplash ID, URL or imported file) on a stone ground. */
@@ -155,6 +193,17 @@ export function PillarIcon({ pillar, className }: { pillar: PillarKey; className
   return <Icon aria-hidden className={className} strokeWidth={1.3} />;
 }
 
+/** Segmented progress meter. */
+export function ProgressBars({ total, done }: { total: number; done: number }) {
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${total}, minmax(0,1fr))` }} aria-hidden>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={cx('h-[3px] rounded-full', i < done ? 'bg-wb-plum' : 'bg-[#DCD2C5]')} />
+      ))}
+    </div>
+  );
+}
+
 /** Step header for the plan flow: back link + "Step x of 3". */
 export function StepHeader({ back, step, total = 3, title, sub }: { back: string; step?: number; total?: number; title: string; sub?: string }) {
   return (
@@ -170,14 +219,26 @@ export function StepHeader({ back, step, total = 3, title, sub }: { back: string
         )}
       </div>
       {step && (
-        <div className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${total}, minmax(0,1fr))` }} aria-hidden>
-          {Array.from({ length: total }, (_, i) => (
-            <span key={i} className={cx('h-[3px] rounded-full', i < step ? 'bg-wb-plum' : 'bg-wb-sand')} />
-          ))}
+        <div className="mt-3">
+          <ProgressBars total={total} done={step} />
         </div>
       )}
-      <h1 className="mt-7 text-[34px] text-wb-ink">{title}</h1>
+      <h1 className="mt-7 text-[30px] font-normal text-wb-ink" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+        {title}
+      </h1>
       {sub && <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">{sub}</p>}
+    </div>
+  );
+}
+
+/** Sticky bottom bar: a status line above a row of actions. */
+export function FooterBar({ status, children }: { status: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 border-t border-wb-sand bg-wb-paper px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <p aria-live="polite" className="mb-2 text-[14px] text-wb-soft">
+        {status}
+      </p>
+      <div className="flex gap-2.5">{children}</div>
     </div>
   );
 }

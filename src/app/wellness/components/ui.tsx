@@ -62,7 +62,7 @@ export function PhotoPlaceholder({ label, ratio = 'aspect-[4/5]', className }: {
 }
 
 export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cx('text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe', className)}>{children}</p>;
+  return <p className={cx('text-[12px] uppercase tracking-[0.14em] text-wb-taupe', className)}>{children}</p>;
 }
 
 /** The one primary CTA. Opens the free day planner (its sign-up is the waitlist), UTMs preserved. */
