@@ -26,6 +26,14 @@ export const GOAL_SUB: Record<Goal, string> = {
   Unwind: 'An easy evening',
 };
 
+/** The line under each time tile, keyed by its minutes (TIME_CHIPS). */
+export const TIME_SUB: Record<number, string> = {
+  30: 'A quick reset',
+  60: 'A little room',
+  120: 'A proper window',
+  240: 'Time for all four',
+};
+
 export const STEP_TITLE: Record<CheckinStep, { title: string; sub: string }> = {
   0: { title: 'How’s your energy?', sub: 'This sets the tone of your plan.' },
   1: { title: 'What do you want from today?', sub: 'Pick at least one.' },

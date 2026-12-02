@@ -14,11 +14,11 @@ import { toServerCheckIn } from './serverPlan';
 import { checkInGate, seen, wantsAgain } from './returning';
 import { useViewer } from './viewer';
 import { MorningCard, useMorning } from './MorningCard';
-import { Wordmark } from '../components/Chrome';
 import {
   ENERGY_SUB,
   GOAL_SUB,
   STEP_TITLE,
+  TIME_SUB,
   backTarget,
   canContinue,
   checkinEyebrow,
@@ -118,9 +118,9 @@ export default function InputScreen() {
 
   return (
     <form onSubmit={step < 3 ? next : submit} className="mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col">
-      {/* This screen's own header covers the site header: back, the wordmark and the step count */}
-      <header className="fixed inset-x-0 top-0 z-[45] border-b border-wb-sand bg-wb-shell">
-        <div className="mx-auto grid h-16 max-w-[430px] grid-cols-[1fr_auto_1fr] items-center px-5">
+      {/* Below the site header: the step row (back and the step count), then the bars */}
+      <div className="flex-1 px-5 pb-8 pt-20">
+        <div className="flex items-center justify-between">
           {back === 'prev' ? (
             <button type="button" onClick={() => setStep((step - 1) as CheckinStep)} aria-label="Back" className={backCls}>
               <ArrowLeft className="h-5 w-5" strokeWidth={1.7} />
@@ -130,13 +130,11 @@ export default function InputScreen() {
               <ArrowLeft className="h-5 w-5" strokeWidth={1.7} />
             </Link>
           )}
-          <Wordmark />
-          <span className="justify-self-end text-[14px] text-wb-taupe">{step + 1} of 4</span>
+          <span className="text-[14px] text-wb-taupe">{step + 1} of 4</span>
         </div>
-      </header>
-
-      <div className="flex-1 px-5 pb-8 pt-20">
-        <ProgressBars total={4} done={stepsComplete} />
+        <div className="mt-2">
+          <ProgressBars total={4} done={stepsComplete} />
+        </div>
 
         <Eyebrow className="mt-7">{checkinEyebrow(step)}</Eyebrow>
         <h1
@@ -180,6 +178,7 @@ export default function InputScreen() {
                 <Tile
                   key={c.label}
                   title={c.label}
+                  sub={TIME_SUB[c.minutes]}
                   selected={!customMin && v.minutes === c.minutes}
                   onClick={() => {
                     setCustomMin('');

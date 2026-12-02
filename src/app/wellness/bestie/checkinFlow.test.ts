@@ -3,6 +3,7 @@ import { LOCALE } from './config'
 import {
   ENERGY_SUB,
   GOAL_SUB,
+  TIME_SUB,
   backTarget,
   canContinue,
   checkinEyebrow,
@@ -96,6 +97,9 @@ describe('copy', () => {
       Connect: 'People and time out',
       Unwind: 'An easy evening',
     })
+  })
+  it('has a line under each time tile', () => {
+    expect(TIME_SUB).toEqual({ 30: 'A quick reset', 60: 'A little room', 120: 'A proper window', 240: 'Time for all four' })
   })
   it('dates the first step in Dubai time', () => {
     // 22:30 UTC on 1 Dec is already 2 Dec in Dubai
