@@ -23,6 +23,7 @@ import {
   canContinue,
   checkinEyebrow,
   filterAreas,
+  noAreaMatch,
   parseBudget,
   statusLine,
   type CheckinStep,
@@ -86,6 +87,8 @@ export default function InputScreen() {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A submit error belongs to the last step: clear it when she moves between steps.
+  useEffect(() => setError(''), [step]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -113,8 +116,8 @@ export default function InputScreen() {
   if (gate === 'wait') return <Screen className="pb-20 pt-24 text-center text-[16px] text-wb-soft">Loading your day…</Screen>;
 
   const { title, sub } = STEP_TITLE[step];
-  const areas = filterAreas(areaQuery, LOCALE.areas);
-  const noAreaMatch = areaQuery.trim() !== '' && areas.length === 1;
+  const areas = filterAreas(areaQuery, LOCALE.areas, v.area);
+  const noMatch = noAreaMatch(areaQuery, LOCALE.areas);
 
   return (
     <form onSubmit={step < 3 ? next : submit} className="mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col">
@@ -141,7 +144,6 @@ export default function InputScreen() {
           ref={headingRef}
           tabIndex={-1}
           className="mt-2 text-[30px] font-normal leading-tight text-wb-ink outline-none"
-          style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
         >
           {title}
         </h1>
@@ -273,7 +275,7 @@ export default function InputScreen() {
                 </Chip>
               ))}
             </div>
-            {noAreaMatch && <p className="mt-3 text-[14px] text-wb-soft">No areas match. Try another search, or pick Somewhere else.</p>}
+            {noMatch && <p role="status" className="mt-3 text-[14px] text-wb-soft">No areas match. Try another search, or pick Somewhere else.</p>}
           </>
         )}
       </div>

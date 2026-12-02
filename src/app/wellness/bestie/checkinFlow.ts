@@ -77,10 +77,16 @@ export function parseBudget(raw: string): number | null {
   return digits === '' ? null : Number(digits);
 }
 
-/** Areas whose name contains the search. "Somewhere else" always stays in the list. */
-export function filterAreas(q: string, areas: readonly string[]): string[] {
+/** Areas whose name contains the search. "Somewhere else" and the chosen area always stay in the list. */
+export function filterAreas(q: string, areas: readonly string[], selected?: string | null): string[] {
   const needle = q.trim().toLowerCase();
-  return areas.filter((a) => a === SOMEWHERE_ELSE || a.toLowerCase().includes(needle));
+  return areas.filter((a) => a === SOMEWHERE_ELSE || a === selected || a.toLowerCase().includes(needle));
+}
+
+/** The "No areas match" line: a search where no area other than Somewhere else matches. */
+export function noAreaMatch(q: string, areas: readonly string[]): boolean {
+  const needle = q.trim().toLowerCase();
+  return needle !== '' && !areas.some((a) => a !== SOMEWHERE_ELSE && a.toLowerCase().includes(needle));
 }
 
 /** The small label above each step's heading. The first one is today's date in Dubai. */

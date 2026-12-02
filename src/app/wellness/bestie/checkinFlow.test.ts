@@ -8,6 +8,7 @@ import {
   canContinue,
   checkinEyebrow,
   filterAreas,
+  noAreaMatch,
   parseBudget,
   statusLine,
   type Draft,
@@ -84,6 +85,20 @@ describe('filterAreas', () => {
   })
   it('lists every area for an empty search', () => {
     expect(filterAreas('  ', AREAS)).toEqual([...AREAS])
+  })
+  it('keeps the chosen area in the list whatever the search', () => {
+    expect(filterAreas('zzz', AREAS, 'Dubai Marina')).toEqual(['Dubai Marina', 'Somewhere else'])
+    expect(filterAreas('marina', AREAS, 'Dubai Marina').filter((a) => a === 'Dubai Marina')).toHaveLength(1)
+  })
+})
+
+describe('noAreaMatch: the "No areas match" line', () => {
+  it('shows when nothing but Somewhere else matches', () => {
+    expect(noAreaMatch('zzz', AREAS)).toBe(true)
+  })
+  it('stays hidden while a real area matches, or the search is empty', () => {
+    expect(noAreaMatch('marina', AREAS)).toBe(false)
+    expect(noAreaMatch('  ', AREAS)).toBe(false)
   })
 })
 
