@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  Oriri sign-in email (Supabase Auth > Email Templates > Magic Link). DEC-038.
+  Subject: Your Oriri sign-in link
+  Carries the link and the code: the iPhone Home Screen app can only sign in with the code.
+  Email-safe: tables and inline styles. Brand values from src/styles/wellness.css. No italics, nothing under 14px.
+-->
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>Your Oriri sign-in link</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&amp;family=Figtree:wght@400;500;600&amp;family=Red+Hat+Display:wght@500&amp;display=swap" rel="stylesheet">
+  <style>
+    body { margin: 0; padding: 0; background: #FAF8F5; }
+    a { color: #7D6D61; }
+    @media (max-width: 480px) {
+      .card { padding: 32px 24px !important; }
+      .code { font-size: 30px !important; letter-spacing: 8px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background:#FAF8F5;">
+  <!-- Preview text shown in the inbox list -->
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#FAF8F5;">
+    Tap to sign in, or type the code in Oriri.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF8F5;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+
+          <!-- Wordmark -->
+          <tr>
+            <td align="center" style="padding:0 0 28px 0;">
+              <span style="font-family:'Bodoni Moda', Didot, Georgia, serif; font-size:30px; font-weight:500; letter-spacing:6px; color:#2B2522;">ORIRI</span>
+            </td>
+          </tr>
+
+          <!-- Card -->
+          <tr>
+            <td class="card" style="background:#FFFFFF; border:1px solid #DDD4CD; border-radius:20px; padding:40px 36px;">
+
+              <h1 style="margin:0; font-family:'Red Hat Display', Figtree, Helvetica, Arial, sans-serif; font-size:24px; line-height:1.2; font-weight:500; letter-spacing:1px; text-transform:uppercase; color:#2B2522;">
+                Your sign-in link
+              </h1>
+              <p style="margin:16px 0 0 0; font-family:Figtree, Helvetica, Arial, sans-serif; font-size:16px; line-height:1.6; color:#5E524A;">
+                Tap the button to sign in to Oriri on this phone. Bestie is ready to plan your day.
+              </p>
+
+              <!-- Button -->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 0 0;" width="100%">
+                <tr>
+                  <td align="center" bgcolor="#7D6D61" style="border-radius:999px;">
+                    <a href="{{ .ConfirmationURL }}" target="_blank" style="display:block; padding:16px 28px; font-family:Figtree, Helvetica, Arial, sans-serif; font-size:15px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:#FFFFFF; text-decoration:none; border-radius:999px;">
+                      Sign in to Oriri
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Divider -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:32px 0 0 0;">
+                <tr><td style="border-top:1px solid #F1EEEA; font-size:0; line-height:0;">&nbsp;</td></tr>
+              </table>
+
+              <!-- Code -->
+              <p style="margin:24px 0 0 0; font-family:Figtree, Helvetica, Arial, sans-serif; font-size:15px; line-height:1.5; color:#5E524A; text-align:center;">
+                Using Oriri from your Home Screen? Type this code instead:
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0 0;">
+                <tr>
+                  <td align="center" style="background:#F1EEEA; border-radius:14px; padding:18px 12px;">
+                    <span class="code" style="font-family:'Red Hat Display', Figtree, Helvetica, Arial, sans-serif; font-size:34px; font-weight:500; letter-spacing:10px; color:#2B2522;">{{ .Token }}</span>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:24px 0 0 0; font-family:Figtree, Helvetica, Arial, sans-serif; font-size:14px; line-height:1.6; color:#7D6D61; text-align:center;">
+                The link and the code work once, for a short time.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" style="padding:28px 20px 0 20px;">
+              <p style="margin:0; font-family:Figtree, Helvetica, Arial, sans-serif; font-size:14px; line-height:1.6; color:#7D6D61;">
+                Didn't ask to sign in? You can ignore this email. No one can get in without it.
+              </p>
+              <p style="margin:12px 0 0 0; font-family:Figtree, Helvetica, Arial, sans-serif; font-size:14px; line-height:1.6; color:#7D6D61;">
+                Oriri · Your day, curated by Bestie · <a href="https://www.oriri.me" target="_blank" style="color:#7D6D61; text-decoration:underline;">oriri.me</a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
