@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DUBAI_AREAS } from '../../../src/app/wellness/content'
-import { BESTIE_PURPOSES, CONSENT_PURPOSES, CONSENT_VERSION, HOME_AREAS, choicesOf, createMemoryJoinStore, join, memberOf, setChoice } from './join'
+import { BESTIE_PURPOSES, CHOICE_PURPOSES, CONSENT_PURPOSES, CONSENT_VERSION, HOME_AREAS, choicesOf, createMemoryJoinStore, join, memberOf, setChoice } from './join'
 
 const NOW = new Date('2026-11-16T08:00:00.000Z')
 const ME = { id: 'u-1', email: 'Me@X.com' }
@@ -212,15 +212,30 @@ describe('her consent choices after Join (DEC-029)', () => {
     ])
   })
 
-  it('switch box 2 off and on as its four purposes together', async () => {
+  it('switch box 2 off and on as its three purposes, leaving the morning reminder (push) alone (DEC-038)', async () => {
     const store = createMemoryJoinStore()
     await join(store, ME, valid, NOW)
     expect(await setChoice(store, 'u-1', { choice: 'bestie', granted: false }, LATER)).toEqual({ outcome: 'saved', choices: { bestie: false, marketing: null } })
     const rows = store.consents.filter((c) => c.recorded_at === LATER.toISOString())
-    expect(rows.map((c) => [c.purpose, c.granted])).toEqual(BESTIE_PURPOSES.map((p) => [p, false]))
+    expect(rows.map((c) => [c.purpose, c.granted])).toEqual(CHOICE_PURPOSES.map((p) => [p, false]))
+    expect(CHOICE_PURPOSES).not.toContain('push')
   })
 
-  it('show box 2 as on only when all four of its purposes are on (the six-box answers count)', async () => {
+  it('a push row alone (the morning reminder) does not change box 2', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    store.consents.push({ member_id: 'u-1', purpose: 'push', version: CONSENT_VERSION, granted: false, recorded_at: LATER.toISOString() })
+    expect(await choicesOf(store, 'u-1')).toEqual({ bestie: true, marketing: null })
+  })
+
+  it('Join box 2 still records all four purposes, push included', async () => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    expect(store.consents.filter((c) => c.purpose === 'push').map((c) => c.granted)).toEqual([true])
+    expect(BESTIE_PURPOSES).toContain('push')
+  })
+
+  it('show box 2 as on only when all three of its purposes are on (the six-box answers count)', async () => {
     const store = createMemoryJoinStore()
     await join(store, ME, legacy, NOW)
     expect(await choicesOf(store, 'u-1')).toEqual({ bestie: false, marketing: true })

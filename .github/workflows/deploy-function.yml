@@ -6,6 +6,8 @@ name: Deploy edge function
 #     only after the change has been approved in the project thread.
 #   admin: deploys supabase/functions/admin as admin (the Admin API). It never touches the live
 #     Member function.
+#   nudge: deploys supabase/functions/nudge as nudge (the 07:30 Dubai morning push, DEC-038).
+#     It never touches the live Member function.
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +17,7 @@ on:
         options:
           - make-server-a278ea32
           - admin
+          - nudge
         default: make-server-a278ea32
 jobs:
   deploy:
@@ -36,11 +39,11 @@ jobs:
           cp -r supabase/functions/server/. supabase/functions/$FUNCTION/
           # The Supabase CLI now looks for index.ts; ours is index.tsx, so point to it.
           [ -f supabase/functions/$FUNCTION/index.ts ] || echo "import './index.tsx';" > supabase/functions/$FUNCTION/index.ts
-      - name: Prepare the admin function in place
-        if: env.FUNCTION == 'admin'
+      - name: Prepare the admin or nudge function in place
+        if: env.FUNCTION == 'admin' || env.FUNCTION == 'nudge'
         run: |
-          # Deployed in place, not copied: it imports ../server/adminRole.ts by relative path.
-          [ -f supabase/functions/admin/index.ts ] || echo "import './index.tsx';" > supabase/functions/admin/index.ts
+          # Deployed in place, not copied: both import ../server/*.ts by relative path.
+          [ -f supabase/functions/$FUNCTION/index.ts ] || echo "import './index.tsx';" > supabase/functions/$FUNCTION/index.ts
       - name: Deploy
         run: |
           # admin skips the gateway's JWT check: the sweep door sends SWEEP_TOKEN, which isn't a JWT, and
@@ -48,4 +51,6 @@ jobs:
           # The gateway check added nothing there, since the public anon key already passes it.
           FLAGS=""
           [ "$FUNCTION" = "admin" ] && FLAGS="--no-verify-jwt"
+          # nudge is called by pg_cron with x-nudge-token, not a JWT; the token is its only door.
+          [ "$FUNCTION" = "nudge" ] && FLAGS="--no-verify-jwt"
           supabase functions deploy $FUNCTION --project-ref $PROJECT_REF --use-api --yes $FLAGS
