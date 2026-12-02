@@ -21,7 +21,7 @@ const DONE = PLAN.filter((p) => p.done).length;
 function MiniJournal() {
   const now = new Date();
   const todayIdx = (now.getDay() + 6) % 7;
-  const j = journalDay(now, todayIdx, true, DONE, PLAN.length);
+  const j = journalDay(now, todayIdx, true, { done: DONE, total: PLAN.length });
   return (
     <div className="mt-2.5 rounded-[12px] border border-wb-sand bg-wb-shell px-3 pb-2.5 pt-2.5 text-center">
       <p className="text-[8px] uppercase tracking-[0.14em] text-wb-taupe">{j.tag}</p>
@@ -54,7 +54,7 @@ function Phone() {
                 <span
                   className={cx(
                     'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
-                    p.done ? 'border-wb-sage bg-wb-sage text-wb-shell' : 'border-wb-gold bg-wb-shell',
+                    p.done ? 'border-wb-sage bg-wb-sage text-wb-shell' : 'border-[#8F806F] bg-wb-shell',
                   )}
                 >
                   {p.done && <Check className="h-2.5 w-2.5" strokeWidth={3} />}

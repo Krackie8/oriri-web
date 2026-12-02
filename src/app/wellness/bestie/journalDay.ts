@@ -18,8 +18,14 @@ export function weekOf(today: Date): Date[] {
   return Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
 }
 
-/** `done` is the ticked count for that day (null when nothing is logged); `total` is the size of today's live plan. */
-export function journalDay(today: Date, index: number, isMember: boolean, done: number | null, total = 4): JournalDay {
+/** What a day's ticks add up to: today from the live plan, a past day from this device's log for that day. */
+export interface DayTicks {
+  done: number;
+  total: number;
+}
+
+/** `ticks` is null when this device has no log for that day. */
+export function journalDay(today: Date, index: number, isMember: boolean, ticks: DayTicks | null): JournalDay {
   const todayIdx = (today.getDay() + 6) % 7;
   const d = weekOf(today)[index];
   const dayName = d.toLocaleDateString('en-GB', { weekday: 'long' });
@@ -33,9 +39,11 @@ export function journalDay(today: Date, index: number, isMember: boolean, done: 
   }
   const note =
     index === todayIdx
-      ? `${done ?? 0} of ${total} done today.`
-      : done === null
-        ? 'Nothing ticked on this device that day.'
-        : `${dayName}: ${done} of ${total} done.`;
+      ? `${ticks?.done ?? 0} of ${ticks?.total ?? 0} done today.`
+      : ticks === null
+        ? isMember
+          ? `Your ticks for ${dayName} are in Your journal below.`
+          : 'Nothing ticked on this device that day.'
+        : `${dayName}: ${ticks.done} of ${ticks.total} done.`;
   return { tag, dayName, dateLine, note, locked: false, showWaitlist: false };
 }

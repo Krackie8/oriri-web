@@ -225,7 +225,7 @@ export function StepHeader({ back, step, total = 3, title, sub }: { back: string
           <ProgressBars total={total} done={step} />
         </div>
       )}
-      <h1 className="mt-7 text-[30px] font-normal text-wb-ink" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+      <h1 className="mt-7 text-[30px] font-normal text-wb-ink">
         {title}
       </h1>
       {sub && <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">{sub}</p>}
@@ -233,10 +233,16 @@ export function StepHeader({ back, step, total = 3, title, sub }: { back: string
   );
 }
 
-/** Sticky bottom bar: a status line above a row of actions. */
-export function FooterBar({ status, children }: { status: React.ReactNode; children: React.ReactNode }) {
+/** Fixed and sticky bars sit this far up: the tab bar (h-16 plus its 1px top border) and the phone's bottom safe area. */
+export const aboveTabBar = 'bottom-[calc(65px+env(safe-area-inset-bottom))]';
+
+/**
+ * Sticky bottom bar: a status line above a row of actions. `safeArea` pads for the phone's home indicator;
+ * pass false when the bar already sits above the tab bar, which has that padding.
+ */
+export function FooterBar({ status, children, safeArea = true }: { status: React.ReactNode; children: React.ReactNode; safeArea?: boolean }) {
   return (
-    <div className="sticky bottom-0 border-t border-wb-sand bg-wb-paper px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+    <div className={cx('sticky bottom-0 border-t border-wb-sand bg-wb-paper px-5 pt-3', safeArea ? 'pb-[max(16px,env(safe-area-inset-bottom))]' : 'pb-4')}>
       <p aria-live="polite" className="mb-2 text-[14px] text-wb-soft">
         {status}
       </p>

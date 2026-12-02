@@ -1,13 +1,13 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
 import { dayCopy } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
 import { BestieSwipe, Noticed, greeting } from './MembershipScreen';
-import { dayKey, doneOn, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
+import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
-import { Card, Chip, Eyebrow, FooterBar, GoldRule, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, cx } from './kit';
+import { Card, Chip, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, aboveTabBar, cx } from './kit';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -129,6 +129,8 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     setPlan(fromServerPlan(p));
     setJournalKey((k) => k + 1);
   };
+  // Bestie has saved the tick: keep a copy in this device's log too, so the Journal week shows it.
+  const mirror = (p: ServerDayPlan, id: string, on: boolean) => mirrorTick(fromServerPlan(p).items, inputs?.goals ?? [], id, on);
   const completeItem = async (item: PlanItem, reflection?: string) => {
     setSwapNote(null);
     setChoices(null);
@@ -139,6 +141,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     const d = r.data;
     if (d.outcome === 'planned') {
       setReflecting(null);
+      mirror(d.plan, item.id, true);
       showServerPlan(d.plan);
       showProgress(item.id, d.progress);
       track('plan_item_done', { item: item.id, done: true });
@@ -161,6 +164,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     setBusy(null);
     if (!r.ok) return tryAgain(item.id, 'undo that');
     if (r.data.outcome === 'planned') {
+      mirror(r.data.plan, item.id, false);
       showServerPlan(r.data.plan);
       showProgress(item.id, r.data.progress, true);
       track('plan_item_done', { item: item.id, done: false });
@@ -366,9 +370,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
 
       <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
 
-      {/* Sticks just above the fixed tab bar (64px tall, plus the phone's safe area). */}
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-5 mt-6">
-        <FooterBar status={dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
+      {/* Sticks just above the fixed tab bar, which already pads for the phone's safe area. */}
+      <div className={cx('sticky z-30 -mx-5 mt-6', aboveTabBar)}>
+        <FooterBar safeArea={false} status={dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
           <PillLink to={editTo} tone="outline" size="md" className="flex-1">
             {editLabel}
           </PillLink>
@@ -391,62 +395,69 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
   const todayIdx = (today.getDay() + 6) % 7;
   const [day, setDay] = useState(todayIdx);
   const ticks = useMemo(() => days.map((d) => doneOn(dayKey(d))), [days, done]);
-  const j = journalDay(today, day, isMember, day === todayIdx ? done : ticks[day], total);
+  const j = journalDay(today, day, isMember, day === todayIdx ? { done, total } : ticks[day]);
+  const prevRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const go = (next: number) => {
     setDay(next);
     if (next > todayIdx) track('trial_locked_day', { day: next });
+    // The pressed arrow turns disabled at the week's ends: keep focus on the other one, never on the page.
+    if (next === 0) nextRef.current?.focus();
+    if (next === 6) prevRef.current?.focus();
   };
   const arrow =
     'flex h-11 w-11 flex-none items-center justify-center rounded-full border border-wb-sand bg-wb-shell text-[20px] text-wb-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-40';
   return (
     <div className="pt-24">
       <span className="inline-flex items-center gap-1.5 rounded-full border border-wb-gold/70 px-3 py-1 text-[14px] text-wb-plum">
-        <Sparkles className="h-3.5 w-3.5 text-wb-gold" strokeWidth={1.5} /> {copy.badge}
+        <Sparkles className="h-3.5 w-3.5 text-wb-plum" strokeWidth={1.5} /> {copy.badge}
       </span>
       <h1 className="mt-5 text-[36px] leading-[1.08] text-wb-ink">{greeting()}.</h1>
       <p className="mt-2 text-[16px] text-wb-soft">Here's your day, planned around you.</p>
 
       <Card className="mt-6 px-3.5 pb-3.5 pt-4">
-        <div className="flex items-center gap-2">
-          <button type="button" aria-label="Previous day" disabled={day === 0} onClick={() => go(day - 1)} className={arrow}>
-            <span aria-hidden>‹</span>
-          </button>
-          <div className="flex-1 text-center font-wb-serif" aria-live="polite">
-            <Eyebrow className="mb-1.5 font-wb-sans">{j.tag}</Eyebrow>
-            <span className="block text-[28px] leading-[1.1] text-wb-ink">{j.dayName}</span>
-            <span className="mt-0.5 block text-[18px] leading-[1.3] text-wb-soft">{j.dateLine}</span>
-          </div>
-          <button type="button" aria-label="Next day" disabled={day === 6} onClick={() => go(day + 1)} className={arrow}>
-            <span aria-hidden>›</span>
-          </button>
-        </div>
-        <div className="mt-3.5 flex gap-[5px]" aria-hidden>
-          {days.map((d, i) => (
-            <i
-              key={i}
-              className={cx(
-                'block h-1.5 flex-1 rounded-md',
-                i === todayIdx ? 'bg-wb-plum' : i < todayIdx && (ticks[i] ?? 0) > 0 ? 'bg-wb-sage' : 'bg-[#E4DACC]',
-                i === day && i !== todayIdx && 'ring-[1.5px] ring-wb-ink',
-              )}
-            />
-          ))}
-        </div>
-        {j.locked ? (
-          <div className="mt-4 text-center">
-            <Lock className="mx-auto h-5 w-5 text-wb-gold" strokeWidth={1.5} />
-            <p className="mt-2 font-wb-serif text-[20px] text-wb-ink">{j.lockedTitle}</p>
-            <p className="mt-1 text-[15px] text-wb-soft">{j.lockedBody}</p>
-            <div className="mt-4 flex flex-col items-center gap-1">
-              {j.showWaitlist && <WaitlistLink source="trial_locked_day" className="w-full" />}
-              <button type="button" onClick={() => setDay(todayIdx)} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
-                Back to today
-              </button>
+        <div aria-live="polite">
+          <div className="flex items-center gap-2">
+            <button ref={prevRef} type="button" aria-label="Previous day" disabled={day === 0} onClick={() => go(day - 1)} className={arrow}>
+              <span aria-hidden>‹</span>
+            </button>
+            <div className="flex-1 text-center font-wb-serif">
+              <Eyebrow className="mb-1.5 font-wb-sans">{j.tag}</Eyebrow>
+              <span className="block text-[28px] leading-[1.1] text-wb-ink">{j.dayName}</span>
+              <span className="mt-0.5 block text-[18px] leading-[1.3] text-wb-soft">{j.dateLine}</span>
             </div>
+            <button ref={nextRef} type="button" aria-label="Next day" disabled={day === 6} onClick={() => go(day + 1)} className={arrow}>
+              <span aria-hidden>›</span>
+            </button>
           </div>
-        ) : (
-          <p className="mt-3 text-center text-[14px] text-wb-soft">{j.note}</p>
-        )}
+          <div className="mt-3.5 flex gap-[5px]" aria-hidden>
+            {days.map((_, i) => (
+              <i
+                key={i}
+                className={cx(
+                  'block h-1.5 flex-1 rounded-md',
+                  i === todayIdx ? 'bg-wb-plum' : i < todayIdx && (ticks[i]?.done ?? 0) > 0 ? 'bg-wb-sage' : 'bg-[#E4DACC]',
+                  i === day && i !== todayIdx && 'ring-[1.5px] ring-wb-ink',
+                )}
+              />
+            ))}
+          </div>
+          {j.locked ? (
+            <div className="mt-4 text-center">
+              <Lock className="mx-auto h-5 w-5 text-wb-plum" strokeWidth={1.5} />
+              <p className="mt-2 font-wb-serif text-[20px] text-wb-ink">{j.lockedTitle}</p>
+              <p className="mt-1 text-[15px] text-wb-soft">{j.lockedBody}</p>
+              <div className="mt-4 flex flex-col items-center gap-1">
+                {j.showWaitlist && <WaitlistLink source="trial_locked_day" className="w-full" />}
+                <button type="button" onClick={() => setDay(todayIdx)} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
+                  Back to today
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-3 text-center text-[14px] text-wb-soft">{j.note}</p>
+          )}
+        </div>
       </Card>
     </div>
   );
@@ -531,7 +542,7 @@ function Tracker({ items, done, isMember }: { items: PlanItem[]; done: Record<st
           { icon: Coffee, v: `${s.weekMindMinutes}m`, l: 'mindset this week' },
         ].map(({ icon: Icon, v, l }) => (
           <div key={l} className="rounded-[14px] bg-wb-paper px-2 py-3">
-            <Icon className="mx-auto h-4 w-4 text-wb-gold" strokeWidth={1.6} />
+            <Icon className="mx-auto h-4 w-4 text-wb-plum" strokeWidth={1.6} />
             <p className="mt-1 font-wb-serif text-[20px] text-wb-ink">{v}</p>
             <p className="text-[14px] leading-tight text-wb-taupe">{l}</p>
           </div>
@@ -564,9 +575,9 @@ function TodayEvent({ event }: { event: StepsistersMoment }) {
   const time = event.startTime ? new Date(`2000-01-01T${event.startTime}`).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '';
   return (
     <Card as="section" className="mt-4 border-wb-gold/50 bg-wb-gold-soft/60 p-5">
-      <p className="inline-flex items-center gap-1.5 text-[14px] font-medium uppercase tracking-[0.16em] text-wb-plum">
-        <CalendarHeart className="h-4 w-4 text-wb-gold" strokeWidth={1.5} /> Happening today · Stepsisters
-      </p>
+      <Eyebrow className="inline-flex items-center gap-1.5">
+        <CalendarHeart className="h-4 w-4 text-wb-plum" strokeWidth={1.5} /> Happening today · Stepsisters
+      </Eyebrow>
       <p className="mt-2 font-wb-serif text-[20px] leading-snug text-wb-ink">{event.title}</p>
       <p className="mt-1 text-[14px] text-wb-soft">{[time, event.location, 'Free'].filter(Boolean).join(' · ')}</p>
       <div className="mt-4">
@@ -717,7 +728,7 @@ function PlanRow({
           disabled={busy}
           className={cx(
             "relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-300 before:absolute before:-inset-[9px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2",
-            done ? 'border-wb-sage bg-wb-sage' : 'border-[#C9BBA9] bg-wb-shell hover:border-wb-plum',
+            done ? 'border-wb-sage bg-wb-sage' : 'border-[#8F806F] bg-wb-shell hover:border-wb-plum',
           )}
         >
           {done && <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-wb-shell" />}
@@ -743,7 +754,7 @@ function PlanRow({
           {ready && <p className="mt-1.5 text-[14px] text-wb-taupe">{ready}</p>}
           {item.timing && (
             <p className="mt-1.5 flex items-start gap-1 text-[14px] text-wb-soft">
-              <Sun className="mt-[3px] h-3.5 w-3.5 shrink-0 text-wb-gold" strokeWidth={1.6} />
+              <Sun className="mt-[3px] h-3.5 w-3.5 shrink-0 text-wb-plum" strokeWidth={1.6} />
               <span>{item.timing}</span>
             </p>
           )}
@@ -771,7 +782,7 @@ function PlanRow({
                     role="radio"
                     selected={feel === f.key}
                     onClick={() => onFeel(f.key)}
-                    className={cx('focus-visible:!ring-wb-plum', feel === f.key && '!border-wb-sage !bg-wb-sage !text-wb-shell !shadow-none')}
+                    className={cx(feel === f.key && '!border-[#5C6B52] !bg-[#5C6B52] !text-wb-shell !shadow-none')}
                   >
                     {f.label}
                   </Chip>
@@ -932,7 +943,7 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
       <ul className="mt-4 space-y-3">
         {entries.map((e) => (
           <Card as="li" key={e.completionId} className="p-4">
-            <p className="text-[14px] uppercase tracking-[0.14em] text-wb-taupe">{when.format(new Date(e.completedAt))}</p>
+            <Eyebrow>{when.format(new Date(e.completedAt))}</Eyebrow>
             <p className="mt-1 font-wb-serif text-[18px] leading-snug text-wb-ink">{e.title}</p>
             {e.reflection && <p className="mt-1.5 text-[15px] leading-snug text-wb-soft">“{e.reflection}”</p>}
             {e.photoUrl && (
@@ -989,7 +1000,7 @@ function SwapChoices({ options, onPick, onKeep }: { options: SwapOption[]; onPic
 function JoinGate() {
   return (
     <Card as="section" className="mt-6 p-6">
-      <Sparkles className="h-5 w-5 text-wb-gold" strokeWidth={1.4} />
+      <Sparkles className="h-5 w-5 text-wb-plum" strokeWidth={1.4} />
       <h2 className="mt-3 text-[26px]">Your day is ready</h2>
       <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">Join Oriri free to keep your plan. Bestie plans a new one every day.</p>
       <PillLink to="/join" className="mt-5 w-full" arrow onClick={() => ctaClick('Join free to keep your plan', 'free_day')}>
@@ -1002,11 +1013,10 @@ function JoinGate() {
 /** After the sign-up (after) or when the email already had its free day. Either way they're on the waitlist. */
 function MembershipPrompt({ after = false }: { after?: boolean }) {
   return (
-    <section className="mt-4 rounded-[20px] bg-wb-plum p-6 text-wb-paper">
-      <GoldRule />
-      <p className="mt-4 flex items-center gap-2 text-[14px] font-medium uppercase tracking-[0.18em] text-wb-gold">
+    <section className="mt-4 rounded-[18px] bg-wb-plum p-6 text-wb-paper">
+      <Eyebrow tone="ivory" className="flex items-center gap-2">
         <Check className="h-4 w-4" strokeWidth={2} /> {after ? 'You’re on the waitlist' : 'Already on the waitlist'}
-      </p>
+      </Eyebrow>
       <h2 className="mt-2 text-[26px] text-wb-paper">{after ? 'Want this every day?' : 'You’ve had your free day'}</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-wb-paper/85">
         {after ? '' : 'Each email gets one free day. '}When membership opens, Bestie plans every day, remembers what works for you and finds you a bestie nearby. We’ll email you first.
