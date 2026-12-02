@@ -3,9 +3,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
 import { dayCopy } from './dayCopy';
-import { BestieSwipe, Noticed, greeting, week } from './MembershipScreen';
-import { saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
-import { Card, GoldRule, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, cx } from './kit';
+import { BestieSwipe, Noticed, greeting } from './MembershipScreen';
+import { dayKey, doneOn, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
+import { journalDay, weekOf } from './journalDay';
+import { Card, Eyebrow, GoldRule, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, cx } from './kit';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -260,7 +261,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
 
   return (
     <Screen className="pb-20">
-      <PlannerHeader isMember={isMember} />
+      <PlannerHeader isMember={isMember} done={doneCount} total={plan.items.length} />
       <LearnsYou inputs={inputs} isMember={isMember} />
       {chipRow}
       {isAdmin && !unlockedFor && <p className="mt-3 rounded-[12px] bg-wb-gold-soft/60 px-4 py-2 text-[14px] text-wb-soft">Admin preview: no email needed, nothing is saved.</p>}
@@ -360,13 +361,21 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   );
 }
 
-/** The member planner look (greeting, week strip, today's list), open for today only on the free trial. */
-function PlannerHeader({ isMember }: { isMember: boolean }) {
+/** The member planner look (greeting, Journal date, today's list), open for today only on the free trial. */
+function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: number; total: number }) {
+  const today = useMemo(() => new Date(), []);
   const copy = dayCopy(isMember);
-  const days = useMemo(week, []);
-  const todayIdx = (new Date().getDay() + 6) % 7;
+  const days = useMemo(() => weekOf(today), [today]);
+  const todayIdx = (today.getDay() + 6) % 7;
   const [day, setDay] = useState(todayIdx);
-  const locked = day !== todayIdx;
+  const ticks = useMemo(() => days.map((d) => doneOn(dayKey(d))), [days, done]);
+  const j = journalDay(today, day, isMember, day === todayIdx ? done : ticks[day], total);
+  const go = (next: number) => {
+    setDay(next);
+    if (next > todayIdx) track('trial_locked_day', { day: next });
+  };
+  const arrow =
+    'flex h-11 w-11 flex-none items-center justify-center rounded-full border border-wb-sand bg-wb-shell text-[20px] text-wb-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-40';
   return (
     <div className="pt-24">
       <span className="inline-flex items-center gap-1.5 rounded-full border border-wb-gold/70 px-3 py-1 text-[14px] text-wb-plum">
@@ -375,48 +384,48 @@ function PlannerHeader({ isMember }: { isMember: boolean }) {
       <h1 className="mt-5 text-[36px] leading-[1.08] text-wb-ink">{greeting()}.</h1>
       <p className="mt-2 text-[16px] text-wb-soft">Here's your day, planned around you.</p>
 
-      <div className="mt-6 grid grid-cols-7 gap-1" role="tablist" aria-label="This week">
-        {days.map((d, i) => {
-          const on = i === day;
-          const isToday = i === todayIdx;
-          return (
-            <button
-              key={i}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              aria-label={`${d.toLocaleDateString('en-GB', { weekday: 'long' })}${isToday ? ', today' : ', members only'}`}
-              onClick={() => {
-                setDay(i);
-                if (!isToday) track('trial_locked_day', { day: i });
-              }}
-              className={cx(
-                'flex h-[72px] flex-col items-center justify-center gap-1 rounded-full transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold',
-                on ? 'bg-wb-plum text-wb-paper' : 'text-wb-soft hover:bg-wb-stone',
-                !isToday && !on && 'opacity-60',
-              )}
-            >
-              <span className="text-[14px]">{d.toLocaleDateString('en-GB', { weekday: 'narrow' })}</span>
-              <span className={cx('text-[16px] font-medium', !on && isToday && 'text-wb-plum')}>{d.getDate()}</span>
-              {isToday ? <span className={cx('h-1 w-1 rounded-full', on ? 'bg-wb-gold' : 'bg-wb-plum')} /> : <Lock className="h-3 w-3" strokeWidth={1.8} aria-hidden />}
-            </button>
-          );
-        })}
-      </div>
-
-      {locked ? (
-        <Card className="mt-4 p-5 text-center">
-          <Lock className="mx-auto h-5 w-5 text-wb-gold" strokeWidth={1.5} />
-          <p className="mt-2 font-wb-serif text-[20px] text-wb-ink">{copy.lockedTitle(days[day].toLocaleDateString('en-GB', { weekday: 'long' }))}</p>
-          <p className="mt-1 text-[15px] text-wb-soft">{copy.lockedBody}</p>
-          <div className="mt-4 flex flex-col items-center gap-1">
-            {copy.showWaitlist && <WaitlistLink source="trial_locked_day" className="w-full" />}
-            <button type="button" onClick={() => setDay(todayIdx)} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4">
-              Back to today
-            </button>
+      <Card className="mt-6 px-3.5 pb-3.5 pt-4">
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Previous day" disabled={day === 0} onClick={() => go(day - 1)} className={arrow}>
+            <span aria-hidden>‹</span>
+          </button>
+          <div className="flex-1 text-center font-wb-serif" aria-live="polite">
+            <Eyebrow className="mb-1.5 font-wb-sans">{j.tag}</Eyebrow>
+            <span className="block text-[28px] leading-[1.1] text-wb-ink">{j.dayName}</span>
+            <span className="mt-0.5 block text-[18px] leading-[1.3] text-wb-soft">{j.dateLine}</span>
           </div>
-        </Card>
-      ) : null}
+          <button type="button" aria-label="Next day" disabled={day === 6} onClick={() => go(day + 1)} className={arrow}>
+            <span aria-hidden>›</span>
+          </button>
+        </div>
+        <div className="mt-3.5 flex gap-[5px]" aria-hidden>
+          {days.map((d, i) => (
+            <i
+              key={i}
+              className={cx(
+                'block h-1.5 flex-1 rounded-md',
+                i === todayIdx ? 'bg-wb-plum' : i < todayIdx && (ticks[i] ?? 0) > 0 ? 'bg-wb-sage' : 'bg-[#E4DACC]',
+                i === day && i !== todayIdx && 'ring-[1.5px] ring-wb-ink',
+              )}
+            />
+          ))}
+        </div>
+        {j.locked ? (
+          <div className="mt-4 text-center">
+            <Lock className="mx-auto h-5 w-5 text-wb-gold" strokeWidth={1.5} />
+            <p className="mt-2 font-wb-serif text-[20px] text-wb-ink">{j.lockedTitle}</p>
+            <p className="mt-1 text-[15px] text-wb-soft">{j.lockedBody}</p>
+            <div className="mt-4 flex flex-col items-center gap-1">
+              {j.showWaitlist && <WaitlistLink source="trial_locked_day" className="w-full" />}
+              <button type="button" onClick={() => setDay(todayIdx)} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
+                Back to today
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-center text-[14px] text-wb-soft">{j.note}</p>
+        )}
+      </Card>
     </div>
   );
 }

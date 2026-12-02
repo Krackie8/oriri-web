@@ -23,6 +23,12 @@ function read(): Log {
     return {};
   }
 }
+/** How many items were ticked on that day ('YYYY-MM-DD'), or null if the device has no log for it. */
+export function doneOn(key: string): number | null {
+  const day = read()[key];
+  return day ? day.done.length : null;
+}
+
 function write(log: Log) {
   try {
     localStorage.setItem(KEY, JSON.stringify(log));
