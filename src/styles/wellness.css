@@ -1,25 +1,27 @@
 /*
- * Wellness Bestie by ORIRI: soft mocha neutrals (inspired by inchargeapp.com).
- * Warm white ground, mocha primary, greige cards. Red Hat Display uppercase headings,
- * Figtree body, Bodoni Moda only for the wordmark.
- * No italics anywhere. Minimum text size 14px.
- * Token names are historical (sage-deep = plum); values below are the source of truth.
+ * Wellness Bestie by ORIRI: Ren's direction, 2026-12-02.
+ * Warm canvas, brown primary, sage for done states. Georgia sentence-case headings,
+ * Figtree body. Bodoni Moda stays for the loader "O" only.
+ * No italics anywhere. Minimum text size 14px (12px uppercase eyebrows only).
+ * Token names are historical (sage-deep = brown); values below are the source of truth.
  */
 @theme inline {
-  --color-wb-paper: #FAF8F5;
-  --color-wb-shell: #FFFFFF;
-  --color-wb-stone: #F1EEEA;
-  --color-wb-sand: #DDD4CD;
-  --color-wb-taupe: #7D6D61;
-  --color-wb-soft: #5E524A;
-  --color-wb-ink: #2B2522;
-  --color-wb-sage: #B8A291;
-  --color-wb-sage-mist: #F1EEEA;
-  --color-wb-sage-deep: #7D6D61;
-  --color-wb-plum: #7D6D61;
-  --color-wb-gold: #B8A291;
-  --color-wb-gold-soft: #EFE9E3;
-  --font-wb-serif: 'Red Hat Display', 'Figtree', system-ui, sans-serif;
+  --color-wb-paper: #F6F1EA;
+  --color-wb-shell: #FFFDF9;
+  --color-wb-stone: #EFE6DA;
+  --color-wb-sand: #E7DDCF;
+  --color-wb-taupe: #7A6655;
+  --color-wb-soft: #6B5E52;
+  --color-wb-ink: #342E28;
+  --color-wb-sage: #8B9C7A;
+  --color-wb-sage-mist: #EAEFE4;
+  --color-wb-mist-ink: #3F4B37;
+  --color-wb-tile: #DCD1C2;
+  --color-wb-sage-deep: #6B3F26;
+  --color-wb-plum: #6B3F26;
+  --color-wb-gold: #C9BBA9;
+  --color-wb-gold-soft: #EFE6DA;
+  --font-wb-serif: Georgia, 'Times New Roman', serif;
   --font-wb-logo: 'Bodoni Moda', 'Didot', Georgia, serif;
   --font-wb-hand: 'Gochi Hand', 'Segoe Print', cursive;
   --font-wb-sans: 'Figtree', system-ui, -apple-system, sans-serif;
@@ -30,8 +32,8 @@ html.wb-site {
   scroll-behavior: smooth;
 }
 html.wb-site body {
-  background-color: #FAF8F5;
-  color: #2B2522;
+  background-color: #F6F1EA;
+  color: #342E28;
 }
 
 .wb-root {
@@ -46,17 +48,17 @@ html.wb-site body {
   font-style: normal;
 }
 .wb-root ::selection {
-  background: #EFE9E3;
-  color: #2B2522;
+  background: #EFE6DA;
+  color: #342E28;
 }
 .wb-root h1,
 .wb-root h2,
 .wb-root h3 {
   font-family: var(--font-wb-serif);
-  font-weight: 500;
-  line-height: 1.08;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* Paper grain — very faint so photos stay the hero */
@@ -104,8 +106,8 @@ html.wb-site body {
   align-items: center;
   justify-content: center;
   gap: 18px;
-  background: #FAF8F5;
-  color: #8A6E5C;
+  background: #F6F1EA;
+  color: #6B3F26;
 }
 .oriri-loader--screen {
   position: fixed;
