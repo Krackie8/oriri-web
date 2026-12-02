@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildOverview, visitsForDay, loadOverview, daysBefore, type OverviewKv } from './overview'
 
-const row = { members_total: '3', members_week: 1n, members_month: 2, active_week: '1', non_lead_emails: ['m@example.test'] }
+const row = { members_total: '3', members_week: 1n, members_month: 2, active_week: '1', active_today: 2n, non_lead_emails: ['m@example.test'] }
 const base = { today: '2026-11-22', dayVisits: {}, row, leadEmails: [], testEmails: new Set<string>() }
 
 describe('buildOverview', () => {
@@ -46,6 +46,7 @@ describe('buildOverview', () => {
   it('coerces counts from the driver', () => {
     expect(buildOverview(base).members).toEqual({ total: 3, week: 1, month: 2 })
     expect(buildOverview(base).activeWeek).toBe(1)
+    expect(buildOverview(base).activeToday).toBe(2)
   })
   it('gives all zeros and paying null for empty input, with null non_lead_emails', () => {
     const o = buildOverview({ today: '2026-11-22', dayVisits: {}, row: { non_lead_emails: null, members_total: null, active_week: 'x' }, leadEmails: [], testEmails: new Set() })
@@ -53,6 +54,7 @@ describe('buildOverview', () => {
       visits: { week: 0, weekBefore: 0, month: 0, monthBefore: 0 },
       members: { total: 0, week: 0, month: 0 },
       activeWeek: 0,
+      activeToday: 0,
       leads: 0,
       paying: null,
     })

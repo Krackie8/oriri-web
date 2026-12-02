@@ -16,6 +16,7 @@ const overview: Overview = {
   visits: { week: 10, weekBefore: 5, month: 40, monthBefore: 30 },
   members: { total: 3, week: 1, month: 2 },
   activeWeek: 2,
+  activeToday: 0,
   leads: 4,
   paying: null,
 }

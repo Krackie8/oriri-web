@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { adminClient } from '../wellness/functionClient/adminClient'
 import { CONSENT_PURPOSES, type MemberDetail, type MemberListItem, type MemberTag } from '../wellness/functionClient/admin'
-import { CONSENT_LABELS, consentWord, countWord, dayWord, lastSignInWord, memberLoadProblem, signsInWithWord, timeWord } from './view'
+import { CONSENT_LABELS, checkInWord, consentWord, countWord, dayWord, lastSignInWord, memberLoadProblem, signsInWithWord, timeWord } from './view'
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C98A90]'
 
@@ -194,6 +194,7 @@ export default function MembersScreen({ currentGen }: Props) {
                   <span className="block text-sm text-wb-taupe">
                     Joined {dayWord(m.joined)} · {lastSignInWord(m.lastSeen)}
                   </span>
+                  <span className="block text-sm text-wb-ink">{checkInWord(m.lastCheckIn, m.checkInDaysWeek)}</span>
                 </button>
               </li>
             ))}

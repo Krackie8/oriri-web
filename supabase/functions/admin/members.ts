@@ -18,6 +18,9 @@ export interface MemberListItem {
   email: string
   joined: string
   lastSeen: string | null
+  lastCheckIn: string | null
+  /** Distinct Dubai days in the last 7 (today included) with a check-in. */
+  checkInDaysWeek: number
   tags: MemberTag[]
 }
 
@@ -85,6 +88,8 @@ export function toListItem(row: Row, adminIds: Set<string>, testEmails: Set<stri
     email,
     joined: iso(row.joined) ?? '',
     lastSeen: iso(row.last_sign_in_at),
+    lastCheckIn: iso(row.last_check_in),
+    checkInDaysWeek: count(row.check_in_days_week),
     tags: tagsOf(id, email, adminIds, testEmails),
   }
 }

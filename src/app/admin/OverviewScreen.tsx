@@ -58,8 +58,9 @@ export default function OverviewScreen({ state, onRetry }: Props) {
           <Row label="This week" value={short(o.members.week)} />
           <Row label="This month" value={short(o.members.month)} />
         </Card>
-        <Card title="Active this week">
-          <Row label="Members" value={short(o.activeWeek)} />
+        <Card title="Checked in">
+          <Row label="Today" value={short(o.activeToday)} />
+          <Row label="Last 7 days" value={short(o.activeWeek)} />
         </Card>
         <Card title="Leads not yet Members">
           <Row label="Leads" value={short(o.leads)} />

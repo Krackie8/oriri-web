@@ -1,14 +1,19 @@
 /**
  * The two read-only statements behind the Members page.
  * MEMBERS_LIST_SQL: $1::text = the search ('' = all), already lower-cased and trimmed. Up to 50 Members, newest first,
- *   matched on a part of the email or the display name. `%`, `_` and `\` in the search are escaped so they match literally.
+ *   matched on a part of the email or the display name. check_in_days_week = the distinct Dubai days in the last 7
+ *   (today included) on which she checked in. `%`, `_` and `\` in the search are escaped so they match literally.
  * MEMBER_DETAIL_SQL: $1::uuid = the Member's id. One row, or none when she is not a Member.
  *   Dates are Dubai days. completion_days lists the distinct Dubai days of her live Completions.
  * Both run inside a read-only transaction as the connection user, so neither writes.
  * supabase/tests/admin_team.test.sql embeds this text unchanged; membersQuery.test.ts keeps them identical.
  * String.raw keeps the backslash escapes as written in the SQL.
  */
-export const MEMBERS_LIST_SQL = String.raw`select m.id, u.email, p.display_name, m.created_at as joined, u.last_sign_in_at
+export const MEMBERS_LIST_SQL = String.raw`select m.id, u.email, p.display_name, m.created_at as joined, u.last_sign_in_at,
+  (select max(c.created_at) from bestie.check_ins c where c.member_id = m.id) as last_check_in,
+  (select count(distinct (c.created_at at time zone 'Asia/Dubai')::date)::int from bestie.check_ins c
+    where c.member_id = m.id
+      and (c.created_at at time zone 'Asia/Dubai')::date > (now() at time zone 'Asia/Dubai')::date - 7) as check_in_days_week
 from bestie.members m
 join auth.users u on u.id = m.id
 left join public.profiles p on p.user_id = m.id

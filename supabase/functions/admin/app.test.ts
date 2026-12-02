@@ -14,7 +14,7 @@ function fakeDeps(): AdminDeps {
     overview: {
       kv: { get: async () => null, getByPrefix: async () => [] },
       adminIds: async () => [],
-      queryRow: async () => ({ members_total: '2', members_week: '1', members_month: '2', active_week: '1', non_lead_emails: null }),
+      queryRow: async () => ({ members_total: '2', members_week: '1', members_month: '2', active_week: '1', active_today: '1', non_lead_emails: null }),
     },
     me: {},
     catalogue: {} as AdminDeps['catalogue'],
@@ -51,6 +51,7 @@ describe('GET /admin/overview', () => {
         visits: { week: 0, weekBefore: 0, month: 0, monthBefore: 0 },
         members: { total: 2, week: 1, month: 2 },
         activeWeek: 1,
+        activeToday: 1,
         leads: 0,
         paying: null,
       },
