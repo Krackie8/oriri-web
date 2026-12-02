@@ -1,11 +1,11 @@
 /**
  * Homepage: a small picture of the Day plan on a phone, in the new look (greeting, Journal date,
- * four Pillar cards, summary), with readable callouts around it. The phone is decorative and
- * aria-hidden, so its text may go below 14px; the callouts carry the words.
+ * four Pillar cards, summary), with the four readable callouts as numbered cards below it. The phone
+ * is decorative and aria-hidden, so its text may go below 14px; the callouts carry the words.
  */
 import React from 'react';
 import { Check } from 'lucide-react';
-import { PillarIcon, Screen, cx } from './kit';
+import { PillarIcon, cx } from './kit';
 import type { PillarKey } from './picks';
 import { journalDay } from './journalDay';
 
@@ -85,25 +85,29 @@ function Phone() {
 }
 
 const CALLOUTS = [
-  { text: 'Check in with your energy, time and budget. Bestie plans the rest.', pos: 'top-[6%] right-0' },
-  { text: 'Move, Meal, Mindset and Meet up picks, each linked to book, cook or listen.', pos: 'top-[31%] left-0' },
-  { text: 'Tick things off and watch your week build.', pos: 'top-[56%] right-0' },
-  { text: 'Meet up picks bring you to Stepsisters walks and events.', pos: 'top-[78%] left-0' },
+  'Check in with your energy, time and budget. Bestie plans the rest.',
+  'Move, Meal, Mindset and Meet up picks, each linked to book, cook or listen.',
+  'Tick things off and watch your week build.',
+  'Meet up picks bring you to Stepsisters walks and events.',
 ];
 
 export default function PhoneShowcase() {
   return (
     <section className="mt-12 bg-wb-stone py-14">
-      <Screen>
-        <div className="relative">
-          <Phone />
-          {CALLOUTS.map((c) => (
-            <p key={c.text} className={cx('absolute w-[150px] rounded-[14px] border border-wb-sand bg-wb-shell px-3.5 py-3 text-[14px] leading-snug text-wb-ink', c.pos)}>
-              {c.text}
-            </p>
+      {/* Wider than Screen so the callouts can sit 2×2 from md up. */}
+      <div className="mx-auto w-full max-w-[760px] px-5">
+        <Phone />
+        <ol className="mx-auto mt-8 grid max-w-[720px] gap-2.5 md:grid-cols-2">
+          {CALLOUTS.map((text, i) => (
+            <li key={text} className="flex items-start gap-3 rounded-[14px] border border-wb-sand bg-wb-shell p-4 text-[15px] leading-snug text-wb-ink">
+              <span aria-hidden className="w-3 shrink-0 font-wb-serif text-[16px] leading-snug text-wb-plum">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">{text}</span>
+            </li>
           ))}
-        </div>
-      </Screen>
+        </ol>
+      </div>
     </section>
   );
 }
