@@ -1,10 +1,10 @@
-/** 3 · Input: energy + goals, time, budget + area */
-import React, { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
-import { Chip, PillButton, Screen, StepHeader, cx } from './kit';
-import { ENERGIES, GOALS, TIME_CHIPS, type Goal, type PlanInputs } from './engine';
-import { DEFAULT_INPUTS, loadInputs, saveInputs } from './state';
+/** 3 · Check-in in four steps: energy, goals, time, then budget + area. One question per screen. */
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { Chip, Eyebrow, FooterBar, PillButton, ProgressBars, Screen, Tile, cx } from './kit';
+import { ENERGIES, GOALS, TIME_CHIPS, describeTime, type Goal, type PlanInputs } from './engine';
+import { loadInputs, saveInputs } from './state';
 import { LOCALE, money } from './config';
 import { ctaClick, track } from '../analytics/track';
 import { withUtm } from '../analytics/utm';
@@ -14,21 +14,33 @@ import { toServerCheckIn } from './serverPlan';
 import { checkInGate, seen, wantsAgain } from './returning';
 import { useViewer } from './viewer';
 import { MorningCard, useMorning } from './MorningCard';
-
-function Section({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="mt-9">
-      <legend className="flex items-center gap-3">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-wb-gold text-[14px] text-wb-plum">{n}</span>
-        <span className="font-wb-serif text-[22px] text-wb-ink">{title}</span>
-      </legend>
-      <div className="mt-4">{children}</div>
-    </fieldset>
-  );
-}
+import { Wordmark } from '../components/Chrome';
+import {
+  ENERGY_SUB,
+  GOAL_SUB,
+  STEP_TITLE,
+  backTarget,
+  canContinue,
+  checkinEyebrow,
+  filterAreas,
+  parseBudget,
+  statusLine,
+  type CheckinStep,
+  type Draft,
+} from './checkinFlow';
 
 const fieldCls =
-  'h-14 w-full rounded-[16px] border border-wb-sand bg-wb-shell px-4 text-[16px] text-wb-ink outline-none transition-colors placeholder:text-wb-taupe/70 focus:border-wb-plum';
+  'h-14 w-full rounded-[16px] border border-wb-tile bg-wb-shell px-4 text-[16px] text-wb-ink outline-none transition-colors placeholder:text-wb-soft focus:border-wb-plum focus-visible:ring-2 focus-visible:ring-wb-plum';
+
+const labelCls = 'block text-[14px] text-wb-taupe';
+
+const backCls =
+  '-ml-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
+
+/** A fresh Check-in starts with nothing picked. */
+const EMPTY_DRAFT: Draft = { energy: undefined, goals: [], minutes: 0, budget: null, area: '' };
+
+const STEPS: CheckinStep[] = [0, 1, 2, 3];
 
 export default function InputScreen() {
   const navigate = useNavigate();
@@ -37,34 +49,59 @@ export default function InputScreen() {
   const again = wantsAgain(useLocation().search);
   const gate = checkInGate(seen(useViewer(again)), again);
   const morningCard = useMorning('session'); // #74: Members only; a visitor never calls
-  const [v, setV] = useState<PlanInputs>(() => loadInputs() || DEFAULT_INPUTS);
-  const [customMin, setCustomMin] = useState(() => (TIME_CHIPS.some((c) => c.minutes === v.minutes) ? '' : String(v.minutes)));
-  const set = (patch: Partial<PlanInputs>) => setV((s) => ({ ...s, ...patch }));
+  // Answers from earlier today come back filled in; a fresh Check-in starts with nothing picked
+  const [v, setV] = useState<Draft>(() => loadInputs() || EMPTY_DRAFT);
+  const [customMin, setCustomMin] = useState(() => (!v.minutes || TIME_CHIPS.some((c) => c.minutes === v.minutes) ? '' : String(v.minutes)));
+  const [budgetRaw, setBudgetRaw] = useState(() => (v.budget === null || LOCALE.budgetChips.includes(v.budget) ? '' : String(v.budget)));
+  const [areaQuery, setAreaQuery] = useState('');
+  const set = (patch: Partial<Draft>) => setV((s) => ({ ...s, ...patch }));
   const toggleGoal = (g: Goal) => set({ goals: v.goals.includes(g) ? v.goals.filter((x) => x !== g) : [...v.goals, g] });
 
-  const [missing, setMissing] = useState<{ goals?: boolean; area?: boolean }>({});
+  // Steps live in component state: the URL does not change
+  const [step, setStep] = useState<CheckinStep>(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    // The page scrolls on <body>, so reset every scroller, then move focus to the new question
+    window.scrollTo(0, 0);
+    document.body.scrollTop = 0;
+    document.documentElement.scrollTop = 0;
+    headingRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  const ready = canContinue(step, v);
+  // The bars fill for the steps answered so far, in order
+  const firstOpen = STEPS.findIndex((s) => !canContinue(s, v));
+  const stepsComplete = firstOpen === -1 ? 4 : firstOpen;
+  const back = backTarget(step, again);
+
+  const next = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (ready && step < 3) setStep((step + 1) as CheckinStep);
+  };
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     // Everything is needed to curate a day that makes sense
-    const miss = { goals: !v.goals.length, area: !v.area };
-    if (miss.goals || miss.area) {
-      setMissing(miss);
-      document.getElementById(miss.goals ? 'need-goals' : 'need-area')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    saveInputs(v);
+    if (stepsComplete < 4) return;
+    const inputs: PlanInputs = { ...v, energy: v.energy!, budget: v.budget! };
+    saveInputs(inputs);
     ctaClick('Curate my day', 'input');
-    track('plan_inputs_done', { energy: v.energy, goals: v.goals.join(','), minutes: v.minutes, budget: v.budget, area: v.area || 'unset' });
+    track('plan_inputs_done', { energy: inputs.energy, goals: inputs.goals.join(','), minutes: inputs.minutes, budget: inputs.budget, area: inputs.area || 'unset' });
     // A Member checks in with Bestie on the server, which records it (ADR-0003). A visitor's plan
     // is built in her browser, so a signed-out or not-yet-joined answer just carries on.
     setError('');
     const session = await supabase.auth.getSession().then(({ data }) => data.session).catch(() => null);
     if (session) {
       setBusy(true);
-      const r = await functionClient.bestie.checkIn(toServerCheckIn(v));
+      const r = await functionClient.bestie.checkIn(toServerCheckIn(inputs));
       setBusy(false);
       if (!r.ok) return setError('Bestie could not plan your day right now. Please try again.');
       if (r.data.outcome === 'invalid') return setError(r.data.message);
@@ -75,130 +112,188 @@ export default function InputScreen() {
   if (gate === 'day') return <Navigate to={withUtm('/plan/day')} replace />;
   if (gate === 'wait') return <Screen className="pb-20 pt-24 text-center text-[16px] text-wb-soft">Loading your day…</Screen>;
 
+  const { title, sub } = STEP_TITLE[step];
+  const areas = filterAreas(areaQuery, LOCALE.areas);
+  const noAreaMatch = areaQuery.trim() !== '' && areas.length === 1;
+
   return (
-    <form onSubmit={submit}>
-      <Screen className="pb-36">
-        <StepHeader back={again ? '/plan/day' : '/'} step={1} total={2} title="How's today looking?" sub="Fill in all three so Bestie can curate your day." />
-        {morningCard && <MorningCard card={morningCard} />}
-        {again && (
-          <p className="mt-4 rounded-[12px] bg-wb-gold-soft/60 px-4 py-3 text-[14px] leading-snug text-wb-soft" role="note">
-            A new Check-in replaces what you haven't done yet. Anything you've ticked stays.
-          </p>
+    <form onSubmit={step < 3 ? next : submit} className="mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col">
+      {/* This screen's own header covers the site header: back, the wordmark and the step count */}
+      <header className="fixed inset-x-0 top-0 z-[45] border-b border-wb-sand bg-wb-shell">
+        <div className="mx-auto grid h-16 max-w-[430px] grid-cols-[1fr_auto_1fr] items-center px-5">
+          {back === 'prev' ? (
+            <button type="button" onClick={() => setStep((step - 1) as CheckinStep)} aria-label="Back" className={backCls}>
+              <ArrowLeft className="h-5 w-5" strokeWidth={1.7} />
+            </button>
+          ) : (
+            <Link to={withUtm(back)} aria-label="Back" className={backCls}>
+              <ArrowLeft className="h-5 w-5" strokeWidth={1.7} />
+            </Link>
+          )}
+          <Wordmark />
+          <span className="justify-self-end text-[14px] text-wb-taupe">{step + 1} of 4</span>
+        </div>
+      </header>
+
+      <div className="flex-1 px-5 pb-8 pt-20">
+        <ProgressBars total={4} done={stepsComplete} />
+
+        <Eyebrow className="mt-7">{checkinEyebrow(step)}</Eyebrow>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="mt-2 text-[30px] font-normal leading-tight text-wb-ink outline-none"
+          style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
+        >
+          {title}
+        </h1>
+        <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">{sub}</p>
+
+        {step === 0 && (
+          <>
+            {morningCard && <MorningCard card={morningCard} />}
+            {again && (
+              <p className="mt-4 rounded-[12px] bg-wb-gold-soft/60 px-4 py-3 text-[14px] leading-snug text-wb-soft" role="note">
+                A new Check-in replaces what you haven’t done yet. Anything you’ve ticked stays.
+              </p>
+            )}
+            <div className="mt-6 grid gap-2.5" role="radiogroup" aria-label="Energy">
+              {ENERGIES.map((e) => (
+                <Tile key={e} title={e} sub={ENERGY_SUB[e]} selected={v.energy === e} onClick={() => set({ energy: e })} />
+              ))}
+            </div>
+          </>
         )}
 
-        <Section n={1} title="Energy now">
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Energy now">
-            {ENERGIES.map((e) => (
-              <Chip key={e} role="radio" selected={v.energy === e} onClick={() => set({ energy: e })}>
-                {e}
-              </Chip>
-            ))}
-          </div>
-          <p id="need-goals" className={cx('mt-5 text-[14px]', missing.goals && !v.goals.length ? 'text-[#9A3F45]' : 'text-wb-taupe')}>
-            I want to… {missing.goals && !v.goals.length ? '(pick at least one)' : '(pick any)'}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Goals">
+        {step === 1 && (
+          <div className="mt-6 grid grid-cols-2 gap-2.5" role="group" aria-label="Goals">
             {GOALS.map((g) => (
-              <Chip key={g} selected={v.goals.includes(g)} onClick={() => toggleGoal(g)}>
-                {g}
-              </Chip>
+              <Tile key={g} role="checkbox" title={g} sub={GOAL_SUB[g]} wide={g === 'Unwind'} selected={v.goals.includes(g)} onClick={() => toggleGoal(g)} />
             ))}
           </div>
-        </Section>
+        )}
 
-        <Section n={2} title="Time">
-          <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Time">
-            {TIME_CHIPS.map((c) => (
-              <Chip
-                key={c.label}
-                role="radio"
-                className="px-1 text-[14px]"
-                selected={!customMin && v.minutes === c.minutes}
-                onClick={() => {
-                  setCustomMin('');
-                  set({ minutes: c.minutes });
-                }}
-              >
-                {c.label}
-              </Chip>
-            ))}
-          </div>
-          <label className="mt-3 block">
-            <span className="text-[14px] text-wb-taupe">Or exact minutes</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={10}
-              max={720}
-              placeholder="e.g. 45"
-              value={customMin}
-              onChange={(e) => {
-                const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
-                setCustomMin(raw);
-                const n = Number(raw);
-                if (n >= 10) set({ minutes: Math.min(720, n) });
-              }}
-              className={cx(fieldCls, 'mt-2')}
-            />
-          </label>
-        </Section>
-
-        <Section n={3} title="Budget & area">
-          <label className="block">
-            <span className="text-[14px] text-wb-taupe">Budget for today</span>
-            <div className="relative mt-2">
-              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[16px] text-wb-taupe">{LOCALE.currency}</span>
+        {step === 2 && (
+          <>
+            <div className="mt-6 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Time">
+              {TIME_CHIPS.map((c) => (
+                <Tile
+                  key={c.label}
+                  title={c.label}
+                  selected={!customMin && v.minutes === c.minutes}
+                  onClick={() => {
+                    setCustomMin('');
+                    set({ minutes: c.minutes });
+                  }}
+                />
+              ))}
+            </div>
+            <label className="mt-5 block">
+              <span className={labelCls}>Or exact minutes</span>
               <input
                 type="number"
                 inputMode="numeric"
-                min={0}
-                value={String(v.budget)}
-                onChange={(e) => set({ budget: Math.max(0, Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0) })}
-                className={cx(fieldCls, 'pl-16')}
-                aria-label={`Budget in ${LOCALE.currency}`}
+                min={10}
+                max={720}
+                placeholder="e.g. 45"
+                value={customMin}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+                  setCustomMin(raw);
+                  const n = Number(raw);
+                  // Under 10 minutes is not a time yet, so Continue waits
+                  set({ minutes: n >= 10 ? Math.min(720, n) : 0 });
+                }}
+                className={cx(fieldCls, 'mt-2')}
               />
-            </div>
-          </label>
-          <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Quick budget">
-            {LOCALE.budgetChips.map((b) => (
-              <Chip key={b} role="radio" selected={v.budget === b} onClick={() => set({ budget: b })}>
-                {money(b)}
-              </Chip>
-            ))}
-          </div>
+            </label>
+            {v.minutes > 0 && (
+              <p className="mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
+                Bestie fits your Move, Meal, Mindset and Meet up picks into {describeTime(v.minutes)}.
+              </p>
+            )}
+          </>
+        )}
 
-          <label className="mt-6 block">
-            <span id="need-area" className={cx('text-[14px]', missing.area && !v.area ? 'text-[#9A3F45]' : 'text-wb-taupe')}>
-              {missing.area && !v.area ? 'Area (please choose one)' : 'Area'}
-            </span>
-            <div className="relative mt-2">
-              <select value={v.area} onChange={(e) => set({ area: e.target.value })} className={cx(fieldCls, 'appearance-none pr-12')}>
-                <option value="">Choose your area</option>
-                {LOCALE.areas.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-wb-taupe" strokeWidth={1.5} />
-            </div>
-          </label>
-        </Section>
-      </Screen>
-
-      {/* Sticky CTA */}
-      <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-wb-paper via-wb-paper/95 to-transparent pb-[max(env(safe-area-inset-bottom),16px)] pt-8">
-        <Screen>
-          {error && (
-            <p className="mb-3 text-center text-[14px] text-wb-plum" role="alert">
-              {error}
+        {step === 3 && (
+          <>
+            <p id="budget-label" className={cx(labelCls, 'mt-6')}>
+              Budget
             </p>
-          )}
-          <PillButton type="submit" className="w-full" arrow disabled={busy}>
-            {busy ? 'Bestie is planning…' : 'Curate my day'}
-          </PillButton>
-        </Screen>
+            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-labelledby="budget-label">
+              {LOCALE.budgetChips.map((b) => (
+                <Chip
+                  key={b}
+                  role="radio"
+                  selected={v.budget === b}
+                  onClick={() => {
+                    setBudgetRaw('');
+                    set({ budget: b });
+                  }}
+                >
+                  {money(b)}
+                </Chip>
+              ))}
+            </div>
+            <label className="mt-5 block">
+              <span className={labelCls}>Or type your budget</span>
+              <span className="relative mt-2 block">
+                <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[16px] text-wb-taupe">
+                  {LOCALE.currency}
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="e.g. 150"
+                  value={budgetRaw}
+                  onChange={(e) => {
+                    const n = parseBudget(e.target.value);
+                    setBudgetRaw(n === null ? '' : String(n));
+                    set({ budget: n });
+                  }}
+                  className={cx(fieldCls, 'pl-16')}
+                  aria-label={`Or type your budget, in ${LOCALE.currency}`}
+                />
+              </span>
+            </label>
+
+            <label className="mt-6 block">
+              <span className={labelCls}>Area</span>
+              <input
+                type="search"
+                placeholder="Search an area"
+                value={areaQuery}
+                onChange={(e) => setAreaQuery(e.target.value)}
+                className={cx(fieldCls, 'mt-2')}
+              />
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Area">
+              {areas.map((a) => (
+                <Chip key={a} role="radio" selected={v.area === a} onClick={() => set({ area: a })}>
+                  {a}
+                </Chip>
+              ))}
+            </div>
+            {noAreaMatch && <p className="mt-3 text-[14px] text-wb-soft">No areas match. Try another search, or pick Somewhere else.</p>}
+          </>
+        )}
       </div>
+
+      <FooterBar
+        status={
+          error ? (
+            <span role="alert" className="text-wb-plum">
+              {error}
+            </span>
+          ) : (
+            statusLine(step, v)
+          )
+        }
+      >
+        <PillButton type="submit" className="flex-1" arrow disabled={busy || !ready}>
+          {step < 3 ? 'Continue' : busy ? 'Bestie is planning…' : 'Curate my day'}
+        </PillButton>
+      </FooterBar>
     </form>
   );
 }
