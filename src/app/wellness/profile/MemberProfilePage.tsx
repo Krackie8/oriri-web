@@ -71,7 +71,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
 
       <Card className="mt-6 p-4">
         <SpiderChart levels={p.levels} levels30={p.levels30} className="mx-auto block w-full max-w-[320px]" />
-        <div className="mt-2 flex items-center justify-center gap-5 text-[13px] text-wb-taupe">
+        <div className="mt-2 flex items-center justify-center gap-5 text-[14px] text-wb-taupe">
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="inline-block h-3 w-3 rounded-sm bg-wb-sage/60" /> Now
           </span>
@@ -88,7 +88,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
               <PillarIcon pillar={pillar === 'meet_up' ? 'meetup' : pillar} className="h-5 w-5 text-wb-taupe" />
               {PILLAR_LABEL[pillar]} · Level {p.levels[pillar]}
             </span>
-            <span className="text-[13px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</span>
+            <span className="text-[14px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</span>
           </li>
         ))}
       </ul>

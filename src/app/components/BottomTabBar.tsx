@@ -58,7 +58,7 @@ export default function BottomTabBar(_props: BottomTabBarProps) {
             >
               {on && <span aria-hidden className="absolute top-0 h-[2px] w-8 rounded-full bg-[#B8A291]" />}
               <Icon className="h-[22px] w-[22px]" strokeWidth={on ? 1.6 : 1.3} />
-              <span className="text-[13px] leading-none" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}>
+              <span className="text-[14px] leading-none" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}>
                 {t.label}
               </span>
             </button>

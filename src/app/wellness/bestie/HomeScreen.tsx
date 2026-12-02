@@ -6,6 +6,7 @@ import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
 import { Eyebrow, Photo, photoUrl, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
 import { PILLARS } from './picks';
+import { links } from './config';
 import type { PillarKey } from './picks';
 import renPhoto from '../../../assets/ren.jpg';
 import { cardClick, ctaClick } from '../analytics/track';
@@ -107,7 +108,7 @@ const PILLAR_ORDER: PillarName[] = ['Move', 'Meal', 'Mindset', 'Meetup'];
 /** Always listed: Ren's own podcast and community. */
 const BUILT_IN: Partial<Record<PillarName, Place[]>> = {
   Mindset: [{ id: 'tea-for-two', title: 'Tea for Two', category: 'Mindset', area: 'Podcast · Renee & Amanda', note: 'Our podcast: honest conversations about building a life in the UAE, growth and wellness.', internal: '/podcast', builtIn: true }],
-  Meetup: [{ id: 'stepsisters', title: 'Stepsisters', category: 'Meetup', area: 'Our community · free', note: 'Free meetups by ORIRI for women in Dubai: walks, coffee, classes together. Come alone, leave with friends.', internal: '/bestie#stepsisters', builtIn: true }],
+  Meetup: [{ id: 'stepsisters', title: 'Stepsisters', category: 'Meetup', area: 'Our community · free', note: 'Free meetups by ORIRI for women: walks, coffee, classes together. Come alone, leave with friends.', internal: '/bestie#stepsisters', builtIn: true }],
 };
 
 /** Sample places, shown only with ?demo=1 so Ren can preview the layout before adding real ones. */
@@ -206,7 +207,7 @@ function usePlaces(): { places: Place[] | null; failed: boolean; retry: () => vo
 const withHttp = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
 const igUrl = (v: string) => (/instagram\.com/i.test(v) ? withHttp(v) : `https://www.instagram.com/${v.replace(/^@/, '')}/`);
 const mapUrl = (place: Place) =>
-  place.maps ? withHttp(place.maps) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.title} ${place.area || ''} Dubai`)}`;
+  place.maps ? withHttp(place.maps) : links.maps(place.title, place.area);
 const BOX: Record<PillarKey, 'move' | 'meal' | 'mindset' | 'meetups'> = { move: 'move', meal: 'meal', mindset: 'mindset', meetup: 'meetups' };
 
 /**
@@ -306,7 +307,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
             hover ? 'opacity-100' : 'sr-only opacity-0',
           )}
         >
-          <span className="block text-[13px] uppercase tracking-[0.14em] text-white/60">Why I like it</span>
+          <span className="block text-[14px] uppercase tracking-[0.14em] text-white/60">Why I like it</span>
           {note}
         </div>
       )}
@@ -316,7 +317,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
           <div className="wb-rise mx-auto w-full max-w-[430px] rounded-t-[20px] bg-wb-shell px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-6" onClick={(e) => e.stopPropagation()}>
             <p className="font-wb-serif text-[22px] font-medium uppercase leading-tight text-wb-ink">{place.title}</p>
             {meta && <p className="mt-1 text-[14px] text-wb-taupe">{meta}</p>}
-            <p className="mt-4 text-[13px] uppercase tracking-[0.14em] text-wb-taupe">Why I like it</p>
+            <p className="mt-4 text-[14px] uppercase tracking-[0.14em] text-wb-taupe">Why I like it</p>
             <p className="mt-1 text-[16px] leading-relaxed text-wb-soft">{note}</p>
             <div className="mt-6 flex gap-3">
               {visit('inline-flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.1em] text-white')}
@@ -623,7 +624,7 @@ function EventItem({ row }: { row: EventRow }) {
       window.prompt('Copy this link', url);
     }
   };
-  const btn = 'inline-flex items-center gap-1.5 rounded-full border border-wb-plum px-4 py-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-wb-plum hover:bg-wb-plum hover:text-white';
+  const btn = 'inline-flex items-center gap-1.5 rounded-full border border-wb-plum px-4 py-2 text-[14px] font-semibold uppercase tracking-[0.12em] text-wb-plum hover:bg-wb-plum hover:text-white';
   return (
     <li ref={itemRef} className="scroll-mt-24 py-3">
       <div className="flex items-center gap-3.5">
@@ -661,7 +662,7 @@ function EventItem({ row }: { row: EventRow }) {
           </p>
           {row.location && (
             <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${row.location}, Dubai`)}`}
+              href={links.maps(row.location)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => countPlaceClick(`meetup-map:${row.title}`)}
@@ -714,7 +715,7 @@ function BookingForm({ row }: { row: EventRow }) {
         <p className="font-wb-serif text-[20px] text-wb-plum">{again ? "You're already on the list" : "You're booked!"}</p>
         <p className="mt-1 text-[15px] leading-relaxed text-wb-soft">We'll be in touch with the details before the day. Tell a friend with the Share button.</p>
         {link && (
-          <a href={link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-wb-plum px-5 py-3 text-[13px] font-semibold uppercase tracking-[0.12em] text-white">
+          <a href={link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-wb-plum px-5 py-3 text-[14px] font-semibold uppercase tracking-[0.12em] text-white">
             {isWhatsApp ? 'Join the WhatsApp group' : 'Event page'}
             <ArrowUpRight className="h-4 w-4" strokeWidth={1.8} />
           </a>
@@ -741,7 +742,7 @@ function BookingForm({ row }: { row: EventRow }) {
         </select>
       </label>
       {error && <p className="text-[14px] text-[#A2453B]">{error}</p>}
-      <button type="submit" disabled={state === 'sending'} className="w-full rounded-full bg-wb-plum px-5 py-3.5 text-[13px] font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-60">
+      <button type="submit" disabled={state === 'sending'} className="w-full rounded-full bg-wb-plum px-5 py-3.5 text-[14px] font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-60">
         {state === 'sending' ? 'Booking…' : 'Book my spot'}
       </button>
     </form>

@@ -9,10 +9,10 @@ import { cx } from '../bestie/kit';
 import { countShopClick } from '../analytics/firstParty';
 import { CITIES, FEATURED_ID, PICKS, SHELVES, type CityKey, type ShopPick } from '../shop/catalog';
 
-const DISPLAY: React.CSSProperties = { fontFamily: 'var(--font-wb-logo)', fontStyle: 'italic', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
+const DISPLAY: React.CSSProperties = { fontFamily: 'var(--font-wb-logo)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
 const SERIF: React.CSSProperties = { fontFamily: 'var(--font-wb-logo)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 };
 const CITY_KEY = 'wb_shop_city';
-const label = 'text-[11px] font-semibold uppercase tracking-[0.16em]';
+const label = 'text-[14px] font-semibold uppercase tracking-[0.16em]';
 
 function startCity(): CityKey {
   try {
@@ -183,7 +183,7 @@ function Shelf({ title, sub, cover, children }: { title: string; sub: string; co
           <h3 className="text-[22px] leading-tight" style={SERIF}>
             {title}
           </h3>
-          <p className="mt-0.5 text-[13px] text-[#8A6E5C]">{sub}</p>
+          <p className="mt-0.5 text-[14px] text-[#8A6E5C]">{sub}</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
           <button type="button" aria-label="Scroll left" className={arrow} disabled={edge.start} onClick={() => move(-1)}>
@@ -231,18 +231,18 @@ function PickCard({ pick, city }: { pick: ShopPick; city: CityKey }) {
             {pick.name}
           </div>
         )}
-        {pick.tag && <span className="absolute left-2.5 top-2.5 bg-wb-paper px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[#4A2F24]">{pick.tag}</span>}
+        {pick.tag && <span className="absolute left-2.5 top-2.5 bg-wb-paper px-2.5 py-1 text-[14px] font-semibold uppercase tracking-[0.16em] text-[#4A2F24]">{pick.tag}</span>}
       </div>
       <h4 className="text-[14px] font-medium">{pick.name}</h4>
       <p className="text-[15px] leading-snug text-[#8A6E5C]" style={DISPLAY}>
         "{pick.why}"
       </p>
       <div className="mt-auto flex items-center justify-between gap-2">
-        <span className="text-[13px] tabular-nums">{price(pick, city)}</span>
+        <span className="text-[14px] tabular-nums">{price(pick, city)}</span>
         <BuyLink
           pick={pick}
           city={city}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#4A2F24] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4A2F24] hover:bg-[#4A2F24] hover:text-wb-paper"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#4A2F24] px-3.5 py-2 text-[14px] font-semibold uppercase tracking-[0.14em] text-[#4A2F24] hover:bg-[#4A2F24] hover:text-wb-paper"
         >
           Shop
         </BuyLink>
@@ -271,7 +271,7 @@ function Featured({ pick, city }: { pick: ShopPick; city: CityKey }) {
           <BuyLink
             pick={pick}
             city={city}
-            className="inline-flex items-center gap-2 self-start rounded-full bg-[#4A2F24] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-wb-paper hover:bg-wb-ink"
+            className="inline-flex items-center gap-2 self-start rounded-full bg-[#4A2F24] px-5 py-3 text-[14px] font-semibold uppercase tracking-[0.16em] text-wb-paper hover:bg-wb-ink"
           >
             Shop now
           </BuyLink>
