@@ -10,18 +10,6 @@ export const greeting = () => {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 };
 
-export function week() {
-  const now = new Date();
-  const mon = new Date(now);
-  mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(mon);
-    d.setDate(mon.getDate() + i);
-    return d;
-  });
-}
-
-
 /** Sample profiles for the preview. Real members replace these at launch. */
 export const PROFILES = [
   { name: 'Layla', age: 31, area: 'Jumeirah Lake Towers (JLT)', interests: ['Reformer', 'Brunch', 'Tea for Two'], photo: '1544005313-94ddf0286df2', handle: 'layla', likesYou: true },

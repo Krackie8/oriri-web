@@ -30,7 +30,7 @@ export function levelUpLine(levelUps: Progress['levelUps']): string | null {
 
 /** How far along the thin meter under a Level runs: the share of the way to the next Level, 0 to 100. */
 export function levelBarPct(points: number, nextAt: number | null): number {
-  if (nextAt === null) return 100
+  if (nextAt === null || nextAt <= 0) return 100
   return Math.min(100, Math.max(0, Math.round((100 * points) / nextAt)))
 }
 

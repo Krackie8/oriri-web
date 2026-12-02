@@ -89,4 +89,8 @@ describe('levelBarPct: the thin meter under each Level', () => {
   it('is full at the top Level', () => {
     expect(levelBarPct(4, null)).toBe(100)
   })
+  it('is full when there is no step left to the next Level', () => {
+    expect(levelBarPct(0, 0)).toBe(100)
+    expect(levelBarPct(3, -1)).toBe(100)
+  })
 })

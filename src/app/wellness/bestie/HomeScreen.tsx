@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
-import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Screen, btnClass, cx } from './kit';
+import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Screen, aboveTabBar, btnClass, cx } from './kit';
 import { PILLARS } from './picks';
 import { links } from './config';
 import type { PillarKey } from './picks';
@@ -38,9 +38,6 @@ const WALK_PHOTO = PILLARS.find((p) => p.key === 'meetup')!.picks.find((k) => k.
 
 const HERO_PHOTO = unsplash('1747239685045-fcbcf98985db', 1200, 1500);
 
-/** Focus ring for links written here (kit buttons still carry the old ring until Task 8). */
-const RING = 'focus-visible:outline-none focus-visible:!ring-2 focus-visible:!ring-wb-plum focus-visible:!ring-offset-2 focus-visible:!ring-offset-wb-paper';
-
 function Hero() {
   return (
     <section id="hero" className="mt-16">
@@ -52,7 +49,7 @@ function Hero() {
           <Eyebrow>Wellness Bestie by Oriri</Eyebrow>
           <h1 className="mt-2 text-[27px] leading-[1.12] text-wb-ink min-[390px]:text-[28px] min-[430px]:text-[30px]">Your day, curated by Bestie</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
-          <Link to={withUtm('/plan/inputs')} onClick={() => ctaClick('Plan my day, free', 'hero')} className={cx(btnClass('plum', 'lg'), RING, 'mt-6 w-full')}>
+          <Link to={withUtm('/plan/inputs')} onClick={() => ctaClick('Plan my day, free', 'hero')} className={cx(btnClass('plum', 'lg'), 'mt-6 w-full')}>
             Plan my day, free
           </Link>
           <p className="mt-3 text-center text-[14px] text-wb-soft">Free to join. No app, no card.</p>
@@ -81,7 +78,7 @@ function RenNote() {
             <p className="mt-2 text-[14px] leading-relaxed text-wb-soft">
               It started with Tea for Two, our podcast. Now Bestie fits real places and real people into your busy day. — Ren
             </p>
-            <InstagramLink location="home_ren" variant="text" className="mt-3 !text-[15px] focus-visible:!ring-wb-plum" />
+            <InstagramLink location="home_ren" variant="text" className="mt-3 !text-[15px]" />
           </div>
         </Card>
       </Screen>
@@ -299,8 +296,8 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
             <Eyebrow className="mt-4">Why I like it</Eyebrow>
             <p className="mt-1 text-[16px] leading-relaxed text-wb-soft">{note}</p>
             <div className="mt-6 flex gap-3">
-              {visit(cx(btnClass('plum', 'md'), RING, 'flex-1'))}
-              <button type="button" onClick={() => setSheet(false)} className={cx(btnClass('outline', 'md'), RING, !place.internal && 'flex-1')}>
+              {visit(cx(btnClass('plum', 'md'), 'flex-1'))}
+              <button type="button" onClick={() => setSheet(false)} className={cx(btnClass('outline', 'md'), !place.internal && 'flex-1')}>
                 Close
               </button>
             </div>
@@ -334,7 +331,7 @@ function Directory() {
 
         <div role="tablist" aria-label="Pillar" className="-mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5 py-1 [scrollbar-width:none]">
           {PILLAR_ORDER.map((n) => (
-            <Chip key={n} role="tab" selected={pillar === n} onClick={() => pick(n)} className="shrink-0 focus-visible:!ring-wb-plum">
+            <Chip key={n} role="tab" selected={pillar === n} onClick={() => pick(n)} className="shrink-0">
               {PILLAR_INFO[n].title}
             </Chip>
           ))}
@@ -368,7 +365,7 @@ function Directory() {
           )
           )}
         </div>
-        <PillLink to="/plan/inputs" className={cx(RING, 'mt-6 w-full')} onClick={() => ctaClick('Plan my day, free', 'guide')}>
+        <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
           Plan my day, free
         </PillLink>
       </Screen>
@@ -421,7 +418,7 @@ function HowItWorks() {
       </Screen>
       <PhoneShowcase />
       <Screen>
-        <PillLink to="/plan/inputs" className={cx(RING, 'mt-8 w-full')} onClick={() => ctaClick('Plan my day, free', 'how')}>
+        <PillLink to="/plan/inputs" className="mt-8 w-full" onClick={() => ctaClick('Plan my day, free', 'how')}>
           Plan my day, free
         </PillLink>
       </Screen>
@@ -472,16 +469,17 @@ function StickyPlanBar() {
     return () => io.disconnect();
   }, []);
   return (
-    // 65px = the tab bar (h-16 plus its 1px top border), plus the phone's bottom safe area. z-30 sits under the tab bar (z-40) and the cookie banner (z-50).
+    // Sits just above the tab bar (see aboveTabBar). z-30 sits under the tab bar (z-40) and the cookie banner (z-50).
     <div
       aria-hidden={!show}
       className={cx(
-        'pointer-events-none fixed inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom))] z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
+        aboveTabBar,
+        'pointer-events-none fixed inset-x-0 z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
         show ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0',
       )}
     >
       <div className={stickyPlanBarClass(show)}>
-        <PillLink to="/plan/inputs" className={cx(RING, 'w-full')} tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day, free', 'sticky')}>
+        <PillLink to="/plan/inputs" className="w-full" tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day, free', 'sticky')}>
           Plan my day, free
         </PillLink>
       </div>
@@ -581,7 +579,7 @@ function EventItem({ row }: { row: EventRow }) {
     }
   };
   const btn = 'inline-flex h-11 items-center gap-1.5 rounded-full border border-wb-plum px-4 text-[14px] font-medium text-wb-plum hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
-  const eyebrow = 'text-[12px] uppercase leading-tight tracking-[0.14em] text-wb-taupe';
+  const eyebrow = 'text-[12px] uppercase leading-tight tracking-[0.14em] text-wb-soft';
   return (
     <li ref={itemRef} className="scroll-mt-24 py-4">
       <div className="flex items-center gap-3.5">
@@ -673,7 +671,7 @@ function BookingForm({ row }: { row: EventRow }) {
         <p className="font-wb-serif text-[20px] text-wb-plum">{again ? "You're already on the list" : "You're booked!"}</p>
         <p className="mt-1 text-[15px] leading-relaxed text-wb-soft">We'll be in touch with the details before the day. Tell a friend with the Share button.</p>
         {link && (
-          <a href={link} target="_blank" rel="noopener noreferrer" className={cx(btnClass('plum', 'md'), RING, 'mt-3')}>
+          <a href={link} target="_blank" rel="noopener noreferrer" className={cx(btnClass('plum', 'md'), 'mt-3')}>
             {isWhatsApp ? 'Join the WhatsApp group' : 'Event page'}
             <ArrowUpRight className="h-4 w-4" strokeWidth={1.8} />
           </a>
@@ -700,7 +698,7 @@ function BookingForm({ row }: { row: EventRow }) {
         </select>
       </label>
       {error && <p className="text-[14px] text-[#A2453B]">{error}</p>}
-      <button type="submit" disabled={state === 'sending'} className={cx(btnClass('plum', 'lg'), RING, 'w-full')}>
+      <button type="submit" disabled={state === 'sending'} className={cx(btnClass('plum', 'lg'), 'w-full')}>
         {state === 'sending' ? 'Booking…' : 'Book my spot'}
       </button>
     </form>

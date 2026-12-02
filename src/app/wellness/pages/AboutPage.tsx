@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Eyebrow, InstagramLink, Photo, PhotoPlaceholder, PilotCta } from '../components/ui';
+import { Eyebrow, InstagramLink, Photo, PhotoPlaceholder } from '../components/ui';
+import { PillLink } from '../bestie/kit';
+import { ctaClick } from '../analytics/track';
 
 const BEATS = [
   {
@@ -63,7 +65,9 @@ export default function AboutPage() {
       <section className="mx-auto max-w-[1240px] px-5 py-20 text-center md:px-10 lg:py-32">
         <h2 className="mx-auto max-w-2xl text-[38px] sm:text-[52px]">Come rise with us.</h2>
         <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
-          <PilotCta location="about" />
+          <PillLink to="/plan/inputs" arrow onClick={() => ctaClick('Join the waitlist', 'about')}>
+            Join the waitlist
+          </PillLink>
           <InstagramLink location="about" />
         </div>
         <p className="mt-10 text-[15px] text-wb-taupe">

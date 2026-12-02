@@ -7,7 +7,10 @@ const WELLNESS = resolve(__dirname, '..');
 const SRC = resolve(__dirname, '../../..');
 const EXTRA = [resolve(SRC, 'app/components/BottomTabBar.tsx')];
 
-const LEGACY = ['#7D6D61', '#B8A291', '#FAF8F5', '#2B2522', '#6B5C51', '#A38D7B', '#5E524A', '#DDD4CD'];
+const LEGACY = [
+  '#7D6D61', '#B8A291', '#FAF8F5', '#2B2522', '#6B5C51', '#A38D7B', '#5E524A', '#DDD4CD',
+  '#4A2F24', '#8A6E5C', '#CDB49C', '#D9C4B0', '#EAE4DE', '#F1EEEA', '#EAE5DF',
+];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

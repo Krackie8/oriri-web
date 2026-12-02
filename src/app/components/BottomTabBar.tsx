@@ -56,7 +56,7 @@ export default function BottomTabBar(_props: BottomTabBarProps) {
                 on ? 'font-medium text-wb-plum' : 'text-wb-soft hover:text-wb-ink'
               }`}
             >
-                            <Icon className="h-[22px] w-[22px]" strokeWidth={1.4} />
+              <Icon className="h-[22px] w-[22px]" strokeWidth={1.4} />
               <span className="text-[12px] leading-none" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}>
                 {t.label}
               </span>
