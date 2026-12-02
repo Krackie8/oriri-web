@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
 import { dayCopy } from './dayCopy';
-import { FOOTER_SPACER_PX, dayFooterStatus } from './dayFooter';
+import { dayFooterStatus } from './dayFooter';
 import { BestieSwipe, Noticed, greeting } from './MembershipScreen';
 import { dayKey, doneOn, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
@@ -265,7 +265,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   }
 
   return (
-    <Screen style={{ paddingBottom: FOOTER_SPACER_PX }}>
+    <Screen>
       <PlannerHeader isMember={isMember} done={doneCount} total={plan.items.length} />
       <LearnsYou inputs={inputs} isMember={isMember} />
       {chipRow(false)}
@@ -368,7 +368,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
 
       {/* Sticks just above the fixed tab bar (64px tall, plus the phone's safe area). */}
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-5 mt-6">
-        <FooterBar status={dayFooterStatus(doneCount, plan.items.length, wrapUp)}>
+        <FooterBar status={dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
           <PillLink to={editTo} tone="outline" size="md" className="flex-1">
             {editLabel}
           </PillLink>

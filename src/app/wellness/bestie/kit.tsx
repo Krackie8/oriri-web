@@ -11,12 +11,8 @@ import { ctaClick } from '../analytics/track';
 export { cx };
 
 /** The 390px app column. */
-export function Screen({ children, className, style }: { children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
-  return (
-    <div className={cx('mx-auto w-full max-w-[430px] px-5', className)} style={style}>
-      {children}
-    </div>
-  );
+export function Screen({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cx('mx-auto w-full max-w-[430px] px-5', className)}>{children}</div>;
 }
 
 export function Eyebrow({ children, className, tone = 'taupe' }: { children: React.ReactNode; className?: string; tone?: 'taupe' | 'ivory' }) {
