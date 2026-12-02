@@ -24,8 +24,8 @@ export default function HomeScreen() {
     <>
       <Hero />
       <RenNote />
-      <HowItWorks />
       <Directory />
+      <HowItWorks />
       <UpcomingMeetups rows={upcoming} />
       <PlumBand />
       <StickyPlanBar />
@@ -204,20 +204,7 @@ function usePlaces(): { places: Place[] | null; failed: boolean; retry: () => vo
   return { places, failed, retry: () => setNonce((n) => n + 1) };
 }
 
-const withHttp = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
-const igUrl = (v: string) => (/instagram\.com/i.test(v) ? withHttp(v) : `https://www.instagram.com/${v.replace(/^@/, '')}/`);
-const mapUrl = (place: Place) =>
-  place.maps ? withHttp(place.maps) : links.maps(place.title, place.area);
 const BOX: Record<PillarKey, 'move' | 'meal' | 'mindset' | 'meetups'> = { move: 'move', meal: 'meal', mindset: 'mindset', meetup: 'meetups' };
-
-/**
- * Where a name goes when tapped. Places (Move, Meal, Meetup) open Google Maps only,
- * never the business's own website or Instagram, so visitors stay with ORIRI (Ren's rule).
- * Mindset entries are episodes to listen to, not places, so they keep their link.
- */
-const isMap = (pillar: PillarKey) => pillar !== 'mindset';
-const placeHref = (place: Place, pillar: PillarKey) =>
-  isMap(pillar) ? mapUrl(place) : place.link ? withHttp(place.link) : place.instagram ? igUrl(place.instagram) : place.maps ? mapUrl(place) : '';
 
 /** True on a mouse/trackpad device, where the note shows on hover. */
 const canHover = () => {
@@ -228,27 +215,30 @@ const canHover = () => {
   }
 };
 
-const visitLabel = (place: Place, pillar: PillarKey) =>
-  place.internal ? (pillar === 'mindset' ? 'Listen' : 'Join') : isMap(pillar) ? 'Open in Maps' : place.link ? 'Listen' : place.instagram ? 'Open Instagram' : 'Open map';
+const visitLabel = (pillar: PillarKey) => (pillar === 'mindset' ? 'Listen' : 'Join');
 
 /**
- * One name in a pillar list. Desktop: hover shows Ren's "why I like it" note, click opens the place.
- * Phone: tap shows the note in a popup with a button to open the place (no note = straight through).
+ * One name in a pillar list. Names never link off the site (Khairul, 12-02): tapping one shows Ren's
+ * "why I like it" note in a popup with Close. Desktop also shows the note on hover.
+ * Only an on-site entry (e.g. Stepsisters) links, to its page here, and its popup keeps that button.
  */
 function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
   const [hover, setHover] = useState(false);
   const [sheet, setSheet] = useState(false);
   const meta = placeMeta(place);
   const note = (place.note || '').trim();
-  const href = place.internal ? '' : placeHref(place, pillar);
   const track = () => {
     if (!place.internal) countPlaceClick(place.title);
     cardClick(BOX[pillar], place.title);
   };
+  const openSheet = () => {
+    track();
+    setSheet(true);
+  };
   const onTap = (e: React.MouseEvent) => {
     if (note && !canHover()) {
       e.preventDefault();
-      setSheet(true);
+      openSheet();
       return;
     }
     track();
@@ -260,10 +250,10 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
         <span className="block truncate text-[16px] font-medium text-wb-ink">{place.title}</span>
         {meta && <span className="block truncate text-[14px] text-wb-taupe">{meta}</span>}
       </span>
-      {!place.internal && isMap(pillar) ? (
-        <MapPin aria-label="Opens in Maps" className="h-5 w-5 shrink-0 text-wb-taupe" strokeWidth={1.5} />
-      ) : (
+      {place.internal ? (
         <ArrowUpRight className="h-5 w-5 shrink-0 text-wb-taupe" strokeWidth={1.5} />
+      ) : (
+        note && <ChevronDown className="h-5 w-5 shrink-0 -rotate-90 text-wb-taupe" strokeWidth={1.5} />
       )}
     </>
   );
@@ -274,12 +264,8 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
   const visit = (extra = '') =>
     place.internal ? (
       <Link to={withUtm(place.internal)} onClick={track} className={extra}>
-        {visitLabel(place, pillar)} <ArrowUpRight className="h-4 w-4" strokeWidth={1.6} />
+        {visitLabel(pillar)} <ArrowUpRight className="h-4 w-4" strokeWidth={1.6} />
       </Link>
-    ) : href ? (
-      <a href={href} target="_blank" rel="noopener noreferrer" onClick={track} className={extra}>
-        {visitLabel(place, pillar)} <ArrowUpRight className="h-4 w-4" strokeWidth={1.6} />
-      </a>
     ) : null;
 
   return (
@@ -288,14 +274,12 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
         <Link to={withUtm(place.internal)} onClick={onTap} onFocus={() => note && canHover() && setHover(true)} onBlur={() => setHover(false)} className={cls} {...a11y}>
           {inner}
         </Link>
-      ) : href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" onClick={onTap} onFocus={() => note && canHover() && setHover(true)} onBlur={() => setHover(false)} className={cls} {...a11y}>
-          {inner}
-        </a>
-      ) : (
-        <button type="button" onClick={() => note && setSheet(true)} className={cls} {...a11y}>
+      ) : note ? (
+        <button type="button" onClick={openSheet} onFocus={() => canHover() && setHover(true)} onBlur={() => setHover(false)} className={cls} {...a11y}>
           {inner}
         </button>
+      ) : (
+        <div className={cls}>{inner}</div>
       )}
 
       {note && (
@@ -321,7 +305,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
             <p className="mt-1 text-[16px] leading-relaxed text-wb-soft">{note}</p>
             <div className="mt-6 flex gap-3">
               {visit('inline-flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.1em] text-white')}
-              <button type="button" onClick={() => setSheet(false)} className="h-12 rounded-full border border-wb-plum/40 px-5 text-[14px] uppercase tracking-[0.1em] text-wb-plum">
+              <button type="button" onClick={() => setSheet(false)} className={cx('h-12 rounded-full border border-wb-plum/40 px-5 text-[14px] uppercase tracking-[0.1em] text-wb-plum', !place.internal && 'flex-1')}>
                 Close
               </button>
             </div>
@@ -442,15 +426,6 @@ function HowItWorks() {
       <Screen className="pt-14">
         <Eyebrow className="text-center">How it works</Eyebrow>
         <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Check in. Get your day. Tick it off.</h2>
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          {PILLARS.map((p) => (
-            <div key={p.key} className="relative aspect-square overflow-hidden rounded-[16px]">
-              <Photo src={p.image} w={400} h={400} className="absolute inset-0 h-full w-full" />
-              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-              <span className="absolute bottom-3 left-3 font-wb-serif text-[16px] uppercase text-white">{p.key === 'meetup' ? 'Meet up' : p.name}</span>
-            </div>
-          ))}
-        </div>
         <ol className="mt-6 space-y-3">
           {STEPS.map((st, n) => (
             <li key={st.title} className="flex items-start gap-4 rounded-[14px] bg-wb-stone px-5 py-5">
@@ -669,7 +644,7 @@ function EventItem({ row }: { row: EventRow }) {
               className="mt-1 inline-flex items-center gap-1 text-[15px] text-wb-soft underline underline-offset-2"
             >
               <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.6} />
-              {row.location} · Open in Maps
+              {row.location} · Get directions
             </a>
           )}
           {row.description && <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-wb-soft">{row.description.trim().replace(/\n{3,}/g, "\n\n")}</p>}
