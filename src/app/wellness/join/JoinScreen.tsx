@@ -1,6 +1,6 @@
 /**
  * /join: how a woman becomes a Member (GLOSSARY.md: Join).
- * Step 1, sign in: email magic link or Google (Apple waits for an Apple Developer account). Every option returns her to /join.
+ * Step 1, sign in: email magic link (or the code in that email, for the Home Screen app, DEC-038) or Google (Apple waits for an Apple Developer account). Every option returns her to /join.
  * Step 2, once signed in: 18+, Home area, an optional Instagram handle and her Consents.
  * Joining goes through the Function client only; this screen never touches the database.
  */
@@ -19,6 +19,7 @@ import { JOIN_BOXES } from './consents';
 import { JOIN_INVITE_LINE, clearInviteRef, readInviteRef } from './inviteRef';
 import { joinRedirectUrl } from './redirect';
 import { afterJoin as landing } from './afterJoin';
+import { cleanCode, codeReady } from './signInCode';
 
 /** Her Day plan if the server has one for today (or this browser saved answers), otherwise the Check-in. */
 const afterJoin = () => landing(() => functionClient.bestie.today(), () => !!loadInputs());
@@ -90,14 +91,7 @@ function SignIn() {
     if (err) setError('Could not open sign-in. Please try again.');
   };
 
-  if (sent) {
-    return (
-      <Card as="section" className="mt-6 p-6">
-        <h2 className="text-[24px]">Check your email</h2>
-        <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">We sent a sign-in link to {email.trim()}. Open it on this phone to carry on.</p>
-      </Card>
-    );
-  }
+  if (sent) return <CheckEmail email={email.trim().toLowerCase()} />;
 
   return (
     <Card as="section" className="mt-6 p-6">
@@ -126,6 +120,54 @@ function SignIn() {
         )}
         <PillButton type="submit" tone="outline" className="mt-4 w-full" disabled={busy}>
           {busy ? 'Sending…' : 'Email me a link'}
+        </PillButton>
+      </form>
+    </Card>
+  );
+}
+
+/** After the email is sent: open the link, or type the code here (the only way in from the Home Screen app). */
+function CheckEmail({ email }: { email: string }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const verify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!codeReady(code)) return setError('Please type the code from the email.');
+    setBusy(true);
+    setError('');
+    const { error: err } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
+    setBusy(false);
+    // On success the signed-in session takes over this screen.
+    if (err) setError('That code did not work. Check it, or ask for a new email.');
+  };
+  return (
+    <Card as="section" className="mt-6 p-6">
+      <h2 className="text-[24px]">Check your email</h2>
+      <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">
+        We sent a sign-in email to {email}. Open its link on this phone, or type its code here.
+      </p>
+      <form onSubmit={verify} noValidate className="mt-5">
+        <label htmlFor="join-code" className="text-[14px] text-wb-taupe">
+          Code from the email
+        </label>
+        <input
+          id="join-code"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={8}
+          value={code}
+          onChange={(e) => setCode(cleanCode(e.target.value))}
+          className={field}
+        />
+        {error && (
+          <p role="alert" className="mt-3 text-[14px] text-[#9A3F45]">
+            {error}
+          </p>
+        )}
+        <PillButton type="submit" className="mt-4 w-full" disabled={busy}>
+          {busy ? 'Checking…' : 'Sign in'}
         </PillButton>
       </form>
     </Card>

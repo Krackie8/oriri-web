@@ -19,6 +19,7 @@ import { toCleanJpeg } from './photo';
 import { readyLabel } from './proofView';
 import { MorningCard, WrapUpHeader, useMorning } from './MorningCard';
 import { MarketingAsk } from '../profile/Choices';
+import { ReminderAsk } from '../reminders/Reminders';
 import { isWrapUpTime, wrapUpView } from './morningView';
 import { CHECK_IN_AGAIN } from './returning';
 import { useViewer } from './viewer';
@@ -337,6 +338,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
 
       {/* DEC-029: marketing is asked once, after she completes her whole Day plan. */}
       {isMember && <MarketingAsk items={plan.items.map((i) => ({ done: !!doneMap[i.id] }))} />}
+
+      {/* DEC-038: once she has checked in, ask once whether to remind her each morning. */}
+      {isMember && <ReminderAsk />}
 
       {isMember && (
         <div className="mt-6">
