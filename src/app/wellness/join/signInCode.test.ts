@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanCode, codeReady } from './signInCode'
+import { cleanCode, codeReady, signInCopy } from './signInCode'
 
 describe('sign-in code', () => {
   it('keeps digits only, at most 8', () => {
@@ -12,5 +12,20 @@ describe('sign-in code', () => {
     expect(codeReady('123456')).toBe(true)
     expect(codeReady('12345678')).toBe(true)
     expect(codeReady('12a456')).toBe(false)
+  })
+})
+
+describe('signInCopy', () => {
+  it('in the browser, offers the link and mentions the code', () => {
+    const c = signInCopy(false)
+    expect(c.send).toBe('Email me a link')
+    expect(c.sent('a@example.test')).toContain('Open its link')
+    expect(c.linkNote).toBeNull()
+  })
+  it('in the Home Screen app, asks for the code and says the link opens in Safari', () => {
+    const c = signInCopy(true)
+    expect(c.send).toBe('Email me a code')
+    expect(c.sent('a@example.test')).toBe('We sent a code to a@example.test. Type it here to sign in to this app.')
+    expect(c.linkNote).toContain('opens in Safari')
   })
 })
