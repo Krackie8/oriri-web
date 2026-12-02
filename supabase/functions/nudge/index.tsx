@@ -1,6 +1,7 @@
 /**
  * The `nudge` edge function (DEC-038). One route, POST /nudge/run, called by pg_cron at 07:30 Dubai
- * with the header x-nudge-token = NUDGE_TOKEN. Deployed with --no-verify-jwt: the token is its only door.
+ * with the header x-nudge-token = the Vault secret `nudge_token` (made inside the database, so it is
+ * never typed or copied anywhere; the cron job reads the same secret). Deployed with --no-verify-jwt: the token is its only door.
  * The rules live in nudge.ts; this file wires Postgres (as service_role) and web-push (VAPID).
  */
 import postgres from 'npm:postgres@3.4.5'
@@ -18,6 +19,15 @@ async function asService<T>(statement: string, params: unknown[]): Promise<T[]> 
     await tx`set local role service_role`
     return tx.unsafe(statement, params)
   })
+}
+
+// Read once per instance: the token never leaves the database except into this comparison.
+let tokenCache: string | null = null
+async function expectedToken(): Promise<string | null> {
+  if (tokenCache) return tokenCache
+  const rows = await db()`select decrypted_secret from vault.decrypted_secrets where name = 'nudge_token'`
+  tokenCache = (rows[0] as { decrypted_secret?: string } | undefined)?.decrypted_secret ?? null
+  return tokenCache
 }
 
 let vapidReady = false
@@ -69,7 +79,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 Deno.serve(async (req) => {
   const path = new URL(req.url).pathname
   if (req.method !== 'POST' || !path.endsWith('/nudge/run')) return json({ success: false, error: 'Not found' }, 404)
-  if (!tokenMatches(req.headers.get('x-nudge-token'), Deno.env.get('NUDGE_TOKEN'))) return json({ success: false, error: 'Unauthorized' }, 401)
+  if (!tokenMatches(req.headers.get('x-nudge-token'), await expectedToken())) return json({ success: false, error: 'Unauthorized' }, 401)
   if (!vapid()) return json({ success: false, error: 'Push keys not configured' }, 500)
   try {
     const result = await runNudge(deps, new Date())

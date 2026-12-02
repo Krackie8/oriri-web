@@ -8,6 +8,8 @@ name: Deploy edge function
 #     Member function.
 #   nudge: deploys supabase/functions/nudge as nudge (the 07:30 Dubai morning push, DEC-038).
 #     It never touches the live Member function.
+#   push-keys: deploys nothing. Creates the project's VAPID push keys once, inside this runner, so the
+#     private key is never seen or copied. If they already exist it leaves them alone.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +20,7 @@ on:
           - make-server-a278ea32
           - admin
           - nudge
+          - push-keys
         default: make-server-a278ea32
 jobs:
   deploy:
@@ -44,7 +47,24 @@ jobs:
         run: |
           # Deployed in place, not copied: both import ../server/*.ts by relative path.
           [ -f supabase/functions/$FUNCTION/index.ts ] || echo "import './index.tsx';" > supabase/functions/$FUNCTION/index.ts
+      - name: Create the push keys once (DEC-038)
+        if: env.FUNCTION == 'push-keys'
+        run: |
+          NAMES=$(supabase secrets list --project-ref $PROJECT_REF -o json | jq -r '.[].name')
+          if echo "$NAMES" | grep -qx VAPID_PRIVATE_KEY && echo "$NAMES" | grep -qx VAPID_PUBLIC_KEY; then
+            echo "Push keys already set; leaving them."
+          else
+            KEYS=$(npx -y web-push@3.6.7 generate-vapid-keys --json)
+            PRIV=$(echo "$KEYS" | jq -r .privateKey)
+            echo "::add-mask::$PRIV"
+            PUB=$(echo "$KEYS" | jq -r .publicKey)
+            supabase secrets set --project-ref $PROJECT_REF VAPID_PUBLIC_KEY="$PUB" VAPID_PRIVATE_KEY="$PRIV"
+            echo "Push keys created."
+          fi
+          # A site address, not an email: the repo is public.
+          echo "$NAMES" | grep -qx VAPID_SUBJECT || supabase secrets set --project-ref $PROJECT_REF VAPID_SUBJECT="https://www.oriri.me"
       - name: Deploy
+        if: env.FUNCTION != 'push-keys'
         run: |
           # admin skips the gateway's JWT check: the sweep door sends SWEEP_TOKEN, which isn't a JWT, and
           # every admin route checks auth itself (admin(...) via getUser, or sweep(...) via sweepAuth).
