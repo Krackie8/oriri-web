@@ -13,6 +13,7 @@
       "title": "Plan my day free · Wellness Bestie by ORIRI",
       "description": "Share your energy, the time you have and your budget, and Bestie curates a free day plan in Dubai with Move, Meal, Mindset and Meet up picks.",
       "index": true,
+      "canonical": "/bestie",
       "h1": "Plan my day, free",
       "text": ["Tell Bestie how today is looking: your energy, the time you have, your budget and your goals.", "Get a free, curated day plan for Dubai with places to move, meals to eat, a mindset pick and meetups."]
     },

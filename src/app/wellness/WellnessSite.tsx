@@ -22,7 +22,7 @@ import { getConsent, loadTrackers, onConsentChange } from './analytics/consent';
 import seo from './seo.json';
 import { installOutboundTracking, trackPageView, useScrollDepth } from './analytics/track';
 
-type SeoPage = { title: string; description: string; index: boolean };
+type SeoPage = { title: string; description: string; index: boolean; canonical?: string };
 const SEO_PAGES = seo.pages as Record<string, SeoPage>;
 
 /** Title, description, canonical and robots for the current page (same data the build bakes into each page's HTML). */
@@ -34,7 +34,8 @@ function JoinRedirect() {
 
 function applySeo(path: string) {
   const page = SEO_PAGES[path] || SEO_PAGES['/'];
-  const canonicalPath = SEO_PAGES[path] ? path : '/';
+  // A page showing the same screen as another (the check-in at /plan/inputs and /bestie) names it as the main copy.
+  const canonicalPath = SEO_PAGES[path] ? page.canonical || path : '/';
   document.title = page.title;
   const set = (selector: string, attr: string, value: string, create: () => HTMLElement) => {
     let el = document.head.querySelector(selector);
