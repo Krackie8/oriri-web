@@ -16,9 +16,9 @@ export const inAppBrowser = (userAgent: string): boolean => IN_APP.test(userAgen
 export const installMode = (e: InstallEnv): InstallMode => {
   if (e.standalone) return 'hidden'
   if (inAppBrowser(e.userAgent)) return 'in-app'
-  if (e.canPrompt) return 'prompt'
   if (isIos(e.userAgent, e.maxTouchPoints)) return 'ios-guide'
-  if (/Android/.test(e.userAgent)) return 'android-manual'
+  // Only Android phones get Chrome's dialog: desktop Chrome and Edge offer it too, but the card hides on computers.
+  if (/Android/.test(e.userAgent)) return e.canPrompt ? 'prompt' : 'android-manual'
   return 'hidden'
 }
 

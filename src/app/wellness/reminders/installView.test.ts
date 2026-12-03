@@ -32,6 +32,9 @@ describe('installMode', () => {
   it('hides on a desktop', () => {
     expect(installMode({ ...base, userAgent: MAC_CHROME })).toBe('hidden')
   })
+  it('hides on a desktop even when Chrome offers its install prompt', () => {
+    expect(installMode({ ...base, userAgent: MAC_CHROME, canPrompt: true })).toBe('hidden')
+  })
 })
 
 describe('inAppBrowser', () => {
