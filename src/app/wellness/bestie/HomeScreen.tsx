@@ -14,6 +14,8 @@ import { countPlaceClick } from '../analytics/firstParty';
 import { sourceLabel, withUtm } from '../analytics/utm';
 import { checkEmail } from '../../utils/emailCheck';
 import { InstagramLink, unsplash } from '../components/ui';
+import { INSTAGRAM_URL } from '../analytics/config';
+import { MEETUPS_PATH, eventSharePath } from './meetupLinks';
 import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
 import { showStickyCta, stickyPlanBarClass } from './stickyCta';
@@ -26,7 +28,7 @@ export default function HomeScreen() {
       <RenNote />
       <Directory />
       <HowItWorks />
-      <UpcomingMeetups rows={upcoming} />
+      <Stepsisters rows={upcoming} />
       <PlumBand />
       <StickyPlanBar />
     </>
@@ -100,7 +102,7 @@ const PILLAR_ORDER: PillarName[] = ['Move', 'Meal', 'Mindset', 'Meetup'];
 /** Always listed: Ren's own podcast and community. */
 const BUILT_IN: Partial<Record<PillarName, Place[]>> = {
   Mindset: [{ id: 'tea-for-two', title: 'Tea for Two', category: 'Mindset', area: 'Podcast · Renee & Amanda', note: 'Our podcast: honest conversations about building a life in the UAE, growth and wellness.', internal: '/podcast', builtIn: true }],
-  Meetup: [{ id: 'stepsisters', title: 'Stepsisters', category: 'Meetup', area: 'Our community · free', note: 'Free meetups by ORIRI for women: walks, coffee, classes together. Come alone, leave with friends.', internal: '/bestie#stepsisters', builtIn: true }],
+  Meetup: [{ id: 'stepsisters', title: 'Stepsisters', category: 'Meetup', area: 'Our community · free', note: 'Free meetups by ORIRI for women: walks, coffee, classes together. Come alone, leave with friends.', internal: MEETUPS_PATH, builtIn: true }],
 };
 
 /** Sample places, shown only with ?demo=1 so Ren can preview the layout before adding real ones. */
@@ -426,23 +428,34 @@ function HowItWorks() {
   );
 }
 
-/** Upcoming Stepsisters walks and events. Renders nothing when there are none. */
-function UpcomingMeetups({ rows }: { rows: EventRow[] | null }) {
-  if (!rows || !rows.length) return null;
+/** Stepsisters: upcoming walks and events, always shown so /#stepsisters has somewhere to land (events load async). */
+function Stepsisters({ rows }: { rows: EventRow[] | null }) {
+  const hasRows = !!rows && rows.length > 0;
   return (
-    <Screen className="pt-14">
-      <Eyebrow className="text-center">Meet up</Eyebrow>
-      <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
-      <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events, free to join.</p>
-      <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[18px]" />
-      <Card className="mt-5 px-4 py-1">
-        <ul className="divide-y divide-wb-sand">
-          {rows.map((r) => (
-            <EventItem key={r.id} row={r} />
-          ))}
-        </ul>
-      </Card>
-    </Screen>
+    <section id="stepsisters" className="scroll-mt-24">
+      <Screen className="pt-14">
+        <Eyebrow className="text-center">Meet up</Eyebrow>
+        <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
+        <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events, free to join.</p>
+        <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[18px]" />
+        {hasRows && (
+          <Card className="mt-5 px-4 py-1">
+            <ul className="divide-y divide-wb-sand">
+              {rows!.map((r) => (
+                <EventItem key={r.id} row={r} />
+              ))}
+            </ul>
+          </Card>
+        )}
+        <p className="mt-4 text-center text-[14px] text-wb-taupe">
+          New dates go up on{' '}
+          <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="text-wb-plum underline underline-offset-4">
+            @ren_reset
+          </a>
+          .
+        </p>
+      </Screen>
+    </section>
   );
 }
 
@@ -536,7 +549,7 @@ function useUpcoming(): EventRow[] | null {
 }
 
 /** Share link for one event; opening it scrolls to the event with its details open. */
-const eventShareUrl = (id: string) => `${location.origin}/bestie?event=${encodeURIComponent(id)}#stepsisters`;
+const eventShareUrl = (id: string) => location.origin + eventSharePath(id);
 const linkedEventId = () => {
   try {
     return new URLSearchParams(location.search).get('event') || '';

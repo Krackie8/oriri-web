@@ -26,6 +26,7 @@ import { CHECK_IN_AGAIN } from './returning';
 import { useViewer } from './viewer';
 import { ctaClick, track } from '../analytics/track';
 import { withUtm } from '../analytics/utm';
+import { MEETUPS_PATH } from './meetupLinks';
 import { useAdmin } from '../../hooks/useAdmin';
 
 export default function DayScreen() {
@@ -571,7 +572,7 @@ function useTodayEvent() {
 }
 
 function TodayEvent({ event }: { event: StepsistersMoment }) {
-  const url = event.link || '/bestie#stepsisters';
+  const url = event.link || MEETUPS_PATH;
   const time = event.startTime ? new Date(`2000-01-01T${event.startTime}`).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '';
   return (
     <Card as="section" className="mt-4 border-wb-gold/50 bg-wb-gold-soft/60 p-5">

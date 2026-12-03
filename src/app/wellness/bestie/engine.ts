@@ -5,6 +5,7 @@
  */
 import { links, money } from './config';
 import { pickVenue } from './venues';
+import { MEETUPS_PATH } from './meetupLinks';
 
 export type Energy = 'Low' | 'Steady' | 'High';
 export type Goal = 'Recharge' | 'Focus' | 'Glow' | 'Connect' | 'Unwind';
@@ -158,7 +159,7 @@ const OPTIONS: Option[] = [
 
   // Meetup (Connect only)
   { key: 'stepsisters', kind: 'meetup', title: 'Stepsisters community meetup', place: home('Stepsisters · free community events'), min: 60, max: 90, needs: 180, fit: { Low: 2, Steady: 4, High: 4 }, goals: ['Connect'],
-    links: () => [{ label: 'See upcoming events', url: '/bestie#stepsisters' }] },
+    links: () => [{ label: 'See upcoming events', url: MEETUPS_PATH }] },
 ];
 
 /** Every option's key: the Catalogue's slugs come from these (supabase/functions/server/catalogueSeed.ts). */

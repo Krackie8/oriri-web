@@ -4,6 +4,7 @@
  */
 import teaForTwo from '../../../assets/tea-for-two.jpg';
 import { links } from './config';
+import { MEETUPS_PATH } from './meetupLinks';
 
 export type PillarKey = 'move' | 'meal' | 'mindset' | 'meetup';
 
@@ -60,7 +61,7 @@ export const PILLARS: Pillar[] = [
     covers: 'Stepsisters free events',
     image: '1536010305525-f7aa0834e2c7',
     picks: [
-      { title: 'Stepsisters sunset walk', meta: 'Free community event', image: '1491438590914-bc09fcaaf77a', url: '/bestie#stepsisters' },
+      { title: 'Stepsisters sunset walk', meta: 'Free community event', image: '1491438590914-bc09fcaaf77a', url: MEETUPS_PATH },
     ],
   },
 ];

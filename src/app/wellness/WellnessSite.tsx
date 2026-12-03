@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CookieBanner, SiteFooter, SiteHeader } from './components/Chrome';
 import BottomTabBar from '../components/BottomTabBar';
 import HomeScreen from './bestie/HomeScreen';
+import { MEETUPS_PATH } from './bestie/meetupLinks';
 import InputScreen from './bestie/InputScreen';
 import DayScreen from './bestie/DayScreen';
 import JoinScreen from './join/JoinScreen';
@@ -107,7 +108,7 @@ export default function WellnessSite() {
       document.body.scrollTop = 0;
       document.documentElement.scrollTop = 0;
     } else {
-      // In-app links like /bestie#stepsisters: scroll to the section once it has rendered
+      // In-app links like /#stepsisters: scroll to the section once it has rendered
       const id = decodeURIComponent(location.hash.slice(1));
       window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 150);
     }
@@ -139,7 +140,7 @@ export default function WellnessSite() {
           <Route path="/bestie" element={<BestiePage />} />
           <Route path="/pilot" element={<JoinRedirect />} />
           {/* Old podcast-app community page: Stepsisters now lives on the Bestie community page */}
-          <Route path="/community" element={<Navigate to="/bestie#stepsisters" replace />} />
+          <Route path="/community" element={<Navigate to={MEETUPS_PATH} replace />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/podcast" element={<PodcastPage />} />
