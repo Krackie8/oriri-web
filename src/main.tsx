@@ -3,8 +3,11 @@ import ReactDOM from 'react-dom/client'
 import App from "./app/App"
 import './styles/index.css'
 import { installSameOriginFetch } from './app/utils/sameOriginFetch'
+import { catchInstallPrompt } from './app/wellness/reminders/installPrompt'
 
 installSameOriginFetch()
+// Chrome fires beforeinstallprompt early, so listen before React mounts.
+catchInstallPrompt()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
