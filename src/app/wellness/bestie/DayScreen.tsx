@@ -2,12 +2,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
-import { dayCopy } from './dayCopy';
+import { dayCopy, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
-import { BestieSwipe, Noticed, greeting } from './MembershipScreen';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
-import { Card, Chip, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, WaitlistLink, aboveTabBar, cx } from './kit';
+import { Card, Chip, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, JoinLink, aboveTabBar, cx } from './kit';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -367,10 +366,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
 
       {event && <TodayEvent event={event} />}
 
-      <Noticed trial />
-      <BestieSwipe />
-
-      {unlockedFor === 'member' ? null : <MembershipPrompt after />}
+      {unlockedFor === 'member' ? null : <JoinPrompt />}
 
       <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
 
@@ -452,7 +448,7 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
               <p className="mt-2 font-wb-serif text-[20px] text-wb-ink">{j.lockedTitle}</p>
               <p className="mt-1 text-[15px] text-wb-soft">{j.lockedBody}</p>
               <div className="mt-4 flex flex-col items-center gap-1">
-                {j.showWaitlist && <WaitlistLink source="trial_locked_day" className="w-full" />}
+                {j.showJoin && <JoinLink source="trial_locked_day" className="w-full" />}
                 <button type="button" onClick={() => setDay(todayIdx)} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
                   Back to today
                 </button>
@@ -663,13 +659,7 @@ function saveFeel(v: Record<string, Feel>) {
 
 /** What a member's Bestie learns over the first weeks, starting from today's answers. */
 function LearnsYou({ inputs, isMember }: { inputs: { energy: string; goals: string[]; minutes: number; area: string }; isMember: boolean }) {
-  const goal = (inputs.goals[0] || 'feel good').toLowerCase();
-  const steps = [
-    { day: 'Today', text: `Planned around your ${inputs.energy.toLowerCase()} energy, ${describeTime(inputs.minutes)} and wanting to ${goal}.` },
-    { day: 'Day 3', text: 'Notices what you actually tick and what you skip, and how each one felt.' },
-    { day: 'Day 7', text: 'Plans your whole week around your patterns: your favourite studios, the times you really go, and when you need a rest day.' },
-    { day: 'Day 14', text: 'Matches you with a bestie nearby who loves the same class or café.' },
-  ];
+  const steps = learnsSteps(inputs.energy, describeTime(inputs.minutes), inputs.goals[0]);
   return (
     <section className="mt-4 rounded-[18px] bg-wb-sage-mist px-[18px] py-4 text-wb-mist-ink" aria-labelledby="learns-title">
       <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-[#5C6B52]">
@@ -1014,20 +1004,19 @@ function JoinGate() {
   );
 }
 
-/** After the sign-up (after) or when the email already had its free day. Either way they're on the waitlist. */
-function MembershipPrompt({ after = false }: { after?: boolean }) {
+/** A visitor who has seen her day: Joining is free and gets her a new plan every day (#82). */
+function JoinPrompt() {
   return (
     <section className="mt-4 rounded-[18px] bg-wb-plum p-6 text-wb-paper">
-      <Eyebrow tone="ivory" className="flex items-center gap-2">
-        <Check className="h-4 w-4" strokeWidth={2} /> {after ? 'You’re on the waitlist' : 'Already on the waitlist'}
-      </Eyebrow>
-      <h2 className="mt-2 text-[26px] text-wb-paper">{after ? 'Want this every day?' : 'You’ve had your free day'}</h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-wb-paper/85">
-        {after ? '' : 'Each email gets one free day. '}When membership opens, Bestie plans every day, remembers what works for you and finds you a bestie nearby. We’ll email you first.
-      </p>
-      <PillLink to="/membership" tone="ivory" className="mt-6 w-full" onClick={() => ctaClick('Preview membership', after ? 'day_sent' : 'day_used')}>
-        Preview membership
-      </PillLink>
+      <h2 className="text-[26px] text-wb-paper">Want this every day?</h2>
+      <p className="mt-2 text-[15px] leading-relaxed text-wb-paper/85">Join Oriri free. Check in each morning and Bestie plans your day.</p>
+      <JoinLink source="day_sent" tone="ivory" className="mt-6 w-full" />
     </section>
   );
 }
+
+/** Good morning, afternoon or evening, by the phone's clock. */
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+};

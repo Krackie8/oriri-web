@@ -9,7 +9,7 @@ export interface JournalDay {
   locked: boolean;
   lockedTitle?: string;
   lockedBody?: string;
-  showWaitlist: boolean;
+  showJoin: boolean;
 }
 
 /** Monday to Sunday of the week that holds `today`. */
@@ -35,7 +35,7 @@ export function journalDay(today: Date, index: number, isMember: boolean, ticks:
 
   if (index > todayIdx) {
     const copy = dayCopy(isMember);
-    return { tag, dayName, dateLine, note: '', locked: true, lockedTitle: copy.lockedTitle(dayName), lockedBody: copy.lockedBody, showWaitlist: copy.showWaitlist };
+    return { tag, dayName, dateLine, note: '', locked: true, lockedTitle: copy.lockedTitle(dayName), lockedBody: copy.lockedBody, showJoin: copy.showJoin };
   }
   const note =
     index === todayIdx
@@ -45,5 +45,5 @@ export function journalDay(today: Date, index: number, isMember: boolean, ticks:
           ? `Your ticks for ${dayName} are in Your Journal below.`
           : 'Nothing ticked on this device that day.'
         : `${dayName}: ${ticks.done} of ${ticks.total} done.`;
-  return { tag, dayName, dateLine, note, locked: false, showWaitlist: false };
+  return { tag, dayName, dateLine, note, locked: false, showJoin: false };
 }

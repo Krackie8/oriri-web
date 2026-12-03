@@ -7,7 +7,7 @@ import { Navigate } from 'react-router-dom';
 import { CircleUserRound } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { Eyebrow, GoldRule, PillLink, Screen } from '../bestie/kit';
-import { MembershipCard } from '../bestie/OptionsScreen';
+import { JoinCard } from '../bestie/JoinCard';
 import { JOIN_PATH } from '../join/redirect';
 
 export default function GuestProfilePage() {
@@ -34,7 +34,7 @@ export default function GuestProfilePage() {
         </PillLink>
       </div>
 
-      <MembershipCard source="profile" className="mt-10" />
+      <JoinCard source="profile" className="mt-10" />
     </Screen>
   );
 }

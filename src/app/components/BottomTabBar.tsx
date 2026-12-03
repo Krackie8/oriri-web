@@ -31,7 +31,7 @@ export default function BottomTabBar(_props: BottomTabBarProps) {
     ? 'podcast'
     : pathname.startsWith('/shop') || pathname.startsWith('/store')
       ? 'shop'
-      : pathname.startsWith('/bestie') || pathname.startsWith('/membership')
+      : pathname.startsWith('/bestie')
         ? 'bestie'
         : pathname.startsWith('/profile')
           ? 'profile'

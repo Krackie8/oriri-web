@@ -8,11 +8,11 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          <strong className="font-medium text-wb-ink">When you join the waitlist and get your free day</strong> (one sign-up does both): your email
-          address, your consent, the answers you gave (energy, goals, time, budget, area)
-          and the plan we made, so we can keep it to one free day per email and email you about Wellness Bestie. We also attach where you came
-          from (for example an Instagram or WhatsApp link, recorded as UTM tags), the page you first landed on, and the time you joined. If you
-          joined through our earlier waitlist form, we also keep the first name, home area, age group and workouts you gave us then.
+          <strong className="font-medium text-wb-ink">If you signed up for a free day or our earlier waitlist</strong>, before Joining replaced
+          them: we keep your email address, your consent, the answers you gave (energy, goals, time, budget, area)
+          and the plan we made, so we can email you about Wellness Bestie. We also keep where you came
+          from (for example an Instagram or WhatsApp link, recorded as UTM tags), the page you first landed on, and the time you signed up. If you
+          used our earlier waitlist form, we also keep the first name, home area, age group and workouts you gave us then.
         </p>
         <p>
           <strong className="font-medium text-wb-ink">When you become a Member</strong>, you confirm you are 18 or older, pick your home area, and can
@@ -57,7 +57,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: 'Why',
     body: (
       <p>
-        To send your plan, run the waitlist and email you about Wellness Bestie, to connect bestie matches on Instagram once both of you say hi,
+        To send your plan, email you about Wellness Bestie,
         and to understand which channels bring people here so we can make the site simpler. We do not sell your data or use it for advertising.
       </p>
     ),
@@ -83,7 +83,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
   },
   {
     title: 'How long',
-    body: <p>We keep waitlist sign-ups and free-day requests for up to 12 months, then delete them, unless you become a member.</p>,
+    body: <p>We keep earlier free-day and waitlist sign-ups for up to 12 months, then delete them, unless you Join.</p>,
   },
   {
     title: 'Your choices',
