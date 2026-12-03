@@ -65,9 +65,10 @@ export function statusLine(step: CheckinStep, v: Draft): string {
   return parts.join(' · ');
 }
 
-/** Back on the first step leaves the Check-in (to her day when she is checking in again); later steps go back one. */
-export function backTarget(step: CheckinStep, again: boolean): 'prev' | '/' | '/plan/day' {
+/** Back on the first step leaves (null on a tab root, where there is no Back) the Check-in (to her day when she is checking in again); later steps go back one. */
+export function backTarget(step: CheckinStep, again: boolean, tabRoot = false): 'prev' | '/' | '/plan/day' | null {
   if (step > 0) return 'prev';
+  if (tabRoot && !again) return null; // the Bestie tab's first step is a tab root: nowhere to go back to
   return again ? '/plan/day' : '/';
 }
 

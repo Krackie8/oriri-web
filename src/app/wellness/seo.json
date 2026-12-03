@@ -13,6 +13,7 @@
       "title": "Plan my day free · Wellness Bestie by ORIRI",
       "description": "Share your energy, the time you have and your budget, and Bestie curates a free day plan in Dubai with Move, Meal, Mindset and Meet up picks.",
       "index": true,
+      "canonical": "/bestie",
       "h1": "Plan my day, free",
       "text": ["Tell Bestie how today is looking: your energy, the time you have, your budget and your goals.", "Get a free, curated day plan for Dubai with places to move, meals to eat, a mindset pick and meetups."]
     },
@@ -24,11 +25,11 @@
       "text": ["Tea for Two with Renee and Amanda: honest conversations between friends about building a life in the UAE: growth, wellness, and the highs and lows of change.", "Listen on Spotify and YouTube, or browse every episode here."]
     },
     "/bestie": {
-      "title": "Find your people in Dubai · Bestie community by ORIRI",
-      "description": "The Bestie community: women in Dubai who move, eat well and show up for each other. Everyone can join for free.",
+      "title": "Plan your day with Bestie · Wellness Bestie by ORIRI",
+      "description": "Tell Bestie how you feel, how much time you have and your budget. She plans your day in Dubai: Move, Meal, Mindset and Meet up. Free.",
       "index": true,
-      "h1": "Find your people",
-      "text": ["Women in Dubai who move, eat well and show up for each other. Everyone can join for free."]
+      "h1": "Plan your day with Bestie",
+      "text": ["Tell Bestie how you feel, how much time you have and your budget. She plans your day in Dubai: Move, Meal, Mindset and Meet up. Free."]
     },
     "/pilot": {
       "title": "Join Oriri free · Wellness Bestie by ORIRI",

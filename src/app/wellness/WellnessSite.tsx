@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CookieBanner, SiteFooter, SiteHeader } from './components/Chrome';
 import BottomTabBar from '../components/BottomTabBar';
 import HomeScreen from './bestie/HomeScreen';
+import { MEETUPS_PATH } from './bestie/meetupLinks';
 import InputScreen from './bestie/InputScreen';
 import DayScreen from './bestie/DayScreen';
 import JoinScreen from './join/JoinScreen';
@@ -21,7 +22,7 @@ import { getConsent, loadTrackers, onConsentChange } from './analytics/consent';
 import seo from './seo.json';
 import { installOutboundTracking, trackPageView, useScrollDepth } from './analytics/track';
 
-type SeoPage = { title: string; description: string; index: boolean };
+type SeoPage = { title: string; description: string; index: boolean; canonical?: string };
 const SEO_PAGES = seo.pages as Record<string, SeoPage>;
 
 /** Title, description, canonical and robots for the current page (same data the build bakes into each page's HTML). */
@@ -33,7 +34,8 @@ function JoinRedirect() {
 
 function applySeo(path: string) {
   const page = SEO_PAGES[path] || SEO_PAGES['/'];
-  const canonicalPath = SEO_PAGES[path] ? path : '/';
+  // A page showing the same screen as another (the check-in at /plan/inputs and /bestie) names it as the main copy.
+  const canonicalPath = SEO_PAGES[path] ? page.canonical || path : '/';
   document.title = page.title;
   const set = (selector: string, attr: string, value: string, create: () => HTMLElement) => {
     let el = document.head.querySelector(selector);
@@ -107,7 +109,7 @@ export default function WellnessSite() {
       document.body.scrollTop = 0;
       document.documentElement.scrollTop = 0;
     } else {
-      // In-app links like /bestie#stepsisters: scroll to the section once it has rendered
+      // In-app links like /#stepsisters: scroll to the section once it has rendered
       const id = decodeURIComponent(location.hash.slice(1));
       window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 150);
     }
@@ -138,8 +140,8 @@ export default function WellnessSite() {
           <Route path="/membership" element={<JoinRedirect />} />
           <Route path="/bestie" element={<BestiePage />} />
           <Route path="/pilot" element={<JoinRedirect />} />
-          {/* Old podcast-app community page: Stepsisters now lives on the Bestie community page */}
-          <Route path="/community" element={<Navigate to="/bestie#stepsisters" replace />} />
+          {/* Old podcast-app community page: Stepsisters lives on Home */}
+          <Route path="/community" element={<Navigate to={MEETUPS_PATH} replace />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/podcast" element={<PodcastPage />} />

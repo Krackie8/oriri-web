@@ -50,7 +50,7 @@ const NAV = [
   ['/', 'Home'],
   ['/plan/inputs', 'Plan my day free'],
   ['/podcast', 'Tea for Two podcast'],
-  ['/bestie', 'Bestie community'],
+  ['/bestie', 'Bestie'],
   ['/join', 'Join Oriri free'],
   ['/about', 'About ORIRI'],
 ];
@@ -60,7 +60,8 @@ function setTag(html, pattern, tag) {
 }
 
 for (const [path, page] of Object.entries(seo.pages)) {
-  const url = abs(path === '/' ? '/' : path);
+  // `canonical` names the main copy when two pages show the same screen (/plan/inputs → /bestie).
+  const url = abs(page.canonical || (path === '/' ? '/' : path));
   let html = shell.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(page.title)}</title>`);
   html = setTag(html, /<meta name="description"[^>]*>/, `<meta name="description" content="${esc(page.description)}">`);
   html = setTag(html, /<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${esc(page.title)}">`);
@@ -88,10 +89,10 @@ for (const [path, page] of Object.entries(seo.pages)) {
   writeFileSync(new URL(`dist/${fileFor(path)}`, root), html);
 }
 
-// sitemap.xml: every indexable page
+// sitemap.xml: every indexable page that is its own main copy
 const today = new Date().toISOString().slice(0, 10);
 const urls = Object.entries(seo.pages)
-  .filter(([, p]) => p.index)
+  .filter(([, p]) => p.index && !p.canonical)
   .map(([path]) => `  <url><loc>${abs(path === '/' ? '/' : path)}</loc><lastmod>${today}</lastmod></url>`)
   .join('\n');
 writeFileSync(new URL('dist/sitemap.xml', root), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);

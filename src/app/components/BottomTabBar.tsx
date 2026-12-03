@@ -3,11 +3,21 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Home, Mic, ShoppingBag, Sparkles, UserRound } from 'lucide-react';
 
 /**
- * One bottom bar for the whole app: Home, Podcast (Tea for Two), Bestie (the community, in the middle),
- * Shop (coming soon) and Profile (log in / your account). The free planner is reached from Home.
+ * One bottom bar for the whole app: Home, Podcast (Tea for Two), Bestie (today's planner, in the middle),
+ * Shop (coming soon) and Profile (log in / your account). The free planner (/plan/...) lights Bestie.
  * Paper ground, plum active state, thin line icons.
  */
-type Tab = 'home' | 'podcast' | 'bestie' | 'shop' | 'profile';
+export type Tab = 'home' | 'podcast' | 'bestie' | 'shop' | 'profile';
+
+const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`);
+
+export function currentTab(pathname: string): Tab {
+  if (pathname.startsWith('/episode') || pathname.startsWith('/podcast')) return 'podcast';
+  if (pathname.startsWith('/shop') || pathname.startsWith('/store')) return 'shop';
+  if (under(pathname, '/bestie') || under(pathname, '/plan')) return 'bestie';
+  if (pathname.startsWith('/profile')) return 'profile';
+  return 'home';
+}
 
 interface BottomTabBarProps {
   onShowLogin?: () => void;
@@ -26,16 +36,7 @@ export default function BottomTabBar(_props: BottomTabBarProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
-  // The free plan (/plan/...) is reached from the homepage, so it counts as Home
-  const current: Tab = pathname.startsWith('/episode') || pathname.startsWith('/podcast')
-    ? 'podcast'
-    : pathname.startsWith('/shop') || pathname.startsWith('/store')
-      ? 'shop'
-      : pathname.startsWith('/bestie')
-        ? 'bestie'
-        : pathname.startsWith('/profile')
-          ? 'profile'
-          : 'home';
+  const current = currentTab(pathname);
 
   return (
     <nav

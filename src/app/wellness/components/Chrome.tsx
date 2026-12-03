@@ -8,6 +8,7 @@ import { SITE_CONFIG } from '../analytics/config';
 import { whatsappClick } from '../analytics/track';
 import { JOIN_PATH } from '../join/redirect';
 import { selectedClass } from '../bestie/kit';
+import { MEETUPS_PATH } from '../bestie/meetupLinks';
 
 export function Wordmark({ className }: { className?: string }) {
   return (
@@ -47,7 +48,7 @@ export function SiteFooter({ onCookieSettings }: { onCookieSettings: () => void 
           <ul>
             <li><Link to={withUtm('/plan/inputs')} className={link}>Plan my day</Link></li>
             <li><Link to={withUtm(JOIN_PATH)} className={link}>Join</Link></li>
-            <li><Link to="/bestie#stepsisters" className={link}>Stepsisters</Link></li>
+            <li><Link to={MEETUPS_PATH} className={link}>Stepsisters</Link></li>
             <li><Link to="/podcast" className={link}>Tea for Two</Link></li>
           </ul>
           <ul>

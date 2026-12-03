@@ -16,6 +16,7 @@ const RANGES = [
 
 const PAGE_NAMES: Record<string, string> = {
   '/': 'Home',
+  '/bestie': 'Bestie · check-in',
   '/plan': 'Plan · options',
   '/plan/inputs': 'Plan · check-in',
   '/plan/day': 'Plan · your day',

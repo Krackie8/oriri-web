@@ -43,7 +43,8 @@ const EMPTY_DRAFT: Draft = { energy: undefined, goals: [], minutes: 0, budget: n
 
 const STEPS: CheckinStep[] = [0, 1, 2, 3];
 
-export default function InputScreen() {
+/** `withTabs`: shown inside the Bestie tab, so the footer sits above the tab bar. */
+export default function InputScreen({ withTabs = false }: { withTabs?: boolean }) {
   const navigate = useNavigate();
   // A Member who already has a plan today goes back to it: checking in again would replace what she
   // hasn't done yet and restart its timers. She checks in again only from her day ("Check in again").
@@ -78,7 +79,7 @@ export default function InputScreen() {
   // The bars fill for the steps answered so far, in order
   const firstOpen = STEPS.findIndex((s) => !canContinue(s, v));
   const stepsComplete = firstOpen === -1 ? 4 : firstOpen;
-  const back = backTarget(step, again);
+  const back = backTarget(step, again, withTabs);
 
   const next = (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,7 +125,9 @@ export default function InputScreen() {
       {/* Below the site header: the step row (back and the step count), then the bars */}
       <div className="flex-1 px-5 pb-8 pt-20">
         <div className="flex items-center justify-between">
-          {back === 'prev' ? (
+          {back === null ? (
+            <span aria-hidden className="-ml-3 h-11 w-11" />
+          ) : back === 'prev' ? (
             <button type="button" onClick={() => setStep((step - 1) as CheckinStep)} aria-label="Back" className={backCls}>
               <ArrowLeft className="h-5 w-5" strokeWidth={1.7} />
             </button>
@@ -281,6 +284,7 @@ export default function InputScreen() {
       </div>
 
       <FooterBar
+        aboveTabs={withTabs}
         status={
           error ? (
             <span role="alert" className="text-wb-plum">
