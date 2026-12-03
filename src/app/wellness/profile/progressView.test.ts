@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartPoints, levelUpLine, profileScreen, shareMethod, shareText, toNextLine, withArticle, CHART_AXES, shareLink } from './progressView'
+import { chartPoints, levelBarPct, levelUpLine, profileScreen, shareMethod, shareText, toNextLine, withArticle, CHART_AXES, shareLink } from './progressView'
 
 const L = (move: number, meal: number, mindset: number, meet_up: number) => ({ move, meal, mindset, meet_up })
 
@@ -75,5 +75,22 @@ describe('the join link that goes with a shared Status', () => {
   })
   it('the share text ends with the ref link when she has a code', () => {
     expect(shareText('Mover', 'abcdefgh23').endsWith(shareLink('abcdefgh23'))).toBe(true)
+  })
+})
+
+describe('levelBarPct: the thin meter under each Level', () => {
+  it('is the share of the way to the next Level', () => {
+    expect(levelBarPct(3, 5)).toBe(60)
+    expect(levelBarPct(0, 5)).toBe(0)
+  })
+  it('stops at 100', () => {
+    expect(levelBarPct(9, 5)).toBe(100)
+  })
+  it('is full at the top Level', () => {
+    expect(levelBarPct(4, null)).toBe(100)
+  })
+  it('is full when there is no step left to the next Level', () => {
+    expect(levelBarPct(0, 0)).toBe(100)
+    expect(levelBarPct(3, -1)).toBe(100)
   })
 })

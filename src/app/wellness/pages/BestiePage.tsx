@@ -27,8 +27,8 @@ function YourProfile({ onJoin }: { onJoin: (mode: 'login') => void }) {
   const { user, isLoggedIn } = useAuth();
   if (!isLoggedIn) {
     return (
-      <div className="rounded-[14px] bg-wb-stone p-6 text-center">
-        <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-wb-taupe">Free to join</p>
+      <div className="rounded-[18px] bg-wb-stone p-6 text-center">
+        <p className="text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Free to join</p>
         <h2 className="mt-2 text-[24px] text-wb-ink">Join with your email</h2>
         <p className="mt-2 text-[15px] leading-relaxed text-wb-soft">Get a free day with Bestie and a place on the waitlist. Your profile comes with membership. No card needed.</p>
         <WaitlistLink source="bestie_tab" className="mt-5 w-full" label="Join free" />
@@ -40,7 +40,7 @@ function YourProfile({ onJoin }: { onJoin: (mode: 'login') => void }) {
   }
   const name = displayName(user);
   return (
-    <div className="flex items-center gap-4 rounded-[14px] bg-wb-stone p-5">
+    <div className="flex items-center gap-4 rounded-[18px] bg-wb-stone p-5">
       <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-wb-plum text-[24px] text-white" style={{ fontFamily: 'var(--font-wb-serif)' }}>
         {name.charAt(0).toUpperCase()}
       </span>
@@ -48,7 +48,7 @@ function YourProfile({ onJoin }: { onJoin: (mode: 'login') => void }) {
         <p className="truncate text-[20px] font-medium text-wb-ink">{name}</p>
         <p className="text-[14px] text-wb-taupe">Free member</p>
       </div>
-      <Link to="/profile" className="shrink-0 rounded-full border border-wb-plum/40 px-4 py-2 text-[14px] uppercase tracking-[0.1em] text-wb-plum hover:border-wb-plum">
+      <Link to="/profile" className="shrink-0 rounded-full border border-wb-plum/40 px-4 py-2 text-[14px] text-wb-plum hover:border-wb-plum">
         Edit
       </Link>
     </div>
@@ -79,7 +79,7 @@ export default function BestiePage() {
       </div>
       <ul className="mt-4 grid grid-cols-2 gap-3">
         {PROFILES.map((p) => (
-          <li key={p.name} className="overflow-hidden rounded-[14px] border border-wb-sand/60 bg-wb-shell">
+          <li key={p.name} className="overflow-hidden rounded-[18px] border border-wb-sand/60 bg-wb-shell">
             <Photo src={p.photo} alt="" className="aspect-[4/5]" w={400} h={500} />
             <div className="p-3">
               <p className="text-[16px] font-medium text-wb-ink">
@@ -93,8 +93,8 @@ export default function BestiePage() {
             </div>
           </li>
         ))}
-        <li className="flex aspect-auto flex-col items-center justify-center rounded-[14px] border border-dashed border-wb-sand p-4 text-center">
-          <Sparkles className="h-6 w-6 text-wb-gold" strokeWidth={1.4} />
+        <li className="flex aspect-auto flex-col items-center justify-center rounded-[18px] border border-dashed border-wb-sand p-4 text-center">
+          <Sparkles className="h-6 w-6 text-wb-plum" strokeWidth={1.4} />
           <p className="mt-2 text-[15px] text-wb-soft">Your profile could be here</p>
         </li>
       </ul>
@@ -104,8 +104,8 @@ export default function BestiePage() {
         <h2 className="mt-2 text-[24px] text-wb-ink">Unlock Bestie</h2>
         <ul className="mt-4 space-y-3">
           {FEATURES.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex items-start gap-4 rounded-[14px] border border-wb-sand/60 bg-wb-shell p-5">
-              <Icon className="mt-0.5 h-6 w-6 shrink-0 text-wb-gold" strokeWidth={1.4} />
+            <li key={title} className="flex items-start gap-4 rounded-[18px] border border-wb-sand/60 bg-wb-shell p-5">
+              <Icon className="mt-0.5 h-6 w-6 shrink-0 text-wb-plum" strokeWidth={1.4} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 text-[17px] font-medium text-wb-ink">
                   {title} <Lock className="h-3.5 w-3.5 text-wb-taupe" strokeWidth={1.8} aria-label="Members only" />

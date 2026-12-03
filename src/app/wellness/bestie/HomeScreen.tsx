@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
-import { Eyebrow, Photo, photoUrl, PillarIcon, PillLink, Screen, btnClass, cx } from './kit';
+import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Screen, aboveTabBar, btnClass, cx } from './kit';
 import { PILLARS } from './picks';
 import { links } from './config';
 import type { PillarKey } from './picks';
@@ -16,7 +16,7 @@ import { checkEmail } from '../../utils/emailCheck';
 import { InstagramLink, unsplash } from '../components/ui';
 import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
-import { showStickyCta } from './stickyCta';
+import { showStickyCta, stickyPlanBarClass } from './stickyCta';
 
 export default function HomeScreen() {
   const upcoming = useUpcoming();
@@ -40,29 +40,23 @@ const HERO_PHOTO = unsplash('1747239685045-fcbcf98985db', 1200, 1500);
 
 function Hero() {
   return (
-    <section id="hero" className="relative mt-16 overflow-hidden bg-wb-ink">
-      <img src={HERO_PHOTO} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-center" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/10" />
-      <Screen className="relative flex min-h-[74svh] flex-col justify-end pb-12 pt-32">
-        <div className="wb-rise">
-          <p className="text-[14px] font-medium uppercase tracking-[0.18em] text-white/80">Wellness Bestie by ORIRI</p>
-          <h1 className="mt-4 text-[28px] leading-[1.1] text-white min-[390px]:text-[31px]">
-            <span className="block">Your day,</span>
-            <span className="block">curated by Bestie</span>
-          </h1>
-          <p className="mt-3 text-[17px] leading-relaxed text-white/90">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
-          <Link
-            to={withUtm('/plan/inputs')}
-            onClick={() => ctaClick('Plan my day, free', 'hero')}
-            className={cx(btnClass('plum', 'lg'), 'mt-8 w-full !text-white focus-visible:!ring-white focus-visible:!ring-offset-wb-ink')}
-          >
+    <section id="hero" className="mt-16">
+      <Screen className="pt-4">
+        <div className="h-[300px] overflow-hidden rounded-[24px] bg-wb-stone">
+          <img src={HERO_PHOTO} alt="" fetchPriority="high" className="h-full w-full object-cover object-center" />
+        </div>
+        <div className="wb-rise mt-5">
+          <Eyebrow>Wellness Bestie by Oriri</Eyebrow>
+          <h1 className="mt-2 text-[27px] leading-[1.12] text-wb-ink min-[390px]:text-[28px] min-[430px]:text-[30px]">Your day, curated by Bestie</h1>
+          <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
+          <Link to={withUtm('/plan/inputs')} onClick={() => ctaClick('Plan my day, free', 'hero')} className={cx(btnClass('plum', 'lg'), 'mt-6 w-full')}>
             Plan my day, free
           </Link>
-          <p className="mt-3 text-center text-[14px] text-white/80">Free to join. No app, no card.</p>
+          <p className="mt-3 text-center text-[14px] text-wb-soft">Free to join. No app, no card.</p>
           <a
             href="#guide"
             onClick={() => ctaClick('Browse favourites', 'hero')}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-wb-ink mx-auto mt-4 block w-fit rounded-sm text-[15px] text-white/90 underline underline-offset-4"
+            className="mx-auto mt-3 block w-fit rounded-sm text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper"
           >
             Or browse Ren’s favourite places
           </a>
@@ -75,20 +69,18 @@ function Hero() {
 /** A short note from Ren, so the page has a person behind it. */
 function RenNote() {
   return (
-    <section className="bg-wb-shell py-10">
+    <section className="pt-8">
       <Screen>
-        <div className="flex items-start gap-4">
-          <img src={renPhoto} alt="Ren" width={72} height={72} loading="lazy" decoding="async" className="h-[72px] w-[72px] shrink-0 rounded-full object-cover" />
+        <Card className="flex items-start gap-3.5 p-[18px]">
+          <img src={renPhoto} alt="Ren" width={52} height={52} loading="lazy" decoding="async" className="h-[52px] w-[52px] shrink-0 rounded-full object-cover" />
           <div className="min-w-0 flex-1">
-            <p className="text-[22px] leading-snug text-wb-plum" style={{ fontFamily: 'var(--font-wb-hand)' }}>
-              I built Bestie to plan the day I wish someone had planned for me.
-            </p>
-            <p className="mt-2 text-[15px] leading-relaxed text-wb-soft">
+            <p className="font-wb-serif text-[17px] leading-[1.4] text-wb-ink">I built Bestie to plan the day I wish someone had planned for me.</p>
+            <p className="mt-2 text-[14px] leading-relaxed text-wb-soft">
               It started with Tea for Two, our podcast. Now Bestie fits real places and real people into your busy day. — Ren
             </p>
-            <InstagramLink location="home_ren" variant="text" className="mt-3" />
+            <InstagramLink location="home_ren" variant="text" className="mt-3 !text-[15px]" />
           </div>
-        </div>
+        </Card>
       </Screen>
     </section>
   );
@@ -245,9 +237,9 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
   };
   const inner = (
     <>
-      {place.pinned && <Pin aria-label="Top pick" className="h-3.5 w-3.5 shrink-0 text-wb-gold" strokeWidth={1.8} />}
+      {place.pinned && <Pin aria-label="Top pick" className="h-3.5 w-3.5 shrink-0 text-wb-plum" strokeWidth={1.8} />}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[16px] font-medium text-wb-ink">{place.title}</span>
+        <span className="block truncate font-wb-serif text-[18px] leading-snug text-wb-ink">{place.title}</span>
         {meta && <span className="block truncate text-[14px] text-wb-taupe">{meta}</span>}
       </span>
       {place.internal ? (
@@ -257,7 +249,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
       )}
     </>
   );
-  const cls = 'flex w-full items-center gap-3 py-3 text-left';
+  const cls = 'flex w-full items-center gap-3 rounded-[18px] px-4 py-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
   const tipId = `note-${place.id}`;
   const a11y = note ? { 'aria-describedby': tipId } : {};
 
@@ -269,7 +261,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
     ) : null;
 
   return (
-    <li className="relative" onMouseEnter={() => note && canHover() && setHover(true)} onMouseLeave={() => setHover(false)}>
+    <li className="relative rounded-[18px] border border-wb-sand bg-wb-shell" onMouseEnter={() => note && canHover() && setHover(true)} onMouseLeave={() => setHover(false)}>
       {place.internal ? (
         <Link to={withUtm(place.internal)} onClick={onTap} onFocus={() => note && canHover() && setHover(true)} onBlur={() => setHover(false)} className={cls} {...a11y}>
           {inner}
@@ -287,11 +279,11 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
           id={tipId}
           role="tooltip"
           className={cx(
-            'pointer-events-none absolute inset-x-0 top-full z-20 -mt-1 rounded-[12px] bg-wb-ink px-4 py-3 text-[14px] leading-relaxed text-white shadow-[0_12px_30px_-12px_rgba(43,37,34,0.6)] transition-opacity duration-150',
+            'pointer-events-none absolute inset-x-0 top-full z-20 mt-1 rounded-[14px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-relaxed text-wb-soft transition-opacity duration-150',
             hover ? 'opacity-100' : 'sr-only opacity-0',
           )}
         >
-          <span className="block text-[14px] uppercase tracking-[0.14em] text-white/60">Why I like it</span>
+          <span className="block text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Why I like it</span>
           {note}
         </div>
       )}
@@ -299,13 +291,13 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
       {sheet && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={() => setSheet(false)} role="dialog" aria-modal="true" aria-label={place.title}>
           <div className="wb-rise mx-auto w-full max-w-[430px] rounded-t-[20px] bg-wb-shell px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-6" onClick={(e) => e.stopPropagation()}>
-            <p className="font-wb-serif text-[22px] font-medium uppercase leading-tight text-wb-ink">{place.title}</p>
+            <p className="font-wb-serif text-[22px] leading-tight text-wb-ink">{place.title}</p>
             {meta && <p className="mt-1 text-[14px] text-wb-taupe">{meta}</p>}
-            <p className="mt-4 text-[14px] uppercase tracking-[0.14em] text-wb-taupe">Why I like it</p>
+            <Eyebrow className="mt-4">Why I like it</Eyebrow>
             <p className="mt-1 text-[16px] leading-relaxed text-wb-soft">{note}</p>
             <div className="mt-6 flex gap-3">
-              {visit('inline-flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-wb-plum text-[14px] font-medium uppercase tracking-[0.1em] text-white')}
-              <button type="button" onClick={() => setSheet(false)} className={cx('h-12 rounded-full border border-wb-plum/40 px-5 text-[14px] uppercase tracking-[0.1em] text-wb-plum', !place.internal && 'flex-1')}>
+              {visit(cx(btnClass('plum', 'md'), 'flex-1'))}
+              <button type="button" onClick={() => setSheet(false)} className={cx(btnClass('outline', 'md'), !place.internal && 'flex-1')}>
                 Close
               </button>
             </div>
@@ -332,43 +324,30 @@ function Directory() {
   const pick = (n: PillarName) => setPillar(n);
 
   return (
-    <section id="guide" className="scroll-mt-20 bg-wb-stone py-10">
+    <section id="guide" className="scroll-mt-20 pt-10">
       <Screen>
-        <p className="text-center text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe">Ren’s favourites</p>
-        <p className="mt-1 text-center text-[14px] text-wb-soft">Bestie fits places like these into your day. Tap a name to see why I love it.</p>
+        <h2 className="text-[22px] leading-[1.2] text-wb-ink">Ren’s favourites</h2>
+        <p className="mt-1 text-[14px] leading-relaxed text-wb-soft">Bestie fits places like these into your day. Tap a name to see why I love it.</p>
 
-        <div role="tablist" aria-label="Pillar" className="mt-4 grid grid-cols-4 gap-2">
-          {PILLAR_ORDER.map((n) => {
-            const on = pillar === n;
-            return (
-              <button key={n} type="button" role="tab" aria-selected={on} onClick={() => pick(n)} className="flex flex-col items-center gap-2">
-                <span
-                  className={cx(
-                    'flex h-16 w-16 items-center justify-center rounded-full transition-colors',
-                    on ? 'bg-wb-plum text-white' : 'bg-wb-shell text-wb-plum hover:bg-[#EAE5DF]',
-                  )}
-                >
-                  <PillarIcon pillar={PILLAR_INFO[n].key} className="h-6 w-6" />
-                </span>
-                <span className={cx('text-[14px] font-medium uppercase tracking-[0.08em]', on ? 'text-wb-ink' : 'text-wb-taupe')}>{PILLAR_INFO[n].title}</span>
-              </button>
-            );
-          })}
+        <div role="tablist" aria-label="Pillar" className="-mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5 py-1 [scrollbar-width:none]">
+          {PILLAR_ORDER.map((n) => (
+            <Chip key={n} role="tab" selected={pillar === n} onClick={() => pick(n)} className="shrink-0">
+              {PILLAR_INFO[n].title}
+            </Chip>
+          ))}
         </div>
 
-        <div className="mt-6 rounded-[14px] bg-wb-shell px-5 pt-4" role="tabpanel">
-          <Photo src={PILLAR_PHOTO[info.key]} w={800} h={450} className="mt-4 aspect-[16/9] w-full rounded-[12px]" />
-          <p className="mt-4 text-[14px] text-wb-taupe">
-            {info.covers}
-          </p>
+        <div className="mt-3" role="tabpanel">
+          <Photo src={PILLAR_PHOTO[info.key]} w={800} h={450} className="aspect-[16/9] w-full rounded-[18px]" />
+          <p className="mt-3 text-[14px] text-wb-soft">{info.covers}</p>
           {places === null ? (
             <div className="space-y-2 py-3" aria-hidden>
               {[0, 1].map((i) => (
-                <div key={i} className="h-11 animate-pulse rounded-[10px] bg-wb-stone" />
+                <div key={i} className="h-[60px] animate-pulse rounded-[18px] bg-wb-stone" />
               ))}
             </div>
           ) : list.length ? (
-            <ul className="divide-y divide-wb-sand/70">
+            <ul className="mt-3 space-y-2">
               {list.map((p) => (
                 <PlaceRow key={p.id} place={p} pillar={info.key} />
               ))}
@@ -376,8 +355,8 @@ function Directory() {
           ) : (
             failed ? (
             <p className="py-4 text-[15px] text-wb-soft">
-              Couldn't load my favourites.{' '}
-              <button type="button" onClick={retry} className="text-wb-plum underline underline-offset-4">
+              Couldn’t load my favourites.{' '}
+              <button type="button" onClick={retry} className="rounded-sm text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
                 Try again
               </button>
             </p>
@@ -385,7 +364,6 @@ function Directory() {
             <p className="py-4 text-[15px] text-wb-soft">My favourites are coming soon.</p>
           )
           )}
-          <div className="pb-2" />
         </div>
         <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
           Plan my day, free
@@ -403,9 +381,9 @@ export function MeetupEvents() {
 function EventList({ rows }: { rows: EventRow[] | null }) {
   if (!rows || !rows.length) return <div className="pb-2" />;
   return (
-    <div className="border-t border-wb-sand/70 pb-2 pt-4">
-      <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-wb-taupe">Coming up</p>
-      <ul className="divide-y divide-wb-sand/70">
+    <div className="border-t border-wb-sand pb-2 pt-4">
+      <Eyebrow>Coming up</Eyebrow>
+      <ul className="divide-y divide-wb-sand">
         {rows.map((r) => (
           <EventItem key={r.id} row={r} />
         ))}
@@ -426,15 +404,15 @@ function HowItWorks() {
       <Screen className="pt-14">
         <Eyebrow className="text-center">How it works</Eyebrow>
         <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Check in. Get your day. Tick it off.</h2>
-        <ol className="mt-6 space-y-3">
+        <ol className="mt-5 space-y-2.5">
           {STEPS.map((st, n) => (
-            <li key={st.title} className="flex items-start gap-4 rounded-[14px] bg-wb-stone px-5 py-5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wb-shell font-wb-serif text-[18px] font-medium text-wb-plum">{n + 1}</span>
+            <Card as="li" key={st.title} className="flex items-start gap-3 px-4 py-3.5">
+              <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-wb-plum font-wb-serif text-[16px] text-wb-plum">{n + 1}</span>
               <span className="min-w-0 flex-1">
-                <span className="block font-wb-serif text-[18px] font-medium uppercase tracking-[0.02em] text-wb-ink">{st.title}</span>
-                <span className="mt-1 block text-[15px] leading-relaxed text-wb-soft">{st.body}</span>
+                <span className="block text-[16px] font-medium text-wb-ink">{st.title}</span>
+                <span className="mt-0.5 block text-[14px] leading-relaxed text-wb-soft">{st.body}</span>
               </span>
-            </li>
+            </Card>
           ))}
         </ol>
       </Screen>
@@ -456,14 +434,14 @@ function UpcomingMeetups({ rows }: { rows: EventRow[] | null }) {
       <Eyebrow className="text-center">Meet up</Eyebrow>
       <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
       <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events, free to join.</p>
-      <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[16px]" />
-      <div className="mt-6 rounded-[14px] bg-wb-shell px-5 py-2">
-        <ul className="divide-y divide-wb-sand/70">
+      <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[18px]" />
+      <Card className="mt-5 px-4 py-1">
+        <ul className="divide-y divide-wb-sand">
           {rows.map((r) => (
             <EventItem key={r.id} row={r} />
           ))}
         </ul>
-      </div>
+      </Card>
     </Screen>
   );
 }
@@ -491,15 +469,16 @@ function StickyPlanBar() {
     return () => io.disconnect();
   }, []);
   return (
-    // 65px = the tab bar (h-16 plus its 1px top border), plus the phone's bottom safe area. z-30 sits under the tab bar (z-40) and the cookie banner (z-50).
+    // Sits just above the tab bar (see aboveTabBar). z-30 sits under the tab bar (z-40) and the cookie banner (z-50).
     <div
       aria-hidden={!show}
       className={cx(
-        'pointer-events-none fixed inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom))] z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
+        aboveTabBar,
+        'pointer-events-none fixed inset-x-0 z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
         show ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0',
       )}
     >
-      <div className={cx('mx-auto w-full max-w-[430px] border-t border-wb-sand bg-wb-paper/95 px-3 py-2.5', show ? 'pointer-events-auto' : 'pointer-events-none')}>
+      <div className={stickyPlanBarClass(show)}>
         <PillLink to="/plan/inputs" className="w-full" tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day, free', 'sticky')}>
           Plan my day, free
         </PillLink>
@@ -514,13 +493,13 @@ function PlumBand() {
       <img src={photoUrl(PILLAR_PHOTO.meetup, 800, 600)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       <div aria-hidden className="absolute inset-0 bg-wb-plum/85" />
       <Screen className="relative">
-        <Sparkles className="mx-auto h-6 w-6 text-[#E9D9C8]" strokeWidth={1.4} />
-        <h2 className="mt-3 text-center text-[30px] leading-[1.1] text-white">
+        <Sparkles className="mx-auto h-6 w-6 text-wb-stone" strokeWidth={1.4} />
+        <h2 className="mt-3 text-center text-[30px] leading-[1.1] text-wb-shell">
           Free,
           <br />
           every day
         </h2>
-        <p className="mt-4 text-center text-[16px] leading-relaxed text-white/90">Check in in two minutes and see your day straight away. No card, no app download.</p>
+        <p className="mt-4 text-center text-[16px] leading-relaxed text-wb-shell">Check in in two minutes and see your day straight away. No card, no app download.</p>
         <PillLink to="/plan/inputs" tone="ivory" className="mt-8 w-full" onClick={() => ctaClick('Plan my day, free', 'band')}>
           Plan my day, free
         </PillLink>
@@ -599,17 +578,19 @@ function EventItem({ row }: { row: EventRow }) {
       window.prompt('Copy this link', url);
     }
   };
-  const btn = 'inline-flex items-center gap-1.5 rounded-full border border-wb-plum px-4 py-2 text-[14px] font-semibold uppercase tracking-[0.12em] text-wb-plum hover:bg-wb-plum hover:text-white';
+  const btn = 'inline-flex h-11 items-center gap-1.5 rounded-full border border-wb-plum px-4 text-[14px] font-medium text-wb-plum hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
+  const eyebrow = 'text-[12px] uppercase leading-tight tracking-[0.14em] text-wb-soft';
   return (
-    <li ref={itemRef} className="scroll-mt-24 py-3">
+    <li ref={itemRef} className="scroll-mt-24 py-4">
       <div className="flex items-center gap-3.5">
-        <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[14px] border border-wb-gold/60 bg-wb-shell">
-          <span className="text-[14px] uppercase text-wb-taupe">{d.toLocaleDateString('en-GB', { month: 'short' })}</span>
-          <span className="font-wb-serif text-[20px] leading-none text-wb-plum">{d.getDate()}</span>
+        <span className="flex w-[54px] shrink-0 flex-col items-center rounded-[14px] bg-wb-stone py-2 text-center">
+          <span className={eyebrow}>{d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+          <span className="font-wb-serif text-[22px] leading-[1.15] text-wb-plum">{d.getDate()}</span>
+          <span className={eyebrow}>{d.toLocaleDateString('en-GB', { month: 'short' })}</span>
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[14px] text-wb-taupe">{row.tag}</span>
-          <span className="block truncate text-[16px] font-medium text-wb-ink">{row.title}</span>
+          <span className="block truncate font-wb-serif text-[18px] leading-snug text-wb-ink">{row.title}</span>
           {row.meta && (
             <span className="mt-0.5 flex items-center gap-1 truncate text-[14px] text-wb-soft">
               <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
@@ -630,7 +611,7 @@ function EventItem({ row }: { row: EventRow }) {
       </div>
       {open && (
         <div className="mt-3 rounded-[14px] bg-wb-stone px-5 py-5 text-left">
-          {row.image && <img src={row.image} alt="" loading="lazy" className="mb-4 aspect-[4/3] w-full rounded-[10px] object-cover" />}
+          {row.image && <img src={row.image} alt="" loading="lazy" className="mb-4 aspect-[4/3] w-full rounded-[14px] object-cover" />}
           <p className="text-[15px] font-medium text-wb-ink">
             {d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
             {row.time ? ` · ${row.time}` : ''}
@@ -641,7 +622,7 @@ function EventItem({ row }: { row: EventRow }) {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => countPlaceClick(`meetup-map:${row.title}`)}
-              className="mt-1 inline-flex items-center gap-1 text-[15px] text-wb-soft underline underline-offset-2"
+              className="mt-1 inline-flex items-center gap-1 rounded-sm text-[15px] text-wb-soft underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
             >
               <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.6} />
               {row.location} · Get directions
@@ -686,11 +667,11 @@ function BookingForm({ row }: { row: EventRow }) {
   if (state === 'done') {
     const isWhatsApp = /whatsapp|wa\.me/.test(link);
     return (
-      <div className="mt-5 rounded-[12px] bg-wb-shell px-4 py-4">
+      <div className="mt-5 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-4">
         <p className="font-wb-serif text-[20px] text-wb-plum">{again ? "You're already on the list" : "You're booked!"}</p>
         <p className="mt-1 text-[15px] leading-relaxed text-wb-soft">We'll be in touch with the details before the day. Tell a friend with the Share button.</p>
         {link && (
-          <a href={link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-wb-plum px-5 py-3 text-[14px] font-semibold uppercase tracking-[0.12em] text-white">
+          <a href={link} target="_blank" rel="noopener noreferrer" className={cx(btnClass('plum', 'md'), 'mt-3')}>
             {isWhatsApp ? 'Join the WhatsApp group' : 'Event page'}
             <ArrowUpRight className="h-4 w-4" strokeWidth={1.8} />
           </a>
@@ -699,16 +680,16 @@ function BookingForm({ row }: { row: EventRow }) {
     );
   }
 
-  const field = 'w-full rounded-[10px] border border-wb-sand bg-wb-shell px-3.5 py-3 text-[16px] text-wb-ink placeholder:text-wb-taupe/70 focus:border-wb-plum focus:outline-none';
+  const field = 'w-full rounded-[16px] border border-wb-tile bg-wb-shell px-3.5 py-3 text-[16px] text-wb-ink placeholder:text-wb-taupe focus:border-wb-plum focus:outline-none';
   return (
-    <form onSubmit={submit} className="mt-5 space-y-2.5 border-t border-wb-sand/70 pt-5" noValidate>
-      <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-wb-taupe">Book your spot</p>
+    <form onSubmit={submit} className="mt-5 space-y-2.5 border-t border-wb-sand pt-5" noValidate>
+      <Eyebrow>Book your spot</Eyebrow>
       <input className={field} placeholder="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       <input className={field} placeholder="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className={field} placeholder="WhatsApp number (optional)" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <label className="flex items-center justify-between gap-3 text-[15px] text-wb-soft">
         Spots
-        <select value={guests} onChange={(e) => setGuests(Number(e.target.value))} className="rounded-[10px] border border-wb-sand bg-wb-shell px-3 py-2 text-[16px] text-wb-ink">
+        <select value={guests} onChange={(e) => setGuests(Number(e.target.value))} className="rounded-[16px] border border-wb-tile bg-wb-shell px-3 py-2 text-[16px] text-wb-ink">
           {[1, 2, 3, 4].map((n) => (
             <option key={n} value={n}>
               {n === 1 ? 'Just me' : `${n} people`}
@@ -717,7 +698,7 @@ function BookingForm({ row }: { row: EventRow }) {
         </select>
       </label>
       {error && <p className="text-[14px] text-[#A2453B]">{error}</p>}
-      <button type="submit" disabled={state === 'sending'} className="w-full rounded-full bg-wb-plum px-5 py-3.5 text-[14px] font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-60">
+      <button type="submit" disabled={state === 'sending'} className={cx(btnClass('plum', 'lg'), 'w-full')}>
         {state === 'sending' ? 'Booking…' : 'Book my spot'}
       </button>
     </form>

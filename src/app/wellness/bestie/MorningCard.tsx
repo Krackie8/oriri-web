@@ -36,26 +36,26 @@ export function MorningCard({ card }: { card: Card }) {
   const m = card.meetUp;
   const meetUpText = m ? [m.title, [dayLabel(m.date), m.time].filter(Boolean).join(', '), m.location].filter(Boolean).join(' · ') : null;
   return (
-    <section aria-label="Morning with Bestie" className="wb-rise mt-5 rounded-[14px] bg-wb-plum px-5 py-4 text-white">
-      <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-white/75">Morning with Bestie</p>
+    <section aria-label="Morning with Bestie" className="wb-rise mt-5 rounded-[18px] rounded-l-[4px] border border-l-[3px] border-wb-sand border-l-wb-plum bg-wb-shell px-[18px] py-4 text-wb-ink">
+      <p className="text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Morning with Bestie</p>
       {card.line && (
-        <p className="mt-1 text-[24px] leading-tight" style={{ fontFamily: 'var(--font-wb-hand)' }}>
+        <p className="mt-1 font-wb-serif text-[19px] leading-[1.35] text-wb-ink">
           {card.line.text}
-          {card.line.by === 'ren' && <span className="ml-2 whitespace-nowrap text-[18px] text-white/75">· Ren</span>}
+          {card.line.by === 'ren' && <span className="ml-2 whitespace-nowrap text-[16px] text-wb-soft">· Ren</span>}
         </p>
       )}
-      <ul className="mt-3 space-y-1.5 text-[15px] leading-snug text-white/90">
+      <ul className="mt-3 space-y-1.5 text-[15px] leading-snug text-wb-soft">
         <li className="flex gap-2">
-          <Sun className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden />
+          <Sun className="mt-0.5 h-4 w-4 shrink-0 text-wb-plum" strokeWidth={1.6} aria-hidden />
           <span>{card.sky.hint}</span>
         </li>
         {m && meetUpText && (
           <li className="flex gap-2">
-            <CalendarHeart className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden />
+            <CalendarHeart className="mt-0.5 h-4 w-4 shrink-0 text-wb-plum" strokeWidth={1.6} aria-hidden />
             <span>
               This week:{' '}
               {m.url ? (
-                <a href={m.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                <a href={m.url} target="_blank" rel="noopener noreferrer" className="text-wb-plum underline underline-offset-4">
                   {meetUpText}
                 </a>
               ) : (
@@ -65,7 +65,7 @@ export function MorningCard({ card }: { card: Card }) {
           </li>
         )}
         <li className="flex gap-2">
-          <Flame className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden />
+          <Flame className="mt-0.5 h-4 w-4 shrink-0 text-wb-plum" strokeWidth={1.6} aria-hidden />
           <span>{streakLine(card.streak)}</span>
         </li>
       </ul>
@@ -76,17 +76,17 @@ export function MorningCard({ card }: { card: Card }) {
 /** The evening Wrap-up's header: how far she got today, and her Streak. */
 export function WrapUpHeader({ summary, streak }: { summary: string; streak: StreakView | null }) {
   return (
-    <section aria-label="Wrap-up" className="wb-rise mt-5 rounded-[14px] bg-wb-plum px-5 py-4 text-white">
-      <p className="text-[14px] font-medium uppercase tracking-[0.16em] text-white/75">Your Wrap-up</p>
-      <p className="mt-1 text-[24px] leading-tight" style={{ fontFamily: 'var(--font-wb-hand)' }}>
+    <section aria-label="Wrap-up" className="wb-rise mt-5 rounded-[18px] rounded-l-[4px] border border-l-[3px] border-wb-sand border-l-wb-plum bg-wb-shell px-[18px] py-4 text-wb-ink">
+      <p className="text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Your Wrap-up</p>
+      <p className="mt-1 font-wb-serif text-[19px] leading-[1.35] text-wb-ink">
         {summary}
       </p>
-      <p className="mt-2 text-[15px] leading-snug text-white/90">
+      <p className="mt-2 text-[15px] leading-snug text-wb-soft">
         Tick off what you did, one at a time. A Mindset asks for one line about it.
       </p>
       {streak && (
-        <p className="mt-2 flex gap-2 text-[15px] text-white/90">
-          <Flame className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden />
+        <p className="mt-2 flex gap-2 text-[15px] text-wb-soft">
+          <Flame className="mt-0.5 h-4 w-4 shrink-0 text-wb-plum" strokeWidth={1.6} aria-hidden />
           {streakLine(streak)}
         </p>
       )}

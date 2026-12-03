@@ -80,7 +80,7 @@ export default function WellnessSite() {
     html.classList.remove('dark');
     const meta = document.querySelector('meta[name="theme-color"]');
     const prevTheme = meta?.getAttribute('content');
-    meta?.setAttribute('content', '#FAF8F5');
+    meta?.setAttribute('content', '#F6F1EA');
     return () => {
       html.classList.remove('wb-site');
       if (meta && prevTheme) meta.setAttribute('content', prevTheme);

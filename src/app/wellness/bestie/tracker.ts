@@ -23,6 +23,12 @@ function read(): Log {
     return {};
   }
 }
+/** How many items were ticked on that day ('YYYY-MM-DD') out of that day's own plan, or null if the device has no log for it. */
+export function doneOn(key: string): { done: number; total: number } | null {
+  const day = read()[key];
+  return day ? { done: day.done.length, total: day.items.length } : null;
+}
+
 function write(log: Log) {
   try {
     localStorage.setItem(KEY, JSON.stringify(log));
@@ -50,6 +56,12 @@ export function setDone(id: string, on: boolean): string[] {
   log[k] = day;
   write(log);
   return day.done;
+}
+
+/** A Member's tick or undo, once Bestie has saved it, mirrored to this device's log (a local cache only). */
+export function mirrorTick(items: PlanItem[], goals: Goal[], id: string, on: boolean): string[] {
+  saveToday(items, goals);
+  return setDone(id, on);
 }
 
 export interface Stats {

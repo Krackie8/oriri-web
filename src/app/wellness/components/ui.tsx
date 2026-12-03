@@ -1,8 +1,6 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Camera, Instagram } from 'lucide-react';
-import { ctaClick, instagramClick, type CtaLocation } from '../analytics/track';
-import { withUtm } from '../analytics/utm';
+import { Camera, Instagram } from 'lucide-react';
+import { instagramClick } from '../analytics/track';
 import { INSTAGRAM_URL, SITE_CONFIG } from '../analytics/config';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -62,41 +60,7 @@ export function PhotoPlaceholder({ label, ratio = 'aspect-[4/5]', className }: {
 }
 
 export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cx('text-[14px] font-medium uppercase tracking-[0.18em] text-wb-taupe', className)}>{children}</p>;
-}
-
-/** The one primary CTA. Opens the free day planner (its sign-up is the waitlist), UTMs preserved. */
-export function PilotCta({
-  location,
-  label = 'Join the waitlist',
-  size = 'lg',
-  className,
-  tone = 'ink',
-}: {
-  location: CtaLocation;
-  label?: string;
-  size?: 'sm' | 'lg';
-  className?: string;
-  tone?: 'ink' | 'shell';
-}) {
-  return (
-    <Link
-      to={withUtm('/plan/inputs')}
-      onClick={() => ctaClick(label, location)}
-      data-cta-location={location}
-      className={cx(
-        'group inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-sage-deep focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper active:scale-[0.98]',
-        tone === 'ink'
-          ? 'bg-wb-ink text-wb-shell hover:bg-wb-sage-deep'
-          : 'bg-wb-shell text-wb-ink hover:bg-white',
-        size === 'lg' ? 'h-14 px-8 text-[16px]' : 'h-10 px-5 text-[14px]',
-        className,
-      )}
-    >
-      {label}
-      <ArrowRight className={cx('transition-transform duration-300 group-hover:translate-x-0.5', size === 'lg' ? 'h-[18px] w-[18px]' : 'h-4 w-4')} strokeWidth={1.6} />
-    </Link>
-  );
+  return <p className={cx('text-[12px] uppercase tracking-[0.14em] text-wb-taupe', className)}>{children}</p>;
 }
 
 export function InstagramLink({

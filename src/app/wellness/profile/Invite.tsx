@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Share2 } from 'lucide-react';
 import { functionClient, type InviteView } from '../functionClient';
-import { PillButton } from '../bestie/kit';
+import { cx, PillButton } from '../bestie/kit';
 import { INVITE_COPY as C, joinedLine, RESET_WARNING } from './inviteView';
 
 export function Invite({ invite, onChange, className }: { invite: InviteView; onChange: (v: InviteView) => void; className?: string }) {
@@ -52,7 +52,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
   };
 
   return (
-    <section className={className} aria-labelledby="wb-invite">
+    <section className={cx('rounded-[18px] border border-wb-sand bg-wb-shell p-4', className)} aria-labelledby="wb-invite">
       <h2 id="wb-invite" className="text-[22px] text-wb-ink">
         {C.heading}
       </h2>
@@ -78,7 +78,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
               type="button"
               disabled={busy}
               onClick={() => void reset()}
-              className="rounded text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold disabled:opacity-50"
+              className="rounded text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50"
             >
               {busy ? C.making : C.confirmNew}
             </button>
@@ -87,7 +87,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
               type="button"
               disabled={busy}
               onClick={() => setConfirming(false)}
-              className="rounded text-[15px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold disabled:opacity-50"
+              className="rounded text-[15px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50"
             >
               {C.keep}
             </button>
@@ -101,7 +101,7 @@ export function Invite({ invite, onChange, className }: { invite: InviteView; on
             setNote(null);
             setConfirming(true);
           }}
-          className="mt-3 rounded py-2 text-[14px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-gold"
+          className="mt-3 rounded py-2 text-[14px] text-wb-taupe underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
         >
           {C.newLink}
         </button>

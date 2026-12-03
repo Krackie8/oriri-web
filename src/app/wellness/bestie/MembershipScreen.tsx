@@ -10,18 +10,6 @@ export const greeting = () => {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 };
 
-export function week() {
-  const now = new Date();
-  const mon = new Date(now);
-  mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(mon);
-    d.setDate(mon.getDate() + i);
-    return d;
-  });
-}
-
-
 /** Sample profiles for the preview. Real members replace these at launch. */
 export const PROFILES = [
   { name: 'Layla', age: 31, area: 'Jumeirah Lake Towers (JLT)', interests: ['Reformer', 'Brunch', 'Tea for Two'], photo: '1544005313-94ddf0286df2', handle: 'layla', likesYou: true },
@@ -40,7 +28,7 @@ export default function MembershipScreen() {
   return (
     <Screen className="pb-20 pt-24">
       <span className="inline-flex items-center gap-1.5 rounded-full border border-wb-gold/70 px-3 py-1 text-[14px] text-wb-plum">
-        <Sparkles className="h-3.5 w-3.5 text-wb-gold" strokeWidth={1.5} /> Membership preview
+        <Sparkles className="h-3.5 w-3.5 text-wb-plum" strokeWidth={1.5} /> Membership preview
       </span>
       <h1 className="mt-5 text-[36px] leading-[1.08] text-wb-ink">Bestie, every day.</h1>
       <p className="mt-2 text-[16px] text-wb-soft">Everything in your free day, plus a planner that learns you.</p>
@@ -83,8 +71,8 @@ export function Noticed({ trial }: { trial?: boolean } = {}) {
   const [time, setTime] = useState('7:00 AM');
   return (
     <Card as="section" className="mt-6 border-wb-gold/50 bg-wb-gold-soft/60 p-5">
-      <p className="inline-flex items-center gap-1.5 text-[14px] font-medium uppercase tracking-[0.16em] text-wb-plum">
-        <Sparkles className="h-4 w-4 text-wb-gold" strokeWidth={1.5} /> Bestie noticed
+      <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-wb-plum">
+        <Sparkles className="h-4 w-4 text-wb-plum" strokeWidth={1.5} /> Bestie noticed
       </p>
       {trial && <p className="mt-1 text-[14px] text-wb-taupe">A sample from a member's first week: after about 7 days, Bestie spots patterns like this and plans around them.</p>}
       <p className="mt-3 font-wb-serif text-[20px] leading-snug text-wb-ink">
@@ -177,8 +165,8 @@ export function BestieSwipe() {
 
       {match && (
         <Card as="section" className="mt-5 border-wb-gold/60 bg-wb-gold-soft/60 p-5" aria-live="polite">
-          <p className="inline-flex items-center gap-1.5 text-[14px] font-medium uppercase tracking-[0.16em] text-wb-plum">
-            <Sparkles className="h-4 w-4 text-wb-gold" strokeWidth={1.5} /> It's mutual
+          <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-wb-plum">
+            <Sparkles className="h-4 w-4 text-wb-plum" strokeWidth={1.5} /> It's mutual
           </p>
           <p className="mt-2 font-wb-serif text-[22px] leading-snug text-wb-ink">You and {match.name} both said hi.</p>
           <p className="mt-1 text-[15px] leading-relaxed text-wb-soft">Say hello and plan your first class or coffee together.</p>
@@ -217,7 +205,7 @@ export function BestieSwipe() {
             }}
           >
             <Photo src={p.photo} alt={`${p.name}, sample profile`} className="pointer-events-none aspect-[4/5]" w={700} h={875} />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2B2522]/85 via-[#2B2522]/40 to-transparent p-5 pt-20 text-wb-paper">
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-wb-ink/85 via-wb-ink/40 to-transparent p-5 pt-20 text-wb-paper">
               <p className="font-wb-serif text-[28px] leading-none">
                 {p.name}, {p.age}
               </p>
@@ -236,7 +224,7 @@ export function BestieSwipe() {
               <span
                 className={cx(
                   'absolute top-5 rounded-full px-4 py-1.5 text-[15px] font-medium',
-                  dx > 0 ? 'left-5 bg-wb-gold text-wb-ink' : 'right-5 bg-wb-shell text-wb-plum',
+                  dx > 0 ? 'left-5 bg-wb-sand text-wb-ink' : 'right-5 bg-wb-shell text-wb-plum',
                 )}
                 style={{ opacity: Math.min(1, Math.abs(dx) / 90) }}
               >

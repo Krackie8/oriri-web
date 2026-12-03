@@ -3,14 +3,16 @@
  * numbers. Drawn in the browser; nothing is uploaded or stored, and nothing becomes public unless she sends it.
  */
 import type { PillarNumbers } from '../functionClient';
+import { PALETTE } from '../design/palette';
 import { CHART_AXES, PILLAR_LABEL, chartPoints, shareMethod, withArticle } from './progressView';
 
-// Canvas cannot read CSS variables cheaply; these mirror the wb-* tokens in src/styles/wellness.css.
-const PAPER = '#FAF8F5';
-const INK = '#2B2522';
-const TAUPE = '#7D6D61';
-const SAGE = '#B8A291';
-const SAND = '#DDD4CD';
+// Canvas cannot read CSS variables cheaply; these are the PALETTE values.
+const PAPER = PALETTE.canvas;
+const INK = PALETTE.ink;
+const TAUPE = PALETTE.muted;
+const SAGE = PALETTE.sage;
+const SAND = PALETTE.line;
+const SAGE_FILL = 'rgba(139,156,122,0.45)';
 
 export async function statusImage(statusName: string, levels: PillarNumbers): Promise<Blob | null> {
   const W = 1080;
@@ -29,7 +31,7 @@ export async function statusImage(statusName: string, levels: PillarNumbers): Pr
   g.font = '400 40px Figtree, system-ui, sans-serif';
   g.fillText(withArticle(statusName).startsWith('an ') ? 'I’m now an' : 'I’m now a', W / 2, 260);
   g.fillStyle = INK;
-  g.font = '600 84px "Red Hat Display", Figtree, system-ui, sans-serif';
+  g.font = '400 84px Georgia, "Times New Roman", serif';
   g.fillText(statusName, W / 2, 360, W - 120);
 
   const r = 300;
@@ -52,7 +54,7 @@ export async function statusImage(statusName: string, levels: PillarNumbers): Pr
     g.stroke();
   };
   for (const v of [2, 4, 6, 8, 10]) poly(chartPoints({ move: v, meal: v, mindset: v, meet_up: v }, r), null, SAND, 2);
-  poly(chartPoints(levels, r), 'rgba(184,162,145,0.45)', SAGE, 5);
+  poly(chartPoints(levels, r), SAGE_FILL, SAGE, 5);
   g.fillStyle = TAUPE;
   g.font = '400 34px Figtree, system-ui, sans-serif';
   CHART_AXES.forEach((p, i) => {

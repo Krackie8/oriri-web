@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oriri revamp · preview in the new look</title>
+<style>
+  :root { --ren: url(data:image/jpeg;base64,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);
+    --canvas: #F6F1EA; --card: #FFFDF9; --line: #E7DDCF; --tile-line: #DCD1C2;
+    --ink: #342E28; --muted: #6B5E52; --eyebrow: #7A6655;
+    --brown: #6B3F26; --sel: #EFE6DA; --bar-off: #DCD2C5;
+    --sage: #8B9C7A; --sage-deep: #5C6B52; --mist: #EAEFE4; --mist-ink: #3F4B37;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #EDE6DC; font-family: var(--sans); color: var(--ink); }
+  button { font: inherit; color: inherit; }
+
+  /* ── Page around the phones ── */
+  .page { max-width: 1680px; margin: 0 auto; padding: 40px 28px 64px; }
+  .page h1 { font-family: var(--serif); font-weight: 400; font-size: 34px; margin: 0 0 6px; }
+  .page .sub { color: var(--muted); font-size: 15px; line-height: 1.55; max-width: 760px; margin: 0 0 18px; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 30px; }
+  .tok { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-size: 13px; color: var(--muted); }
+  .tok i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.08); }
+  .row { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .cap { font-size: 14px; color: var(--muted); max-width: 360px; line-height: 1.5; }
+  .cap b { color: var(--ink); font-weight: 600; display: block; font-size: 15px; margin-bottom: 2px; }
+
+  /* ── Phone ── */
+  .phone { width: 375px; height: 790px; background: var(--canvas); border-radius: 40px; border: 9px solid #2B2521; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .top { padding: 16px 20px 6px; display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+  .brand { text-align: center; line-height: 1.1; flex: 1; }
+  .brand .name { font-family: var(--serif); font-size: 17px; letter-spacing: .02em; }
+  .brand .by { font-size: 10px; letter-spacing: .2em; color: var(--eyebrow); margin-top: 3px; }
+  .icon-btn { width: 40px; height: 40px; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+  .icon-btn.hide { visibility: hidden; }
+  .count { width: 40px; font-size: 13px; color: var(--eyebrow); text-align: right; }
+  .scroll { flex: 1; overflow-y: auto; padding: 4px 20px 24px; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  /* ── Type ── */
+  .eyebrow { margin: 0 0 8px; font-size: 12px; letter-spacing: .14em; color: var(--eyebrow); text-transform: uppercase; }
+  .h1 { margin: 0 0 8px; font-family: var(--serif); font-weight: 400; font-size: 30px; line-height: 1.12; }
+  .h2 { margin: 28px 0 4px; font-family: var(--serif); font-weight: 400; font-size: 22px; line-height: 1.2; }
+  .lede { margin: 0 0 18px; font-size: 15px; line-height: 1.55; color: var(--muted); }
+  .small { font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .label { margin: 18px 0 8px; font-size: 14px; color: var(--muted); }
+
+  /* ── Components ── */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+  .tile { width: 100%; border: 1px solid var(--tile-line); background: var(--card); border-radius: 20px; padding: 16px 18px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 3px; }
+  .tile b { font-size: 16px; font-weight: 500; }
+  .tile span { font-size: 14px; color: var(--muted); }
+  .tile.on, .chip.on { border-color: var(--brown); background: var(--sel); box-shadow: inset 0 0 0 1px var(--brown); }
+  .tile.wide { grid-column: 1 / -1; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { height: 40px; padding: 0 16px; border: 1px solid var(--tile-line); background: var(--card); border-radius: 999px; font-size: 14px; cursor: pointer; }
+  .chip.on { font-weight: 500; }
+  .field { height: 48px; width: 100%; border: 1px solid var(--tile-line); border-radius: 16px; padding: 0 14px; background: var(--card); font: inherit; font-size: 15px; color: var(--ink); }
+  .note { padding: 12px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); font-size: 14px; line-height: 1.5; margin-top: 16px; color: var(--muted); }
+  .btn { height: 50px; border: 0; border-radius: 999px; background: var(--brown); color: #FFFDF9; font-size: 15px; cursor: pointer; padding: 0 22px; width: 100%; }
+  .btn:disabled { background: #D6CCBE; cursor: not-allowed; }
+  .ghost { height: 50px; border: 1px solid #CDBFAE; background: transparent; border-radius: 999px; font-size: 15px; cursor: pointer; padding: 0 22px; width: 100%; }
+  .link { color: var(--brown); text-decoration: underline; text-underline-offset: 4px; font-size: 14px; background: none; border: 0; padding: 0; cursor: pointer; }
+  .footer { padding: 12px 20px 16px; border-top: 1px solid var(--line); background: var(--canvas); }
+  .status { margin: 0 0 10px; font-size: 14px; color: var(--muted); min-height: 20px; line-height: 1.45; }
+  .actions { display: flex; gap: 10px; }
+  .bars { display: flex; gap: 5px; padding: 6px 20px 14px; }
+  .bar { flex: 1; height: 3px; border-radius: 3px; background: var(--bar-off); transition: background .25s; }
+  .bar.on { background: var(--brown); }
+  .meter { height: 6px; border-radius: 6px; background: #EEE6DA; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--sage); border-radius: 6px; transition: width .3s; }
+  .pill-ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* Bottom tabs */
+  .tabs { display: flex; justify-content: space-around; border-top: 1px solid var(--line); background: var(--canvas); padding: 8px 6px 14px; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); min-width: 56px; }
+  .tab svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .tab.on { color: var(--brown); font-weight: 500; }
+
+  /* Home */
+  .hero { border-radius: 24px; overflow: hidden; height: 300px; background: #D8CBBB center 22% / cover no-repeat; margin-bottom: 20px; }
+  .quote { padding: 18px; display: grid; grid-template-columns: 52px 1fr; gap: 14px; margin-top: 26px; }
+  .avatar { width: 52px; height: 52px; border-radius: 50%; background: #D8CBBB center 20% / cover no-repeat; }
+  .quote p { margin: 0; font-family: var(--serif); font-size: 17px; line-height: 1.4; }
+  .quote small { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
+  .seg { display: flex; gap: 6px; margin: 12px 0; overflow-x: auto; scrollbar-width: none; }
+  .seg .chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .place { padding: 14px 16px; display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .place .t { font-family: var(--serif); font-size: 18px; }
+  .place .a { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .place .why { font-size: 14px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+  .steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .steps li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 14px 16px; }
+  .num { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--brown); color: var(--brown); display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: 16px; }
+  .steps b { font-weight: 500; font-size: 15px; display: block; }
+  .event { padding: 16px; margin-top: 12px; display: grid; grid-template-columns: 54px 1fr; gap: 14px; }
+  .date { border-radius: 14px; background: var(--sel); text-align: center; padding: 8px 0; }
+  .date b { display: block; font-family: var(--serif); font-size: 22px; font-weight: 400; color: var(--brown); }
+  .date span { font-size: 12px; letter-spacing: .12em; color: var(--eyebrow); }
+
+  /* Day */
+  .money { position: relative; }
+  .money span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 15px; color: var(--muted); }
+  .money .field { padding-left: 54px; }
+
+  /* Calendar A · Pillar dots week */
+  .wk { padding: 14px 12px 12px; margin: 4px 0 14px; }
+  .wk-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 10px; }
+  .wk-head b { font-family: var(--serif); font-weight: 400; font-size: 16px; }
+  .wk-head span { font-size: 13px; color: var(--muted); }
+  .wk-row { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .wd { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 8px; border: 0; background: none; cursor: pointer; font-size: 13px; color: var(--muted); position: relative; }
+  .wd .dots { display: grid; grid-template-columns: 7px 7px; gap: 4px; }
+  .wd .dots i { width: 7px; height: 7px; border-radius: 50%; background: #E4DACC; }
+  .wd .dots i.on { background: var(--sage); }
+  .wd.future .dots i { background: transparent; border: 1px solid #DCD1C2; }
+  .wd.today { color: var(--brown); font-weight: 600; }
+  .wd.today::after { content: ""; position: absolute; bottom: 0; left: 30%; right: 30%; height: 2px; border-radius: 2px; background: var(--brown); }
+  .wd.sel:not(.today) { color: var(--ink); font-weight: 600; }
+  .wk-note { margin: 8px 4px 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); line-height: 1.45; }
+
+  /* Calendar options board */
+  .options { margin-top: 44px; }
+  .options h2 { font-family: var(--serif); font-weight: 400; font-size: 26px; margin: 0 0 6px; }
+  .opt-row { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 16px; }
+  .optbox { width: 375px; background: var(--canvas); border-radius: 24px; padding: 20px; border: 1px solid var(--line); }
+  .optbox .tag { display: inline-block; font-size: 12px; letter-spacing: .14em; color: var(--brown); background: var(--sel); border-radius: 999px; padding: 4px 10px; margin-bottom: 14px; }
+  .optbox .why2 { font-size: 14px; color: var(--muted); line-height: 1.5; margin: 14px 0 0; }
+  .jd { display: flex; align-items: center; justify-content: space-between; }
+  .jcal { padding: 16px 14px 14px; margin: 4px 0 14px; }
+  .jd .d { font-family: var(--serif); text-align: center; flex: 1; }
+  .jd .d small { display: block; font-family: var(--sans); font-size: 12px; letter-spacing: .14em; color: var(--eyebrow); text-transform: uppercase; margin-bottom: 6px; }
+  .jd .d .dn { display: block; font-size: 28px; line-height: 1.1; }
+  .jd .d .dt { display: block; font-size: 18px; line-height: 1.3; color: var(--muted); margin-top: 2px; }
+  .jd .arr { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--tile-line); background: var(--card); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; cursor: pointer; flex: none; }
+  .jd .arr:disabled { cursor: default; }
+  .jd .arr.off { opacity: .4; }
+  .strk { display: flex; gap: 5px; margin-top: 14px; }
+  .strk i { flex: 1; height: 6px; border-radius: 6px; background: #E4DACC; }
+  .strk i.on { background: var(--sage); }
+  .strk i.now { background: var(--brown); }
+  .segw { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .segw div { text-align: center; font-size: 13px; color: var(--muted); }
+  .segw .s { height: 34px; border-radius: 10px; background: #EEE6DA; margin-top: 6px; position: relative; overflow: hidden; }
+  .segw .s i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sage); }
+  .segw .now { color: var(--brown); font-weight: 600; }
+  .segw .now .s { box-shadow: inset 0 0 0 1.5px var(--brown); }
+  .affirm { padding: 16px 18px; border-left: 3px solid var(--brown); border-radius: 4px 18px 18px 4px; }
+  .affirm p { margin: 4px 0 0; font-family: var(--serif); font-size: 19px; line-height: 1.35; }
+  .affirm p.eyebrow { font-family: var(--sans); font-size: 12px; margin: 0; }
+  .summary { padding: 14px 16px; margin-top: 12px; }
+  .summary .meta { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+  .summary .meta b { font-family: var(--serif); font-weight: 400; font-size: 20px; color: var(--ink); display: block; }
+  .opt { padding: 16px; display: grid; grid-template-columns: 30px 1fr; gap: 14px; margin-bottom: 10px; transition: border-color .2s; }
+  .opt.done { border-color: var(--sage); }
+  .ring { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid #C9BBA9; background: var(--card); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; position: relative; }
+  .ring::after { content: ""; position: absolute; inset: -9px; } /* 48px tap area */
+  .ring.on { background: var(--sage); border-color: var(--sage); }
+  .ring .dot { width: 10px; height: 10px; border-radius: 50%; background: #FFFDF9; }
+  .k { display: flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: .14em; color: var(--eyebrow); text-transform: uppercase; }
+  .k .pill-ico { color: var(--brown); width: 16px; height: 16px; }
+  .opt .t { font-family: var(--serif); font-size: 19px; line-height: 1.25; margin: 6px 0 4px; }
+  .opt.done .t { color: var(--muted); }
+  .where { font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .why { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+  .why b { color: var(--ink); font-weight: 500; }
+  .opt-actions { display: flex; align-items: center; gap: 16px; margin-top: 12px; flex-wrap: wrap; }
+  .follow { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--brown); color: var(--brown); font-size: 14px; background: transparent; cursor: pointer; }
+  .feel { margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--canvas); }
+  .feel p { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .feel .chip { height: 36px; padding: 0 14px; }
+  .feel .chip.on { background: var(--sage); border-color: var(--sage); color: #FFFDF9; box-shadow: none; }
+  .proof { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .proof textarea { width: 100%; min-height: 64px; border: 1px solid var(--tile-line); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 14px; background: var(--card); resize: none; color: var(--ink); }
+  .levelup { margin-top: 8px; font-size: 14px; color: var(--sage-deep); }
+  .rings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 16px 10px; margin-top: 12px; text-align: center; }
+  .rings svg { width: 54px; height: 54px; display: block; margin: 0 auto 6px; }
+  .rings span { font-size: 13px; color: var(--muted); }
+  .learn { margin-top: 14px; padding: 16px 18px; border-radius: 18px; background: var(--mist); color: var(--mist-ink); }
+  .learn .h { font-size: 12px; letter-spacing: .14em; color: var(--sage-deep); text-transform: uppercase; }
+  .learn .lead { font-family: var(--serif); font-size: 18px; line-height: 1.35; margin: 6px 0 10px; }
+  .learn ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .learn li { display: grid; grid-template-columns: 62px 1fr; gap: 10px; font-size: 14px; line-height: 1.45; }
+  .learn li em { font-style: normal; height: 24px; border-radius: 999px; border: 1px solid #B7C4A9; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .learn li:first-child em { background: var(--sage-deep); border-color: var(--sage-deep); color: #FFFDF9; }
+  .disclaim { text-align: center; font-size: 14px; color: var(--muted); margin-top: 22px; }
+
+  /* Profile */
+  .streak { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; margin-top: 4px; }
+  .chart { padding: 16px; margin-top: 18px; }
+  .legend { display: flex; justify-content: center; gap: 18px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: rgba(139,156,122,.55); vertical-align: -1px; margin-right: 6px; }
+  .legend s { display: inline-block; width: 16px; border-top: 1.5px dashed var(--ink); vertical-align: 3px; margin-right: 6px; }
+  .levels { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .levels li { padding: 12px 16px; }
+  .levels .r { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .levels .n { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .levels .n .pill-ico { color: var(--brown); }
+  .levels .p { font-size: 13px; color: var(--muted); }
+  .levels .meter { margin-top: 10px; height: 4px; }
+  .moments { list-style: none; margin: 8px 0 0; padding: 0; }
+  .moments li { display: flex; justify-content: space-between; font-size: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .moments li span:last-child { color: var(--muted); }
+  .switch-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 16px; margin-top: 10px; }
+  .switch { width: 46px; height: 28px; border-radius: 999px; background: var(--bar-off); border: 0; position: relative; cursor: pointer; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFDF9; transition: left .2s; }
+  .switch.on { background: var(--sage); }
+  .switch.on::after { left: 21px; }
+  .invite { padding: 16px 18px; margin-top: 12px; }
+  .code { font-family: var(--serif); font-size: 22px; letter-spacing: .12em; margin: 6px 0 12px; }
+  section[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Oriri in the new look</h1>
+  <p class="sub">A preview before any code changes. Bestie works exactly as it does today: the same inputs, Pillars, follow-through links, Proof, Levels and Status. Only the look and the screen structure change, following Ren's Plan my day direction. Tap through the Check-in, and tick items on the Day plan.</p>
+  <div class="tokens">
+    <span class="tok"><i style="background:#F6F1EA"></i>Canvas #F6F1EA</span>
+    <span class="tok"><i style="background:#FFFDF9"></i>Card #FFFDF9</span>
+    <span class="tok"><i style="background:#6B3F26"></i>Primary, rich brown #6B3F26</span>
+    <span class="tok"><i style="background:#EFE6DA"></i>Selected #EFE6DA</span>
+    <span class="tok"><i style="background:#8B9C7A"></i>Done, sage #8B9C7A</span>
+    <span class="tok"><i style="background:#EAEFE4"></i>Learning #EAEFE4</span>
+    <span class="tok"><i style="background:#6B5E52"></i>Muted text #6B5E52</span>
+    <span class="tok" style="font-family:Georgia,serif;font-size:15px;padding-left:14px">Georgia serif headings, sentence case</span>
+  </div>
+
+  <div class="row">
+
+    <!-- ═════════ 1. HOME ═════════ -->
+    <div class="col">
+      <div class="phone">
+        <div class="top"><span class="icon-btn hide"></span><div class="brand"><div class="name">Wellness Bestie</div><div class="by">BY ORIRI</div></div><span class="icon-btn" aria-label="Menu"><svg class="pill-ico" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></svg></span></div>
+        <div class="scroll">
+          <div class="hero" style="background-image:url('https://images.unsplash.com/photo-1747239685045-fcbcf98985db?w=800&h=900&fit=crop&auto=format&q=75');background-position:center" role="img" aria-label="A woman stretching in a studio"></div>
+          <p class="eyebrow">Wellness Bestie by Oriri</p>
+          <h2 class="h1">Your day, curated by Bestie</h2>
+          <p class="lede">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
+          <button class="btn" onclick="document.getElementById('checkin-phone').scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})">Plan my day, free</button>
+          <p class="small" style="text-align:center;margin:10px 0 0">Free to join. No app, no card.</p>
+
+          <div class="card quote">
+            <div class="avatar" style="background-image:var(--ren)"></div>
+            <div><p>I built Bestie to plan the day I wish someone had planned for me.</p><small>Ren · @ren_reset</small></div>
+          </div>
+
+          <h3 class="h2">Ren's favourites</h3>
+          <p class="small" style="margin:0">Bestie fits places like these into your day. Tap a name to see why I love it.</p>
+          <div class="seg" id="favTabs">
+            <button class="chip on" data-fav="move">Move</button>
+            <button class="chip" data-fav="meal">Meal</button>
+            <button class="chip" data-fav="mindset">Mindset</button>
+            <button class="chip" data-fav="meetup">Meet up</button>
+          </div>
+          <div id="favList"></div>
+
+          <h3 class="h2">How it works</h3>
+          <p class="small" style="margin:0">Check in. Get your day. Tick it off.</p>
+          <ol class="steps">
+            <li class="card"><span class="num">1</span><div><b>Check in</b><span class="small">Share your energy, the time you have and your budget.</span></div></li>
+            <li class="card"><span class="num">2</span><div><b>Get your plan</b><span class="small">Move, Meal, Mindset and Meet up picks that fit your day.</span></div></li>
+            <li class="card"><span class="num">3</span><div><b>Tap and track</b><span class="small">Tick what you've done. Bestie learns what works for you.</span></div></li>
+          </ol>
+
+          <h3 class="h2">Coming up</h3>
+          <div class="card event">
+            <div class="date"><span>SAT</span><b>5</b><span>DEC</span></div>
+            <div><div class="k">Stepsisters · Free</div><div style="font-family:Georgia,serif;font-size:18px;margin:4px 0">Sunset walk, Kite Beach</div><div class="small">5:30 pm · Umm Suqeim</div><button class="link" style="margin-top:8px">Book your spot</button></div>
+          </div>
+        </div>
+        <nav class="tabs" data-tabs="home"></nav>
+      </div>
+      <p class="cap"><b>Home</b>Same sections and order as today (DEC-036, DEC-037). Headings drop the uppercase and move to serif, and the hero photo (today's studio photo, not Ren) sits in a rounded card instead of under text. Ren appears only as the small photo beside her quote. The favourites tabs become chips.</p>
+    </div>
+
+    <!-- ═════════ 2. CHECK-IN ═════════ -->
+    <div class="col">
+      <div class="phone" id="checkin-phone">
+        <div class="top">
+          <button class="icon-btn hide" id="ciBack" aria-label="Back"><svg class="pill-ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="brand"><div class="name">Wellness Bestie</div><div class="by">BY ORIRI</div></div>
+          <span class="count" id="ciCount">1 of 4</span>
+        </div>
+        <div class="bars"><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i></div>
+        <div class="scroll">
+          <section data-ci="0">
+            <p class="eyebrow">Wed 2 Dec · Check-in</p>
+            <h2 class="h1">How's your energy?</h2>
+            <p class="lede">This sets the tone of your plan.</p>
+            <div class="stack">
+              <button class="tile" data-pick="energy" data-val="Low"><b>Low</b><span>Slow and restorative</span></button>
+              <button class="tile" data-pick="energy" data-val="Steady"><b>Steady</b><span>Balanced, a bit of everything</span></button>
+              <button class="tile" data-pick="energy" data-val="High"><b>High</b><span>Ready to build and push</span></button>
+            </div>
+          </section>
+          <section data-ci="1" hidden>
+            <p class="eyebrow">Your goals</p>
+            <h2 class="h1">What do you want from today?</h2>
+            <p class="lede">Pick at least one.</p>
+            <div class="grid2">
+              <button class="tile" data-goal="Recharge"><b>Recharge</b><span>Rest and reset</span></button>
+              <button class="tile" data-goal="Focus"><b>Focus</b><span>A deep work block</span></button>
+              <button class="tile" data-goal="Glow"><b>Glow</b><span>Skin and self-care</span></button>
+              <button class="tile" data-goal="Connect"><b>Connect</b><span>People and time out</span></button>
+              <button class="tile wide" data-goal="Unwind"><b>Unwind</b><span>An easy evening</span></button>
+            </div>
+          </section>
+          <section data-ci="2" hidden>
+            <p class="eyebrow">Your time</p>
+            <h2 class="h1">How much time do you have?</h2>
+            <p class="lede">Bestie fits your picks inside it. Do them in any order.</p>
+            <div class="grid2">
+              <button class="tile" data-pick="minutes" data-val="30"><b>30 min</b><span>A quick reset</span></button>
+              <button class="tile" data-pick="minutes" data-val="60"><b>1 hr</b><span>A little room</span></button>
+              <button class="tile" data-pick="minutes" data-val="120"><b>2 hrs</b><span>A proper window</span></button>
+              <button class="tile" data-pick="minutes" data-val="240"><b>Half day</b><span>Time for all four</span></button>
+            </div>
+            <p class="label">Or exact minutes</p>
+            <input class="field" id="ciMinutes" inputmode="numeric" placeholder="For example 90">
+            <div class="note" id="ciTimeNote">Choose how long you have.</div>
+          </section>
+          <section data-ci="3" hidden>
+            <p class="eyebrow">Last step</p>
+            <h2 class="h1">Budget and area</h2>
+            <p class="lede">Where will you be today?</p>
+            <p class="label">Budget</p>
+            <div class="chips">
+              <button class="chip" data-pick="budget" data-val="0">Free</button>
+              <button class="chip" data-pick="budget" data-val="100">AED 100</button>
+              <button class="chip" data-pick="budget" data-val="250">AED 250</button>
+              <button class="chip" data-pick="budget" data-val="500">AED 500</button>
+            </div>
+            <p class="label">Or type your budget</p>
+            <div class="money"><span>AED</span><input class="field" id="ciBudget" inputmode="numeric" placeholder="For example 150" aria-label="Budget in AED"></div>
+            <p class="label">Area</p>
+            <input class="field" id="ciArea" type="search" placeholder="Search an area" style="margin-bottom:10px">
+            <div class="chips" id="ciAreas"></div>
+          </section>
+        </div>
+        <div class="footer">
+          <p class="status" id="ciStatus">Pick your energy to begin.</p>
+          <div class="actions"><button class="btn" id="ciNext" disabled>Continue</button></div>
+        </div>
+      </div>
+      <p class="cap"><b>Check-in</b>Today's single long form becomes one question per screen, with a progress bar. Bestie gets the same answers it gets now: energy, goals, minutes, budget and area. Part of day and "Surprise me" are left out because Bestie doesn't use them. Budget keeps the four quick chips, plus a box to type any amount (as today's form allows).</p>
+    </div>
+
+    <!-- ═════════ 3. DAY PLAN ═════════ -->
+    <div class="col">
+      <div class="phone" id="day-phone">
+        <div class="top"><span class="icon-btn hide"></span><div class="brand"><div class="name">Wellness Bestie</div><div class="by">BY ORIRI</div></div><span class="icon-btn hide"></span></div>
+        <div class="scroll">
+          <p class="eyebrow">Member</p>
+          <h2 class="h1">Good morning, Layla</h2>
+          <p class="lede" id="dayInputs" style="margin-bottom:12px">Steady energy · 2 hrs · AED 100 · Dubai Marina</p>
+          <div class="card jcal" aria-label="This week">
+            <div class="jd">
+              <button class="arr" id="jPrev" aria-label="Previous day">&#8249;</button>
+              <div class="d" id="jDate" aria-live="polite"></div>
+              <button class="arr" id="jNext" aria-label="Next day">&#8250;</button>
+            </div>
+            <div class="strk" id="jStrip"></div>
+            <p class="wk-note" id="wkNote"></p>
+          </div>
+          <div class="card affirm"><p class="eyebrow" style="margin:0">Today's affirmation</p><p>Small steps, done often, are how you change.</p></div>
+
+          <div class="card summary">
+            <div class="meta"><span><b>2 hrs</b>in total</span><span style="text-align:right"><b id="dDone">0/4</b>done</span></div>
+            <div class="meter"><i id="dMeter"></i></div>
+          </div>
+
+          <h3 class="h2">Today's plan</h3>
+          <p class="small" style="margin:0 0 14px">Do these in any order. Tap a place to open it in Maps.</p>
+          <div id="plan"></div>
+
+          <h3 class="h2">Tap and track</h3>
+          <div class="card rings" id="rings"></div>
+
+          <div class="learn">
+            <div class="h">A planner that learns you</div>
+            <div class="lead">This is day 1. Bestie learns from what you swap and skip.</div>
+            <ol>
+              <li><em>Today</em><span>Planned around your steady energy, 2 hrs and wanting to recharge.</span></li>
+              <li><em>Day 3</em><span>Notices what you tick and skip, and how each one felt.</span></li>
+              <li><em>Day 7</em><span>Plans your week around your patterns.</span></li>
+              <li><em>Day 14</em><span>Matches you with a bestie nearby who loves the same class.</span></li>
+            </ol>
+          </div>
+          <p class="disclaim">Suggestions based on your answers, not medical advice.</p>
+        </div>
+        <div class="footer">
+          <p class="status" id="dStatus">Tick what you did. Bestie learns from your ticks.</p>
+          <div class="actions"><button class="ghost">Edit check-in</button><button class="btn">Wrap up my day</button></div>
+        </div>
+      </div>
+      <p class="cap"><b>Day plan</b>The same four Pillar picks, follow-through links, Swap and Skip, "How did it feel?", Proof and Level-ups. Ticks and progress turn sage instead of brown. A sticky footer keeps "Wrap up my day" in reach. The week strip is replaced by the Journal date (option B): the day on one line, the date beneath, with arrows to move through the week.</p>
+    </div>
+
+    <!-- ═════════ 4. PROFILE ═════════ -->
+    <div class="col">
+      <div class="phone">
+        <div class="top"><span class="icon-btn hide"></span><div class="brand"><div class="name">Wellness Bestie</div><div class="by">BY ORIRI</div></div><span class="icon-btn hide"></span></div>
+        <div class="scroll">
+          <p class="eyebrow">Your Profile</p>
+          <h2 class="h1">Glowing Nourisher</h2>
+          <p class="lede" style="margin-bottom:8px">Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.</p>
+          <span class="streak"><svg class="pill-ico" viewBox="0 0 24 24" style="color:var(--brown)"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 2s-1-3 1-7z"/></svg>5 days in a row</span>
+
+          <div class="card chart">
+            <svg viewBox="0 0 240 240" width="100%" aria-label="Levels chart">
+              <g stroke="#E7DDCF" fill="none">
+                <polygon points="120,20 220,120 120,220 20,120"/>
+                <polygon points="120,45 195,120 120,195 45,120"/>
+                <polygon points="120,70 170,120 120,170 70,120"/>
+                <polygon points="120,95 145,120 120,145 95,120"/>
+                <line x1="120" y1="20" x2="120" y2="220"/><line x1="20" y1="120" x2="220" y2="120"/>
+              </g>
+              <polygon points="120,90 160,120 120,140 105,120" fill="none" stroke="#342E28" stroke-dasharray="4 3" stroke-width="1.2"/>
+              <polygon points="120,60 190,120 120,170 90,120" fill="rgba(139,156,122,.45)" stroke="#8B9C7A" stroke-width="1.5"/>
+              <g font-family="-apple-system, Segoe UI, sans-serif" font-size="13" fill="#6B5E52" text-anchor="middle">
+                <text x="120" y="12">Move</text><text x="232" y="124" text-anchor="end">Meal</text><text x="120" y="238">Mindset</text><text x="8" y="124" text-anchor="start">Meet up</text>
+              </g>
+            </svg>
+            <div class="legend"><span><i></i>Now</span><span><s></s>30 days ago</span></div>
+          </div>
+
+          <ul class="levels" id="levels"></ul>
+
+          <button class="btn" style="margin-top:16px">Share my Status</button>
+
+          <div class="card invite">
+            <p class="eyebrow" style="margin:0">Bring a friend</p>
+            <p style="font-family:Georgia,serif;font-size:17px;line-height:1.4;margin:6px 0 12px">Know someone who'd love Bestie? Send her your link. When she joins, you'll see it here.</p>
+            <button class="ghost" style="height:44px">Share your link</button>
+            <p class="small" style="margin:10px 0 0">One friend has joined through you.</p>
+          </div>
+
+          <h3 class="h2">Your moments</h3>
+          <ul class="moments">
+            <li><span>Glowing Nourisher</span><span>1 Dec 2026</span></li>
+            <li><span>Meal is now Level 5</span><span>29 Nov 2026</span></li>
+            <li><span>First week done</span><span>24 Nov 2026</span></li>
+          </ul>
+          <p class="small" style="margin-top:16px">Your Levels and Status are private. Other Members only ever see your Met at Oriri badge.</p>
+
+          <h3 class="h2">Your choices</h3>
+          <div class="card switch-row"><div><div style="font-size:15px">Morning reminder</div><div class="small">A nudge at 7:30 am to check in</div></div><button class="switch on" aria-label="Morning reminder" onclick="this.classList.toggle('on')"></button></div>
+          <div class="card switch-row"><div><div style="font-size:15px">Make Bestie mine</div><div class="small">Keep my Check-ins and learn what I love.</div></div><button class="switch on" aria-label="Make Bestie mine" onclick="this.classList.toggle('on')"></button></div>
+          <div class="card switch-row"><div><div style="font-size:15px">Oriri news by email</div><div class="small">News, events and offers.</div></div><button class="switch" aria-label="Oriri news by email" onclick="this.classList.toggle('on')"></button></div>
+          <button class="link" style="margin:22px 0 8px">Sign out on this device</button>
+        </div>
+        <nav class="tabs" data-tabs="profile"></nav>
+      </div>
+      <p class="cap"><b>Profile</b>Status, streak, the spider chart, Levels with points to go, Share, Invite, moments and your choices all stay. The chart fill moves to sage, and each Level gets a thin progress line.</p>
+    </div>
+
+  </div>
+
+  <div class="options">
+    <h2>Day plan calendar: three options</h2>
+    <p class="sub">Each one replaces today's row of round date pills. B, the Journal date, is chosen and built into the Day plan phone above. All three show the same thing as today: today is open, and other days are "coming" (members) or "for members" (free trial).</p>
+    <div class="opt-row">
+      <div class="optbox">
+        <span class="tag">A · PILLAR DOTS WEEK</span>
+        <div class="card wk" style="margin:0">
+          <div class="wk-head"><b>This week</b><span>9 of 28 picks</span></div>
+          <div class="wk-row">
+            <div class="wd">M<span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+            <div class="wd">T<span class="dots"><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
+            <div class="wd today">W<span class="dots"><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
+            <div class="wd future">T<span class="dots"><i></i><i></i><i></i><i></i></span></div>
+            <div class="wd future">F<span class="dots"><i></i><i></i><i></i><i></i></span></div>
+            <div class="wd future">S<span class="dots"><i></i><i></i><i></i><i></i></span></div>
+            <div class="wd future">S<span class="dots"><i></i><i></i><i></i><i></i></span></div>
+          </div>
+        </div>
+        <p class="why2">Four dots per day, one per Pillar (Move, Meal, Mindset, Meet up), filling sage as you tick. Your week reads at a glance and ties straight to your Levels. No date numbers or filled pills.</p>
+      </div>
+      <div class="optbox">
+        <span class="tag" style="background:var(--brown);color:#FFFDF9">B · JOURNAL DATE · CHOSEN</span>
+        <div class="jd">
+          <span class="arr">&#8249;</span>
+          <div class="d"><small>Today</small><span class="dn">Wednesday</span><span class="dt">2 December</span></div>
+          <span class="arr off">&#8250;</span>
+        </div>
+        <div class="strk"><i class="on"></i><i class="on"></i><i class="now"></i><i></i><i></i><i></i><i></i></div>
+        <p class="why2">One day at a time, like a page in a journal. A big serif date with arrows, and a thin seven-part line under it for the week. The calmest of the three, but it shows less about the rest of the week.</p>
+      </div>
+      <div class="optbox">
+        <span class="tag">C · WEEK BARS</span>
+        <div class="segw">
+          <div>M<div class="s"><i style="height:75%"></i></div></div>
+          <div>T<div class="s"><i style="height:50%"></i></div></div>
+          <div class="now">W<div class="s"><i style="height:50%"></i></div></div>
+          <div>T<div class="s"></div></div>
+          <div>F<div class="s"></div></div>
+          <div>S<div class="s"></div></div>
+          <div>S<div class="s"></div></div>
+        </div>
+        <p class="why2">Ren's segmented progress bar, applied to the week. Each day is a soft bar that fills with how much of that day's plan you did. Simple, but it shows how much you did, not which Pillars.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/* ── Icons ── */
+const ICON = {
+  move: '<path d="M13 4a1.5 1.5 0 1 0 0 .01M8 21l3-6 3 2v4M6 12l3-3 4 1 3 3 3 1"/>',
+  meal: '<path d="M4 12h16a8 8 0 0 1-16 0zM9 8c0-2 2-2 2-4M14 8c0-2 2-2 2-4"/>',
+  mindset: '<path d="M12 20c-4-2-7-5-7-9 3 0 5 1 7 4 2-3 4-4 7-4 0 4-3 7-7 9zM12 15V5"/>',
+  meetup: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2.5"/><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5M14 15c3 0 6 1.5 6 5"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  pin: '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>',
+  arrow: '<path d="M8 16L16 8M9 8h7v7"/>',
+};
+const ico = (k, cls = 'pill-ico') => `<svg class="${cls}" viewBox="0 0 24 24">${ICON[k]}</svg>`;
+
+/* ── Bottom tabs ── */
+const TABS = [
+  ['home', 'Home', '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'],
+  ['podcast', 'Podcast', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'],
+  ['bestie', 'Bestie', '<path d="M12 3l2 5 5 .5-4 3.5 1.5 5L12 14l-4.5 3 1.5-5-4-3.5 5-.5z"/>'],
+  ['shop', 'Shop', '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>'],
+  ['profile', 'Profile', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'],
+];
+$$('[data-tabs]').forEach(n => {
+  n.innerHTML = TABS.map(([k, l, d]) => `<span class="tab${n.dataset.tabs === k ? ' on' : ''}"><svg viewBox="0 0 24 24">${d}</svg>${l}</span>`).join('');
+});
+
+/* ── Home: Ren's favourites ── */
+const FAVS = {
+  move: [['Samadhi Wellness', 'Jumeira', 'Mini escape to Bali in Dubai'], ['Vybe', 'Dubai Marina', 'Cute small boutique studio'], ['Paus', 'Umm Suqeim', 'All in one wellness hub: workout studios, lounges, café, padel, spa'], ['DRYP', 'Dubai Marina', 'Hot classes available']],
+  meal: [['Sample café', 'Area', 'Ren’s live Meal favourites appear here']],
+  mindset: [['Tea for Two', 'Podcast', 'Our podcast']],
+  meetup: [['Stepsisters walks', 'Free to join', 'Stepsisters walks and events']],
+};
+let fav = 'move', openFav = null;
+function drawFavs() {
+  $$('#favTabs .chip').forEach(b => b.classList.toggle('on', b.dataset.fav === fav));
+  $('#favList').innerHTML = FAVS[fav].map(([t, a, w], i) =>
+    `<div class="card place" style="cursor:pointer" data-open="${i}"><div><div class="t">${t}</div><div class="a">${a}</div>${openFav === i ? `<div class="why"><b style="color:var(--ink);font-weight:500">Why I like it:</b> ${w}</div>` : ''}</div>${ico('arrow')}</div>`).join('');
+}
+$('#favTabs').addEventListener('click', e => { const b = e.target.closest('[data-fav]'); if (b) { fav = b.dataset.fav; openFav = null; drawFavs(); } });
+$('#favList').addEventListener('click', e => { const c = e.target.closest('[data-open]'); if (c) { const i = +c.dataset.open; openFav = openFav === i ? null : i; drawFavs(); } });
+drawFavs();
+
+/* ── Check-in ── */
+const AREAS = ['Dubai Marina', 'JBR', 'DIFC', 'Downtown Dubai', 'Jumeirah', 'Al Barsha', 'JLT', 'Palm Jumeirah', 'Business Bay', 'Umm Suqeim', 'Al Quoz', 'Somewhere else'];
+const C = { energy: null, goals: new Set(), minutes: null, budget: null, area: null };
+let ci = 0;
+const timeLabel = m => m >= 240 && m % 60 === 0 ? (m === 240 ? 'Half day' : m / 60 + ' hrs') : m >= 60 && m % 60 === 0 ? (m === 60 ? '1 hr' : m / 60 + ' hrs') : m + ' min';
+const canGo = () => [!!C.energy, C.goals.size > 0, !!C.minutes, C.budget !== null && !!C.area][ci];
+const need = ['Pick your energy to begin.', 'Pick at least one goal.', 'Choose how long you have.', 'Pick a budget and an area.'];
+function drawAreas() {
+  const q = $('#ciArea').value.trim().toLowerCase();
+  const list = AREAS.filter(a => a.toLowerCase().includes(q));
+  $('#ciAreas').innerHTML = list.length ? list.map(a => `<button class="chip${C.area === a ? ' on' : ''}" data-area="${a}">${a}</button>`).join('') : '<p class="small" style="margin:0">No areas match. Try another search, or pick Somewhere else.</p>';
+}
+function drawCI() {
+  $$('[data-ci]').forEach(s => s.hidden = +s.dataset.ci !== ci);
+  const done = [!!C.energy, C.goals.size > 0 || ci > 1, !!C.minutes, C.budget !== null && !!C.area];
+  $$('#checkin-phone .bar').forEach((b, i) => b.classList.toggle('on', done[i]));
+  $('#ciCount').textContent = (ci + 1) + ' of 4';
+  $('#ciBack').classList.toggle('hide', ci === 0);
+  $$('#checkin-phone [data-pick]').forEach(el => el.classList.toggle('on', String(C[el.dataset.pick]) === el.dataset.val));
+  $$('#checkin-phone [data-goal]').forEach(el => el.classList.toggle('on', C.goals.has(el.dataset.goal)));
+  $('#ciTimeNote').textContent = C.minutes ? `Bestie fits your Move, Meal, Mindset and Meet up picks into ${timeLabel(C.minutes)}.` : 'Choose how long you have.';
+  drawAreas();
+  const parts = [];
+  if (C.energy) parts.push(C.energy + ' energy');
+  if (C.goals.size) parts.push([...C.goals].join(', '));
+  if (C.minutes) parts.push(timeLabel(C.minutes));
+  if (C.budget !== null) parts.push(C.budget ? 'AED ' + C.budget : 'Free');
+  if (C.area) parts.push(C.area);
+  $('#ciStatus').textContent = canGo() ? parts.join(' · ') : need[ci];
+  $('#ciNext').disabled = !canGo();
+  $('#ciNext').textContent = ci === 3 ? 'Curate my day' : 'Continue';
+}
+$('#checkin-phone').addEventListener('click', e => {
+  const p = e.target.closest('[data-pick]');
+  if (p) { const k = p.dataset.pick, v = k === 'energy' ? p.dataset.val : +p.dataset.val; C[k] = C[k] === v ? null : v; if (k === 'minutes') $('#ciMinutes').value = ''; if (k === 'budget') $('#ciBudget').value = ''; drawCI(); return; }
+  const g = e.target.closest('[data-goal]');
+  if (g) { const v = g.dataset.goal; C.goals.has(v) ? C.goals.delete(v) : C.goals.add(v); drawCI(); return; }
+  const a = e.target.closest('[data-area]');
+  if (a) { C.area = C.area === a.dataset.area ? null : a.dataset.area; drawCI(); return; }
+  if (e.target.closest('#ciBack') && ci > 0) { ci--; drawCI(); return; }
+  if (e.target.closest('#ciNext') && canGo()) {
+    if (ci < 3) { ci++; drawCI(); $('#checkin-phone .scroll').scrollTop = 0; }
+    else {
+      $('#dayInputs').textContent = `${C.energy} energy · ${timeLabel(C.minutes)} · ${C.budget ? 'AED ' + C.budget : 'Free'} · ${C.area}`;
+      $('#day-phone').scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }
+});
+$('#ciBudget').addEventListener('input', e => {
+  const raw = e.target.value.replace(/\D/g, '').slice(0, 5);
+  e.target.value = raw;
+  C.budget = raw === '' ? null : Number(raw);
+  drawCI();
+});
+$('#ciMinutes').addEventListener('input', e => { const n = Number(e.target.value.replace(/\D/g, '')); C.minutes = n >= 10 ? Math.min(720, n) : null; drawCI(); });
+$('#ciArea').addEventListener('input', drawAreas);
+drawCI();
+
+/* ── Day plan ── */
+const PLAN = [
+  { id: 'move', label: 'Move', min: 50, t: 'Reformer Pilates', v: 'Vybe · Dubai Marina', why: 'Steady energy suits a strong but low-impact class, and Vybe is 6 minutes from you.', go: 'Book at Vybe', lvl: 'Move is now Level 4.' },
+  { id: 'meal', label: 'Meal', min: 20, t: 'Matcha and oats bowl', v: 'At home', why: 'Slow-release energy for your afternoon, and it costs under AED 20.', go: 'Watch the recipe', lvl: 'Meal is now Level 6.' },
+  { id: 'mindset', label: 'Mindset', min: 25, t: 'Tea for Two: Rest is productive', v: 'Anywhere', why: 'You picked Recharge. This episode is about guilt-free rest.', go: 'Listen on Spotify', lvl: 'Mindset is now Level 3.' },
+  { id: 'meetup', label: 'Meet up', min: 25, t: 'Stepsisters walk', v: 'Kite Beach · 6:00 pm', why: 'Time with people lifts a steady day. Maya likes reformer too. Say hi?', go: 'See the walk', lvl: 'Meet up is now Level 2.' },
+];
+const D = { done: {}, feel: {}, skipped: {} };
+const FEELS = [['loved', 'Loved it'], ['ok', 'It was fine'], ['skip', 'Not for me']];
+function ringSvg(pct) {
+  const r = 23, c = 2 * Math.PI * r;
+  return `<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="${r}" fill="none" stroke="#EEE6DA" stroke-width="4"/><circle cx="27" cy="27" r="${r}" fill="none" stroke="#8B9C7A" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" transform="rotate(-90 27 27)" style="transition:stroke-dashoffset .5s"/></svg>`;
+}
+function drawDay() {
+  $('#plan').innerHTML = PLAN.map(i => {
+    const on = !!D.done[i.id];
+    return `<div class="card opt${on ? ' done' : ''}">
+      <button class="ring${on ? ' on' : ''}" role="checkbox" aria-checked="${on}" aria-label="Mark ${i.t} as done" data-tick="${i.id}">${on ? '<span class="dot"></span>' : ''}</button>
+      <div>
+        <div class="k">${ico(i.id)}${i.label} · ${i.min} min</div>
+        <div class="t">${i.t}</div>
+        <div class="where"><span style="display:inline-flex;gap:4px;align-items:center">${ico('pin', 'pill-ico')}${i.v}</span></div>
+        ${on ? '' : `<p class="why"><b>Why this for you:</b> ${i.why}</p>
+        <div class="opt-actions"><button class="follow">${i.go} ${ico('arrow')}</button><button class="link">Swap</button><button class="link">Skip</button></div>`}
+        ${on ? `<div class="levelup">${i.lvl}</div>
+        <div class="feel"><p>How did it feel?</p><div class="chips">${FEELS.map(([k, l]) => `<button class="chip${D.feel[i.id] === k ? ' on' : ''}" data-feel="${i.id}:${k}">${l}</button>`).join('')}</div>
+          <div class="proof"><textarea placeholder="A line about it (optional · private)"></textarea><button class="link" style="align-self:flex-start">Add a photo</button></div></div>` : ''}
+      </div></div>`;
+  }).join('');
+  const n = PLAN.filter(i => D.done[i.id]).length;
+  $('#dDone').textContent = `${n}/${PLAN.length}`;
+  $('#dMeter').style.width = (n / PLAN.length * 100) + '%';
+  $('#rings').innerHTML = [['Today', n / PLAN.length], ...PLAN.map(i => [i.label, D.done[i.id] ? 1 : 0])].slice(0, 4).map(([l, p]) => `<div>${ringSvg(p)}<span>${l}</span></div>`).join('');
+  drawWeek();
+  $('#dStatus').textContent = n === PLAN.length ? 'All four done. Wrap up your day when you are ready.' : n ? `${n} of ${PLAN.length} done. Bestie learns from your ticks.` : 'Tick what you did. Bestie learns from your ticks.';
+}
+/* Calendar: Journal date. Day on one line, date on the next. Mon and Tue are sample history; Wednesday is today. */
+const WEEK = [['Monday', '30 November', 3], ['Tuesday', '1 December', 2], ['Wednesday', '2 December', null], ['Thursday', '3 December'], ['Friday', '4 December'], ['Saturday', '5 December'], ['Sunday', '6 December']];
+const TODAY = 2;
+let selDay = TODAY;
+function drawWeek() {
+  const doneToday = PLAN.filter(i => D.done[i.id]).length;
+  const [name, date] = WEEK[selDay];
+  const tag = selDay === TODAY ? 'Today' : selDay === TODAY - 1 ? 'Yesterday' : selDay === TODAY + 1 ? 'Tomorrow' : selDay < TODAY ? 'Earlier this week' : 'Later this week';
+  $('#jDate').innerHTML = `<small>${tag}</small><span class="dn">${name}</span><span class="dt">${date}</span>`;
+  $('#jPrev').disabled = selDay === 0; $('#jPrev').classList.toggle('off', selDay === 0);
+  $('#jNext').disabled = selDay === 6; $('#jNext').classList.toggle('off', selDay === 6);
+  $('#jStrip').innerHTML = WEEK.map((w, i) => {
+    const cls = i === TODAY ? 'now' : i < TODAY && w[2] ? 'on' : '';
+    return `<i class="${cls}" style="${i === selDay && i !== TODAY ? 'box-shadow:0 0 0 1.5px var(--ink)' : ''}" title="${w[0]}"></i>`;
+  }).join('');
+  $('#wkNote').textContent = selDay === TODAY
+    ? `${doneToday} of 4 done today.`
+    : selDay > TODAY ? `${name} is coming. Bestie plans today for now.` : `${name}: ${WEEK[selDay][2]} of 4 done.`;
+}
+$('#jPrev').addEventListener('click', () => { if (selDay > 0) { selDay--; drawWeek(); } });
+$('#jNext').addEventListener('click', () => { if (selDay < 6) { selDay++; drawWeek(); } });
+
+$('#plan').addEventListener('click', e => {
+  const t = e.target.closest('[data-tick]');
+  if (t) { D.done[t.dataset.tick] = !D.done[t.dataset.tick]; drawDay(); return; }
+  const f = e.target.closest('[data-feel]');
+  if (f) { const [id, k] = f.dataset.feel.split(':'); D.feel[id] = D.feel[id] === k ? null : k; drawDay(); }
+});
+drawDay();
+
+/* ── Profile levels ── */
+const LV = [['move', 'Move', 3, '4 points to Level 4', 60], ['meal', 'Meal', 5, '2 points to Level 6', 80], ['mindset', 'Mindset', 2, '5 points to Level 3', 35], ['meetup', 'Meet up', 1, '3 points to Level 2', 40]];
+$('#levels').innerHTML = LV.map(([k, l, n, nx, p]) => `<li class="card"><div class="r"><span class="n">${ico(k)}${l} · Level ${n}</span><span class="p">${nx}</span></div><div class="meter"><i style="width:${p}%"></i></div></li>`).join('');
+</script>
+</body>
+</html>
