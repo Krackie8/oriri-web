@@ -5,14 +5,20 @@
 import { functionClient } from '../functionClient'
 import { isIos, keyBytes, pushSupport, type PushSupport } from './reminderView'
 
+/** Opened from the Home Screen: display-mode standalone, or navigator.standalone on iPhone. */
+export function isStandalone(): boolean {
+  if (typeof window === 'undefined') return false
+  const nav = navigator as Navigator & { standalone?: boolean }
+  return window.matchMedia?.('(display-mode: standalone)').matches === true || nav.standalone === true
+}
+
 export function support(): PushSupport {
   if (typeof window === 'undefined') return 'unsupported'
-  const nav = navigator as Navigator & { standalone?: boolean }
   return pushSupport({
     hasServiceWorker: 'serviceWorker' in navigator,
     hasPush: 'PushManager' in window,
     hasNotification: 'Notification' in window,
-    standalone: window.matchMedia?.('(display-mode: standalone)').matches === true || nav.standalone === true,
+    standalone: isStandalone(),
     ios: isIos(navigator.userAgent, navigator.maxTouchPoints ?? 0),
   })
 }

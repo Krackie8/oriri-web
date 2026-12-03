@@ -18,6 +18,7 @@ import { Flame } from 'lucide-react';
 import { streakLine } from '../bestie/morningView';
 import { YourChoices } from './Choices';
 import { ReminderSwitch } from '../reminders/Reminders';
+import { InstallCard } from '../reminders/InstallCard';
 import { Invite } from './Invite';
 
 export default function ProfilePage() {
@@ -126,6 +127,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         </PillLink>
       </div>
       <YourChoices className="mt-10" />
+      <InstallCard className="mt-2" />
       <ReminderSwitch className="mt-2" />
       <SignOut onSignedOut={onSignedOut} />
     </Screen>

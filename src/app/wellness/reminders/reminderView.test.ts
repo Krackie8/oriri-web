@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askShows, INSTALL_GUIDE, isIos, keyBytes, notNowActive, NOT_NOW_DAYS, pushSupport, REMINDER_ASK, REMINDER_SWITCH, type BrowserEnv } from './reminderView'
+import { askShows, isIos, keyBytes, notNowActive, NOT_NOW_DAYS, pushSupport, REMINDER_ASK, REMINDER_SWITCH, type BrowserEnv } from './reminderView'
 
 const env = (o: Partial<BrowserEnv> = {}): BrowserEnv => ({ hasServiceWorker: true, hasPush: true, hasNotification: true, standalone: false, ios: false, ...o })
 
@@ -48,7 +48,7 @@ describe('keyBytes', () => {
 })
 
 describe('copy', () => {
-  const all = [...Object.values(REMINDER_ASK), ...INSTALL_GUIDE.steps, INSTALL_GUIDE.title, INSTALL_GUIDE.why, ...Object.values(REMINDER_SWITCH)]
+  const all = [...Object.values(REMINDER_ASK), ...Object.values(REMINDER_SWITCH)]
   it('names no city', () => {
     for (const s of all) expect(s).not.toMatch(/Dubai|Abu Dhabi/i)
   })
