@@ -42,7 +42,7 @@ export function journalDay(today: Date, index: number, isMember: boolean, ticks:
       ? `${ticks?.done ?? 0} of ${ticks?.total ?? 0} done today.`
       : ticks === null
         ? isMember
-          ? `Your ticks for ${dayName} are in Your journal below.`
+          ? `Your ticks for ${dayName} are in Your Journal below.`
           : 'Nothing ticked on this device that day.'
         : `${dayName}: ${ticks.done} of ${ticks.total} done.`;
   return { tag, dayName, dateLine, note, locked: false, showWaitlist: false };

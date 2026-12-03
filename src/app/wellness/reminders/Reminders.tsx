@@ -139,7 +139,7 @@ export function ReminderSwitch({ className }: { className?: string }) {
   };
   return (
     <div className={className}>
-      <div className="flex items-center justify-between gap-4 rounded-[14px] bg-wb-shell px-4 py-3">
+      <Card className="flex items-center justify-between gap-4 px-4 py-3.5">
         <span>
           <span className="block text-[16px] text-wb-ink">{REMINDER_SWITCH.title}</span>
           <span className="block text-[14px] text-wb-taupe">
@@ -153,11 +153,11 @@ export function ReminderSwitch({ className }: { className?: string }) {
           aria-label={REMINDER_SWITCH.title}
           disabled={busy}
           onClick={() => void flip()}
-          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum ${on ? 'bg-wb-plum' : 'bg-wb-sand'} disabled:opacity-60`}
+          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 ${on ? 'bg-wb-sage' : 'bg-[#DCD2C5]'} disabled:opacity-60`}
         >
-          <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-wb-paper transition-all ${on ? 'left-6' : 'left-1'}`} />
+          <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-wb-shell transition-all ${on ? 'left-6' : 'left-1'}`} />
         </button>
-      </div>
+      </Card>
       {problem && (
         <p role="alert" className="mt-3 text-[15px] text-wb-soft">
           {problem}

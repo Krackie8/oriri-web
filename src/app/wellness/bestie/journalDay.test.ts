@@ -30,7 +30,7 @@ describe('journalDay', () => {
   });
 
   it('points a Member to her Journal when this device has no log for a past day', () => {
-    expect(journalDay(today, 1, true, null).note).toBe('Your ticks for Tuesday are in Your journal below.');
+    expect(journalDay(today, 1, true, null).note).toBe('Your ticks for Tuesday are in Your Journal below.');
   });
 
   it('shows a past day’s count against that day’s own total', () => {
