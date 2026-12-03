@@ -1,5 +1,7 @@
 # oriri.me on cPanel (Apache). Copied into dist/ by Vite on every build.
 Options -Indexes
+# The Home Screen app manifest (DEC-038); nosniff below means it needs its proper type.
+AddType application/manifest+json .webmanifest
 RewriteEngine On
 
 # 0. Let SSL certificate checks (AutoSSL) through untouched

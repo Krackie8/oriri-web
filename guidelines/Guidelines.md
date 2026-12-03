@@ -70,7 +70,7 @@ The reference is `design/oriri-revamp-preview.html` (DEC-039). It must never loo
 
 ## Releasing
 
-- **One database and two edge functions serve both staging and production.** The database is `lemtlurqzmjdahbhunhz`; the functions are `make-server-a278ea32` and `admin`.
+- **One database and three edge functions serve both staging and production.** The database is `lemtlurqzmjdahbhunhz`; the functions are `make-server-a278ea32`, `admin` and `nudge` (the 07:30 morning reminder, DEC-038).
 - **A push to `main` deploys staging** (`new.oriri.me`).
 - **Production** (`www.oriri.me`), **every edge-function deploy, every migration on the live database and every merge** happen only with Khairul's yes.
 - **Granting or removing an admin** happens on the Admin's Team screen, with Khairul's approval. Auth settings are his to change.
