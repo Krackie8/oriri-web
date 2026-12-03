@@ -1,5 +1,5 @@
 /** 1 · Homepage, check-in first: hero, Ren's note, how it works, her favourites, upcoming meetups, then a closing call to plan your day. */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
@@ -16,17 +16,19 @@ import { checkEmail } from '../../utils/emailCheck';
 import { InstagramLink, unsplash } from '../components/ui';
 import { INSTAGRAM_URL } from '../analytics/config';
 import { MEETUPS_PATH, eventSharePath } from './meetupLinks';
+import { eventDateLabel, meetupSummaries, type MeetupSummary } from './meetupList';
 import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
 import { showStickyCta, stickyPlanBarClass } from './stickyCta';
 
 export default function HomeScreen() {
-  const upcoming = useUpcoming();
+  const sources = useEventSources();
+  const upcoming = useMemo(() => (sources ? upcomingRows(sources) : null), [sources]);
   return (
     <>
       <Hero />
       <RenNote />
-      <Directory />
+      <Directory sources={sources} />
       <HowItWorks />
       <Stepsisters rows={upcoming} />
       <PlumBand />
@@ -314,14 +316,18 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
  * Compact directory: four pillar icons on one seamless band, and the
  * names for the chosen pillar. Free, and short, so Bestie is a quick scroll away.
  */
-function Directory() {
+function Directory({ sources }: { sources: EventSources | null }) {
   const { places, failed, retry } = usePlaces();
   const [pillar, setPillar] = useState<PillarName>('Move');
   const info = PILLAR_INFO[pillar];
 
+  // Meet up lists every admin event instead of the Stepsisters row, which stays only when there are none.
+  const today = wellnessApi.toDateKey(new Date());
+  const meetups = sources ? meetupSummaries(sources.moments, sources.events, today) : null;
+  const hasMeetups = !!meetups && meetups.upcoming.length + meetups.past.length > 0;
   const list: Place[] = [
     ...(places || []).filter((p) => (p.category === pillar || (pillar === 'Meetup' && p.category === 'Meet up'))),
-    ...(BUILT_IN[pillar] || []),
+    ...(pillar === 'Meetup' && hasMeetups ? [] : BUILT_IN[pillar] || []),
   ];
   const pick = (n: PillarName) => setPillar(n);
 
@@ -354,7 +360,7 @@ function Directory() {
                 <PlaceRow key={p.id} place={p} pillar={info.key} />
               ))}
             </ul>
-          ) : (
+          ) : pillar === 'Meetup' && hasMeetups ? null : (
             failed ? (
             <p className="py-4 text-[15px] text-wb-soft">
               Couldn’t load my favourites.{' '}
@@ -366,6 +372,7 @@ function Directory() {
             <p className="py-4 text-[15px] text-wb-soft">My favourites are coming soon.</p>
           )
           )}
+          {pillar === 'Meetup' && hasMeetups && <MeetupList upcoming={meetups!.upcoming} past={meetups!.past} today={today} />}
         </div>
         <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
           Plan my day, free
@@ -528,29 +535,94 @@ function PlumBand() {
 
 type EventRow = { id: string; date: string; title: string; meta: string; tag: string; url: string; time?: string; location?: string; description?: string; image?: string };
 
-/** Upcoming Stepsisters meetups (by ORIRI) and wellness events, from the admin calendar. */
-function useUpcoming(): EventRow[] | null {
-  const [rows, setRows] = useState<EventRow[] | null>(null);
+const PAST_SHOWN = 6;
+
+/** Every admin event in the Meet up tab: upcoming ones open in the meetups section to book; past ones are a record. */
+function MeetupList({ upcoming, past, today }: { upcoming: MeetupSummary[]; past: MeetupSummary[]; today: string }) {
+  const [shown, setShown] = useState(PAST_SHOWN);
+  return (
+    <div className="mt-4">
+      {upcoming.length > 0 && (
+        <>
+          <Eyebrow>Coming up</Eyebrow>
+          <ul className="mt-2 space-y-2">
+            {upcoming.map((m) => (
+              <li key={m.id} className="rounded-[18px] border border-wb-sand bg-wb-shell">
+                <Link
+                  to={withUtm(eventSharePath(m.id))}
+                  onClick={() => cardClick('meetups', m.title)}
+                  className="flex w-full items-start gap-3 rounded-[18px] px-4 py-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
+                >
+                  <MeetupText m={m} today={today} />
+                  <ArrowUpRight className="mt-1 h-5 w-5 shrink-0 text-wb-taupe" strokeWidth={1.5} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {past.length > 0 && (
+        <>
+          <Eyebrow className={upcoming.length ? 'mt-5' : ''}>Past</Eyebrow>
+          <ul className="mt-2 space-y-2">
+            {past.slice(0, shown).map((m) => (
+              <li key={m.id} className="flex rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3.5">
+                <MeetupText m={m} today={today} />
+              </li>
+            ))}
+          </ul>
+          {past.length > shown && (
+            <button type="button" onClick={() => setShown((n) => n + PAST_SHOWN)} className="mt-3 rounded-sm text-[14px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
+              Show more
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function MeetupText({ m, today }: { m: MeetupSummary; today: string }) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block text-[14px] text-wb-taupe">
+        {eventDateLabel(m.date, today)} · {m.tag}
+      </span>
+      <span className="mt-0.5 block font-wb-serif text-[18px] leading-snug text-wb-ink">{m.title}</span>
+      {m.description && <span className="mt-1 line-clamp-2 block text-[14px] leading-relaxed text-wb-soft">{m.description}</span>}
+    </span>
+  );
+}
+
+type EventSources = { moments: wellnessApi.StepsistersMoment[]; events: wellnessApi.WellnessEvent[] };
+
+/** Everything in the admin calendar, loaded once for Home (the meetups section and the Meet up tab). */
+function useEventSources(): EventSources | null {
+  const [sources, setSources] = useState<EventSources | null>(null);
   useEffect(() => {
     let live = true;
-    const today = wellnessApi.toDateKey(new Date());
-    Promise.all([wellnessApi.getMoments(), wellnessApi.getEvents()]).then(([m, e]) => {
-      if (!live) return;
-      const fmtTime = (t?: string) =>
-        t ? new Date(`2000-01-01T${t}`).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '';
-      const moments: EventRow[] = (m.data || [])
-        .filter((x) => x.type !== 'recap' && x.date && x.date >= today)
-        .map((x) => ({ id: `m-${x.id}`, date: x.date!, title: x.title, meta: [fmtTime(x.startTime), x.location].filter(Boolean).join(' · '), tag: 'Stepsisters · Free', url: x.link || '', time: fmtTime(x.startTime), location: x.location, description: x.description, image: x.photos?.[0] }));
-      const events: EventRow[] = (e.data || [])
-        .filter((x) => x.date >= today)
-        .map((x) => ({ id: `e-${x.id}`, date: x.date, title: x.title, meta: [fmtTime(x.startTime), x.location].filter(Boolean).join(' · '), tag: x.partner || x.category || 'Wellness event', url: x.link || '', time: fmtTime(x.startTime), location: x.location, description: x.description, image: x.image }));
-      setRows([...moments, ...events].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4));
-    });
+    Promise.all([wellnessApi.getMoments(), wellnessApi.getEvents()])
+      .then(([m, e]) => live && setSources({ moments: m.data || [], events: e.data || [] }))
+      .catch(() => live && setSources({ moments: [], events: [] }));
     return () => {
       live = false;
     };
   }, []);
-  return rows;
+  return sources;
+}
+
+/** Upcoming Stepsisters meetups (by ORIRI) and wellness events, from the admin calendar. */
+function upcomingRows({ moments: momentData, events: eventData }: EventSources): EventRow[] {
+  const today = wellnessApi.toDateKey(new Date());
+  const fmtTime = (t?: string) =>
+    t ? new Date(`2000-01-01T${t}`).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '';
+  const moments: EventRow[] = momentData
+    .filter((x) => x.type !== 'recap' && x.date && x.date >= today)
+    .map((x) => ({ id: `m-${x.id}`, date: x.date!, title: x.title, meta: [fmtTime(x.startTime), x.location].filter(Boolean).join(' · '), tag: 'Stepsisters · Free', url: x.link || '', time: fmtTime(x.startTime), location: x.location, description: x.description, image: x.photos?.[0] }));
+  const events: EventRow[] = eventData
+    .filter((x) => x.date >= today)
+    .map((x) => ({ id: `e-${x.id}`, date: x.date, title: x.title, meta: [fmtTime(x.startTime), x.location].filter(Boolean).join(' · '), tag: x.partner || x.category || 'Wellness event', url: x.link || '', time: fmtTime(x.startTime), location: x.location, description: x.description, image: x.image }));
+  return [...moments, ...events].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
 }
 
 /** Share link for one event; opening it scrolls to the event with its details open. */
