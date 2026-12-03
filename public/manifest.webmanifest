@@ -1,0 +1,14 @@
+{
+  "name": "Oriri",
+  "short_name": "Oriri",
+  "description": "Your day, curated by Bestie.",
+  "start_url": "/plan/day",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#FAF8F5",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

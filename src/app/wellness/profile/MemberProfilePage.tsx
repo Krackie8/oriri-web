@@ -17,6 +17,7 @@ import { CHART_AXES, PILLAR_LABEL, profileScreen, toNextLine } from './progressV
 import { Flame } from 'lucide-react';
 import { streakLine } from '../bestie/morningView';
 import { YourChoices } from './Choices';
+import { ReminderSwitch } from '../reminders/Reminders';
 import { Invite } from './Invite';
 
 export default function ProfilePage() {
@@ -121,6 +122,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         </PillLink>
       </div>
       <YourChoices className="mt-10" />
+      <ReminderSwitch className="mt-2" />
       <SignOut onSignedOut={onSignedOut} />
     </Screen>
   );

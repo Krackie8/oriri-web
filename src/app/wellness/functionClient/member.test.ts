@@ -105,6 +105,33 @@ describe('member consent choices (DEC-029)', () => {
   })
 })
 
+describe('member reminders', () => {
+  const sub = { endpoint: 'https://push.example.test/abc', keys: { p256dh: 'p', auth: 'a' } }
+  it('reminderKey returns the public key', async () => {
+    const { fc } = client({ 'GET /push/vapid-public-key': reply(200, { success: true, key: 'BKEY' }) })
+    expect(await fc.member.reminderKey()).toEqual({ ok: true, data: 'BKEY' })
+  })
+  it('reminderKey without a key is an error', async () => {
+    const { fc } = client({ 'GET /push/vapid-public-key': reply(200, { success: false, key: '' }) })
+    expect((await fc.member.reminderKey()).ok).toBe(false)
+  })
+  it('remindersOn sends the subscription with her token', async () => {
+    const { fc, fake } = client({ 'POST /bestie/reminders': reply(200, { success: true, reminders: 'on' }) })
+    expect(await fc.member.remindersOn(sub)).toEqual({ ok: true, data: { outcome: 'on' } })
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/reminders', body: { subscription: sub }, token: 'user-token' })
+  })
+  it('remindersOn for a non-Member says so', async () => {
+    const { fc } = client({ 'POST /bestie/reminders': reply(404, { success: false, error: 'Join Oriri first.' }) })
+    expect(await fc.member.remindersOn(sub)).toEqual({ ok: true, data: { outcome: 'notJoined' } })
+  })
+  it('remindersOff sends this browser endpoint, or nothing for all of hers', async () => {
+    const { fc, fake } = client({ 'POST /bestie/reminders/off': reply(200, { success: true, reminders: 'off' }) })
+    expect(await fc.member.remindersOff(sub.endpoint)).toEqual({ ok: true, data: { outcome: 'off' } })
+    await fc.member.remindersOff()
+    expect(fake.calls.map((c) => c.body)).toEqual([{ endpoint: sub.endpoint }, {}])
+  })
+})
+
 describe('member invite', () => {
   const invite = { code: 'abcdefgh23', link: 'https://www.oriri.me/bestie?ref=abcdefgh23', joined: 2 }
 
