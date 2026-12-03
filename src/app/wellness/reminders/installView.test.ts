@@ -10,6 +10,13 @@ const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 
 const base = { maxTouchPoints: 0, standalone: false, canPrompt: false, installed: false }
 
+describe('Android install copy', () => {
+  it('uses the current menu wording and its own after line', () => {
+    expect(INSTALL_CARD.androidManual).toBe('In your browser menu, tap Install app or Add to Home screen.')
+    expect(INSTALL_CARD.afterAndroid).toBe('Then open Oriri from your Home Screen.')
+  })
+})
+
 describe('installMode', () => {
   it('hides on Android once an install is remembered, prompt or not', () => {
     expect(installMode({ ...base, userAgent: ANDROID_CHROME, installed: true, canPrompt: true })).toBe('hidden')

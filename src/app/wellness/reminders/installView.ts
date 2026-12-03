@@ -31,7 +31,7 @@ export const INSTALL_CARD = {
   line: 'Your 7:30 am nudge from Ren comes to Oriri on your Home Screen.',
   button: 'Add to Home Screen',
   showMe: 'Show me how',
-  androidManual: 'In your browser menu ⋮, tap Add to Home screen.',
+  androidManual: 'In your browser menu, tap Install app or Add to Home screen.',
   inAppTitle: 'Open Oriri in Safari or Chrome',
   inAppLine: 'This app’s browser can’t add Oriri to your Home Screen. Open this page in Safari or Chrome, then tap Add to Home Screen.',
   copy: 'Copy link',
