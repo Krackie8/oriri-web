@@ -1,14 +1,15 @@
 /**
  * The morning reminder on screen (DEC-038).
  * - ReminderAsk: on the Day screen once she has checked in. "Yes" turns it on for this browser;
- *   "Not now" hides it here for 14 days and records nothing. On an iPhone in Safari it shows how to
- *   add Oriri to the Home Screen instead, since iPhone only allows reminders from there.
- * - ReminderSwitch: the Profile switch for this browser.
+ *   "Not now" hides it here for 14 days and records nothing. On an iPhone in Safari it shows the
+ *   install card instead, since iPhone only allows reminders from the Home Screen.
+ * - ReminderSwitch: the Profile switch for this browser. Hidden where the install card shows instead.
  */
 import React, { useEffect, useState } from 'react';
 import { Card, PillButton } from '../bestie/kit';
-import { askShows, INSTALL_GUIDE, NOT_NOW_KEY, notNowActive, REMINDER_ASK, REMINDER_SWITCH, type PushSupport } from './reminderView';
+import { askShows, NOT_NOW_KEY, notNowActive, REMINDER_ASK, REMINDER_SWITCH, type PushSupport } from './reminderView';
 import { blocked, currentSubscription, support, turnOff, turnOn } from './pushBrowser';
+import { InstallCard } from './InstallCard';
 
 function readNotNow(): string | null {
   try {
@@ -34,20 +35,6 @@ function useReminderState() {
     };
   }, [sup]);
   return { sup, on, setOn };
-}
-
-function InstallSteps() {
-  return (
-    <>
-      <p className="font-wb-serif text-[20px] text-wb-ink">{INSTALL_GUIDE.title}</p>
-      <p className="mt-2 text-[16px] text-wb-soft">{INSTALL_GUIDE.why}</p>
-      <ol className="mt-3 list-decimal space-y-1 pl-5 text-[16px] text-wb-ink">
-        {INSTALL_GUIDE.steps.map((s) => (
-          <li key={s}>{s}</li>
-        ))}
-      </ol>
-    </>
-  );
 }
 
 export function ReminderAsk() {
@@ -81,14 +68,7 @@ export function ReminderAsk() {
           {REMINDER_ASK.on} {REMINDER_ASK.after}
         </p>
       ) : sup === 'install' ? (
-        <>
-          <InstallSteps />
-          <div className="mt-4">
-            <PillButton tone="outline" size="md" onClick={later}>
-              {REMINDER_ASK.no}
-            </PillButton>
-          </div>
-        </>
+        <InstallCard bare onLater={later} />
       ) : (
         <>
           <p className="font-wb-serif text-[20px] text-wb-ink">{REMINDER_ASK.title}</p>
@@ -117,13 +97,8 @@ export function ReminderSwitch({ className }: { className?: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   if (sup === 'unsupported' || on === null) return null;
-  if (sup === 'install') {
-    return (
-      <Card as="section" className={`p-5 ${className ?? ''}`}>
-        <InstallSteps />
-      </Card>
-    );
-  }
+  // Profile shows the install card instead (InstallCard), just above this switch.
+  if (sup === 'install') return null;
   const flip = async () => {
     setBusy(true);
     setProblem(null);
