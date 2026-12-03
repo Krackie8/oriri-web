@@ -43,7 +43,8 @@ const EMPTY_DRAFT: Draft = { energy: undefined, goals: [], minutes: 0, budget: n
 
 const STEPS: CheckinStep[] = [0, 1, 2, 3];
 
-export default function InputScreen() {
+/** `withTabs`: shown inside the Bestie tab, so the footer sits above the tab bar. */
+export default function InputScreen({ withTabs = false }: { withTabs?: boolean }) {
   const navigate = useNavigate();
   // A Member who already has a plan today goes back to it: checking in again would replace what she
   // hasn't done yet and restart its timers. She checks in again only from her day ("Check in again").
@@ -281,6 +282,7 @@ export default function InputScreen() {
       </div>
 
       <FooterBar
+        aboveTabs={withTabs}
         status={
           error ? (
             <span role="alert" className="text-wb-plum">

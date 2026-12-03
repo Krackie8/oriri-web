@@ -375,25 +375,6 @@ function Directory() {
   );
 }
 
-/** Inside Meet up: upcoming Stepsisters meetups and events from the admin calendar. */
-export function MeetupEvents() {
-  return <EventList rows={useUpcoming()} />;
-}
-
-function EventList({ rows }: { rows: EventRow[] | null }) {
-  if (!rows || !rows.length) return <div className="pb-2" />;
-  return (
-    <div className="border-t border-wb-sand pb-2 pt-4">
-      <Eyebrow>Coming up</Eyebrow>
-      <ul className="divide-y divide-wb-sand">
-        {rows.map((r) => (
-          <EventItem key={r.id} row={r} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 const STEPS = [
   { title: 'Check in', body: 'Share your energy, the time you have and your budget.' },
   { title: 'Get your plan', body: 'Move, Meal, Mindset and Meet up picks that fit your day.' },

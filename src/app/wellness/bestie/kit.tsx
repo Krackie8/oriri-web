@@ -228,11 +228,12 @@ export const aboveTabBar = 'bottom-[calc(65px+env(safe-area-inset-bottom))]';
 
 /**
  * Sticky bottom bar: a status line above a row of actions. `safeArea` pads for the phone's home indicator;
- * pass false when the bar already sits above the tab bar, which has that padding.
+ * pass false when the bar already sits above the tab bar, which has that padding. `aboveTabs` lifts the bar to sit
+ * just above the tab bar (and drops the safe-area padding, which the tab bar has).
  */
-export function FooterBar({ status, children, safeArea = true }: { status: React.ReactNode; children: React.ReactNode; safeArea?: boolean }) {
+export function FooterBar({ status, children, safeArea = true, aboveTabs = false }: { status: React.ReactNode; children: React.ReactNode; safeArea?: boolean; aboveTabs?: boolean }) {
   return (
-    <div className={cx('sticky bottom-0 border-t border-wb-sand bg-wb-paper px-5 pt-3', safeArea ? 'pb-[max(16px,env(safe-area-inset-bottom))]' : 'pb-4')}>
+    <div className={cx('sticky border-t border-wb-sand bg-wb-paper px-5 pt-3', aboveTabs ? aboveTabBar : 'bottom-0', safeArea && !aboveTabs ? 'pb-[max(16px,env(safe-area-inset-bottom))]' : 'pb-4')}>
       <p aria-live="polite" className="mb-2 text-[14px] text-wb-soft">
         {status}
       </p>
