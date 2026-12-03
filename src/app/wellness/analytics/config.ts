@@ -43,7 +43,7 @@ export const INSTAGRAM_URL = `https://instagram.com/${SITE_CONFIG.INSTAGRAM_HAND
 
 /** The share link people send on WhatsApp carries the agreed UTM convention. */
 export const WHATSAPP_SHARE_URL = `https://wa.me/?text=${encodeURIComponent(
-  `I just joined Wellness Bestie, a little wellness hub for women. Come with me: ${SITE_CONFIG.SITE_URL}/?utm_source=whatsapp&utm_medium=referral&utm_campaign=wb_pilot`,
+  `I just joined Oriri, a little wellness hub for women. Come with me: ${SITE_CONFIG.SITE_URL}/?utm_source=whatsapp&utm_medium=referral&utm_campaign=wb_pilot`,
 )}`;
 
 export const isConfigured = (id: string) =>

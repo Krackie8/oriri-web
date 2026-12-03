@@ -6,7 +6,7 @@ import { GoldRule, JoinLink, cx } from './kit';
 /** Only what Joining gives today. Keep this list true: no weekly planning, no swipe, no paid perks. */
 export const JOIN_PERKS = [
   'A plan for your day, every day, from your Check-in',
-  'Your Journal keeps every day you check in',
+  'Your Journal keeps what you’ve done, with your photos',
   'Bestie learns what you love, if you say yes',
   'A 7:30 am nudge to check in, if you’d like one',
 ] as const;

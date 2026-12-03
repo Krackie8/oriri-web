@@ -51,7 +51,7 @@ const NAV = [
   ['/plan/inputs', 'Plan my day free'],
   ['/podcast', 'Tea for Two podcast'],
   ['/bestie', 'Bestie community'],
-  ['/membership', 'Membership'],
+  ['/join', 'Join Oriri free'],
   ['/about', 'About ORIRI'],
 ];
 

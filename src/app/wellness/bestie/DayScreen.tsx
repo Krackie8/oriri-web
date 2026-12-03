@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
-import { dayCopy } from './dayCopy';
+import { dayCopy, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
@@ -659,13 +659,7 @@ function saveFeel(v: Record<string, Feel>) {
 
 /** What a member's Bestie learns over the first weeks, starting from today's answers. */
 function LearnsYou({ inputs, isMember }: { inputs: { energy: string; goals: string[]; minutes: number; area: string }; isMember: boolean }) {
-  const goal = (inputs.goals[0] || 'feel good').toLowerCase();
-  const steps = [
-    { day: 'Today', text: `Planned around your ${inputs.energy.toLowerCase()} energy, ${describeTime(inputs.minutes)} and wanting to ${goal}.` },
-    { day: 'Day 3', text: 'Notices what you actually tick and what you skip, and how each one felt.' },
-    { day: 'Day 7', text: 'Plans your whole week around your patterns: your favourite studios, the times you really go, and when you need a rest day.' },
-    { day: 'Day 14', text: 'Matches you with a bestie nearby who loves the same class or café.' },
-  ];
+  const steps = learnsSteps(inputs.energy, describeTime(inputs.minutes), inputs.goals[0]);
   return (
     <section className="mt-4 rounded-[18px] bg-wb-sage-mist px-[18px] py-4 text-wb-mist-ink" aria-labelledby="learns-title">
       <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-[#5C6B52]">

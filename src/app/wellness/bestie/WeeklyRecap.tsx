@@ -71,9 +71,9 @@ export default function WeeklyRecap() {
   const next: string[] = [];
   if (r.loved[0]) next.push(`More ${r.loved[0]}, since you loved it`);
   else if (r.favourite) next.push(`Keep ${r.favourite} in, since it's your most-ticked pick`);
-  if (r.notForMe[0]) next.push(`Swap out ${r.notForMe[0]}`);
-  else if (r.skipped[0]) next.push(`Move ${r.skipped[0]} to an easier slot, as you skipped it`);
-  next.push(r.daysActive >= 5 ? 'Add a proper rest day. You earned it' : 'Plan around the days you actually showed up');
+  if (r.notForMe[0]) next.push(`Give ${r.notForMe[0]} a rest`);
+  else if (r.skipped[0]) next.push(`Try ${r.skipped[0]} at an easier time, as you skipped it`);
+  next.push(r.daysActive >= 5 ? 'Take a proper rest day. You earned it' : 'Check in on the days you can show up');
 
   const stats = [
     { v: `${r.daysActive}`, l: r.daysActive === 1 ? 'day active' : 'days active' },
@@ -107,7 +107,7 @@ export default function WeeklyRecap() {
           ))}
         </div>
 
-        <p className="mt-5 text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Next week, Bestie will</p>
+        <p className="mt-5 text-[12px] uppercase tracking-[0.14em] text-wb-taupe">For next week, you might</p>
         <ul className="mt-2 space-y-2">
           {next.map((t, i) => (
             <li key={t} className="flex gap-2.5 text-[15px] text-wb-soft">

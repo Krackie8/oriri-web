@@ -26,6 +26,9 @@ RewriteCond %{HTTP_HOST} ^new\.oriri\.me$ [NC]
 RewriteRule ^robots\.txt$ robots-staging.txt [L]
 SetEnvIfNoCase Host ^new\.oriri\.me$ ORIRI_STAGING
 
+# 4b. Retired pages (#82): the membership preview and the old waitlist form open Join
+RewriteRule ^(membership|pilot)/?$ /join [R=301,L]
+
 # 5. Each page has its own pre-built HTML (title, description, text) for search engines
 RewriteRule ^plan/(inputs|day)/?$ plan__$1.html [L]
 RewriteCond %{REQUEST_FILENAME}.html -f

@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { JOIN_PERKS } from './JoinCard'
-import { dayCopy } from './dayCopy'
+import { dayCopy, learnsSteps } from './dayCopy'
 import { PILLARS } from './picks'
 
 // #82: the site says "Join" (DEC-021) and promises only what Bestie does today.
-const PROMISES = /waitlist|swipe|week ahead|weekly planner|whole week|priority places|membership opens|every day planned|is for members/i
+const PROMISES = /waitlist|swipe|week ahead|weekly planner|whole week|priority places|membership opens|every day planned|is for members|bestie nearby|matches you|bestie will/i
 
 describe('Join copy keeps its promises', () => {
   it('the Join card lists only what Joining gives today', () => {
@@ -18,6 +18,20 @@ describe('Join copy keeps its promises', () => {
       const c = dayCopy(member)
       for (const line of Object.values({ ...c, lockedTitle: c.lockedTitle('Thursday') })) expect(String(line)).not.toMatch(PROMISES)
     }
+  })
+
+  it('"A planner that learns you" lists only what Bestie does today', () => {
+    const steps = learnsSteps('Steady', '1 hour', 'Move more')
+    expect(steps.map((s) => s.day)).toEqual(['Today', 'Day 3', 'Day 7'])
+    for (const s of steps) expect(s.text).not.toMatch(PROMISES)
+  })
+
+  it('the weekly recap and the prerendered pages make no such promise', () => {
+    const recap = readFileSync(new URL('./WeeklyRecap.tsx', import.meta.url), 'utf8')
+    expect(recap).not.toMatch(PROMISES)
+    const prerender = readFileSync(new URL('../../../../scripts/seo-pages.mjs', import.meta.url), 'utf8')
+    expect(prerender).not.toMatch(/'\/membership'/)
+    expect(prerender).not.toMatch(PROMISES)
   })
 
   it('the pillar picks promise no members-only swipe', () => {
