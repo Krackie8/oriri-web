@@ -49,13 +49,11 @@ export function canPromptNow(): boolean {
 export async function promptInstall(): Promise<InstallPromptResult> {
   const event = kept
   if (!event) return 'unavailable'
-  try {
-    await event.prompt()
-    const { outcome } = await event.userChoice
-    return outcome
-  } finally {
-    setKept(null)
-  }
+  // Clear first: Chrome throws InvalidStateError if prompt() is called twice on one event.
+  setKept(null)
+  await event.prompt()
+  const { outcome } = await event.userChoice
+  return outcome
 }
 
 function subscribe(listener: () => void) {

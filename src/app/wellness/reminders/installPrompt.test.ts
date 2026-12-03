@@ -53,4 +53,15 @@ describe('installPrompt', () => {
     fire(win, 'appinstalled')
     expect(canPromptNow()).toBe(false)
   })
+
+  it('prompts only once when promptInstall is called twice at the same time', async () => {
+    const win = setup()
+    const fake = fakeInstallEvent()
+    fire(win, 'beforeinstallprompt', fake)
+    const first = promptInstall()
+    const second = promptInstall()
+    expect(await second).toBe('unavailable')
+    expect(await first).toBe('accepted')
+    expect(fake.prompt).toHaveBeenCalledTimes(1)
+  })
 })
