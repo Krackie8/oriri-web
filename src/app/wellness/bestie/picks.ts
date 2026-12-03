@@ -1,5 +1,5 @@
 /**
- * Homepage pillar cards and their 2 preview picks.
+ * Homepage pillar cards and their preview picks.
  * Edit text, photos (Unsplash ID, full URL or imported file) and links here.
  */
 import teaForTwo from '../../../assets/tea-for-two.jpg';
@@ -13,8 +13,6 @@ export interface Pick {
   image: string;
   /** Optional link: '/path' on this site or a full URL. */
   url?: string;
-  /** Members-only preview (shows a small lock). */
-  members?: boolean;
 }
 
 export interface Pillar {
@@ -22,7 +20,7 @@ export interface Pillar {
   name: string;
   covers: string;
   image: string;
-  picks: [Pick, Pick];
+  picks: Pick[];
 }
 
 export const PILLARS: Pillar[] = [
@@ -59,11 +57,10 @@ export const PILLARS: Pillar[] = [
   {
     key: 'meetup',
     name: 'Meetup',
-    covers: 'Stepsisters free events · swipe for a bestie',
+    covers: 'Stepsisters free events',
     image: '1536010305525-f7aa0834e2c7',
     picks: [
       { title: 'Stepsisters sunset walk', meta: 'Free community event', image: '1491438590914-bc09fcaaf77a', url: '/bestie#stepsisters' },
-      { title: 'Swipe for a bestie', meta: 'Members · connect on Instagram', image: '1555817129-2fa6b81bd8e5', members: true },
     ],
   },
 ];

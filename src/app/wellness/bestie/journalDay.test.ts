@@ -17,12 +17,12 @@ describe('journalDay', () => {
     expect(journalDay(today, 2, true, { done: 2, total: 3 }).note).toBe('2 of 3 done today.');
   });
 
-  it('locks a future day for a visitor, with the waitlist', () => {
-    expect(journalDay(today, 3, false, null)).toMatchObject({ locked: true, tag: 'Tomorrow', lockedTitle: 'Thursday is for members', showWaitlist: true });
+  it('locks a future day for a visitor, with Join', () => {
+    expect(journalDay(today, 3, false, null)).toMatchObject({ locked: true, tag: 'Tomorrow', lockedTitle: 'Thursday is coming', showJoin: true });
   });
 
-  it('locks a future day for a member, without the waitlist', () => {
-    expect(journalDay(today, 3, true, null)).toMatchObject({ locked: true, lockedTitle: 'Thursday is coming', showWaitlist: false });
+  it('locks a future day for a member, without Join', () => {
+    expect(journalDay(today, 3, true, null)).toMatchObject({ locked: true, lockedTitle: 'Thursday is coming', showJoin: false });
   });
 
   it('tells a visitor when nothing was ticked on this device on a past day', () => {

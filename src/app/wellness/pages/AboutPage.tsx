@@ -65,8 +65,8 @@ export default function AboutPage() {
       <section className="mx-auto max-w-[1240px] px-5 py-20 text-center md:px-10 lg:py-32">
         <h2 className="mx-auto max-w-2xl text-[38px] sm:text-[52px]">Come rise with us.</h2>
         <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
-          <PillLink to="/plan/inputs" arrow onClick={() => ctaClick('Join the waitlist', 'about')}>
-            Join the waitlist
+          <PillLink to="/join" arrow onClick={() => ctaClick('Join free', 'about')}>
+            Join free
           </PillLink>
           <InstagramLink location="about" />
         </div>

@@ -5,7 +5,7 @@ import { ArrowRight, Check, Coffee, Footprints, HeartHandshake, Salad, type Luci
 import { cx, unsplash } from '../components/ui';
 import { withUtm } from '../analytics/utm';
 import type { PillarKey } from './picks';
-import { JOIN_PATH, onWaitlist } from './state';
+import { JOIN_PATH } from '../join/redirect';
 import { ctaClick } from '../analytics/track';
 
 export { cx };
@@ -55,18 +55,8 @@ export function PillLink({ to, children, tone = 'plum', size = 'lg', className, 
   );
 }
 
-/**
- * "Join the waitlist" button. Joining happens on the free day sign-up, so it
- * opens the planner. Once this device has signed up it shows a quiet
- * "You're on the waitlist" instead.
- */
-export function WaitlistLink({ source, tone = 'plum', size = 'lg', className, label = 'Join the waitlist' }: Omit<BtnProps, 'children' | 'onClick'> & { source: string; label?: string }) {
-  if (onWaitlist())
-    return (
-      <span className={cx(btnClass(tone, size), 'pointer-events-none opacity-80', className)}>
-        <Check className="h-4 w-4" strokeWidth={2} /> You’re on the waitlist
-      </span>
-    );
+/** "Join free" button: every Join call to action opens /join (GLOSSARY: Join). */
+export function JoinLink({ source, tone = 'plum', size = 'lg', className, label = 'Join free' }: Omit<BtnProps, 'children' | 'onClick'> & { source: string; label?: string }) {
   return (
     <PillLink to={JOIN_PATH} tone={tone} size={size} className={className} onClick={() => ctaClick(label, source)}>
       {label}

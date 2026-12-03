@@ -46,7 +46,6 @@ export function SiteFooter({ onCookieSettings }: { onCookieSettings: () => void 
         <div className="mt-8 grid grid-cols-2 gap-x-6">
           <ul>
             <li><Link to={withUtm('/plan/inputs')} className={link}>Plan my day</Link></li>
-            <li><Link to={withUtm('/membership')} className={link}>Membership</Link></li>
             <li><Link to={withUtm(JOIN_PATH)} className={link}>Join</Link></li>
             <li><Link to="/bestie#stepsisters" className={link}>Stepsisters</Link></li>
             <li><Link to="/podcast" className={link}>Tea for Two</Link></li>

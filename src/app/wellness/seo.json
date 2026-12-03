@@ -23,13 +23,6 @@
       "h1": "Tea for Two podcast",
       "text": ["Tea for Two with Renee and Amanda: honest conversations between friends about building a life in the UAE: growth, wellness, and the highs and lows of change.", "Listen on Spotify and YouTube, or browse every episode here."]
     },
-    "/membership": {
-      "title": "Bestie membership: your week, planned · ORIRI",
-      "description": "Bestie membership remembers your patterns, plans your week ahead, finds you a bestie near you and gives you priority places at Stepsisters events in Dubai.",
-      "index": true,
-      "h1": "Bestie, every day",
-      "text": ["Remembers your patterns and behaviour.", "Plans your week ahead.", "Swipe for a bestie near you.", "Priority places at Stepsisters events.", "The membership waitlist is open."]
-    },
     "/bestie": {
       "title": "Find your people in Dubai · Bestie community by ORIRI",
       "description": "The Bestie community: women in Dubai who move, eat well and show up for each other. Everyone can join for free.",
@@ -38,11 +31,11 @@
       "text": ["Women in Dubai who move, eat well and show up for each other. Everyone can join for free."]
     },
     "/pilot": {
-      "title": "Join the waitlist · Wellness Bestie by ORIRI",
-      "description": "Join the Wellness Bestie waitlist and be first to get a wellness planner that learns what works for you.",
-      "index": true,
-      "h1": "Join the waitlist",
-      "text": ["Be first to get Bestie membership: a wellness planner in Dubai that learns what works for you."]
+      "title": "Join Oriri free · Wellness Bestie by ORIRI",
+      "description": "Join Oriri free. Check in each morning and Bestie plans your day around your energy, time and budget.",
+      "index": false,
+      "h1": "Join Oriri free",
+      "text": ["Check in each morning and Bestie plans your day around your energy, time and budget. No card needed."]
     },
     "/about": {
       "title": "About ORIRI · Wellness Bestie and Tea for Two",

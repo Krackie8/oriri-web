@@ -6,7 +6,6 @@ import HomeScreen from './bestie/HomeScreen';
 import InputScreen from './bestie/InputScreen';
 import DayScreen from './bestie/DayScreen';
 import JoinScreen from './join/JoinScreen';
-import MembershipScreen from './bestie/MembershipScreen';
 import AboutPage from './pages/AboutPage';
 import PrivacyPage from './pages/PrivacyPage';
 import ShopPage from './pages/ShopPage';
@@ -26,10 +25,10 @@ type SeoPage = { title: string; description: string; index: boolean };
 const SEO_PAGES = seo.pages as Record<string, SeoPage>;
 
 /** Title, description, canonical and robots for the current page (same data the build bakes into each page's HTML). */
-/** The old waitlist form. Joining now happens on the free day sign-up, so old links (with their UTMs) open the planner. */
+/** Old links (the waitlist form, the membership preview) open Join, keeping their UTMs (#82). */
 function JoinRedirect() {
   const { search } = useLocation();
-  return <Navigate to={`/plan/inputs${search}`} replace />;
+  return <Navigate to={`/join${search}`} replace />;
 }
 
 function applySeo(path: string) {
@@ -136,7 +135,7 @@ export default function WellnessSite() {
           <Route path="/plan/inputs" element={<InputScreen />} />
           <Route path="/plan/day" element={<DayScreen />} />
           <Route path="/join" element={<JoinScreen />} />
-          <Route path="/membership" element={<MembershipScreen />} />
+          <Route path="/membership" element={<JoinRedirect />} />
           <Route path="/bestie" element={<BestiePage />} />
           <Route path="/pilot" element={<JoinRedirect />} />
           {/* Old podcast-app community page: Stepsisters now lives on the Bestie community page */}
