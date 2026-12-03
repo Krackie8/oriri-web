@@ -60,16 +60,6 @@ export const REMINDER_ASK = {
   after: 'You can change this any time in your Profile.',
 } as const
 
-export const INSTALL_GUIDE = {
-  title: 'Add Oriri to your Home Screen',
-  steps: [
-    'Tap the Share button at the bottom of Safari.',
-    'Tap Add to Home Screen, then Add.',
-    'Open Oriri from your Home Screen, sign in, and turn on your morning reminder.',
-  ],
-  why: 'On iPhone, reminders only work from the Home Screen.',
-} as const
-
 export const REMINDER_SWITCH = {
   title: 'Morning reminder',
   line: 'A line from Ren at 7:30 am on this phone.',
