@@ -139,7 +139,7 @@ export default function WellnessSite() {
           <Route path="/membership" element={<JoinRedirect />} />
           <Route path="/bestie" element={<BestiePage />} />
           <Route path="/pilot" element={<JoinRedirect />} />
-          {/* Old podcast-app community page: Stepsisters now lives on the Bestie community page */}
+          {/* Old podcast-app community page: Stepsisters lives on Home */}
           <Route path="/community" element={<Navigate to={MEETUPS_PATH} replace />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/shop" element={<ShopPage />} />

@@ -9,10 +9,12 @@ import { Home, Mic, ShoppingBag, Sparkles, UserRound } from 'lucide-react';
  */
 export type Tab = 'home' | 'podcast' | 'bestie' | 'shop' | 'profile';
 
+const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`);
+
 export function currentTab(pathname: string): Tab {
   if (pathname.startsWith('/episode') || pathname.startsWith('/podcast')) return 'podcast';
   if (pathname.startsWith('/shop') || pathname.startsWith('/store')) return 'shop';
-  if (pathname.startsWith('/bestie') || pathname.startsWith('/plan')) return 'bestie';
+  if (under(pathname, '/bestie') || under(pathname, '/plan')) return 'bestie';
   if (pathname.startsWith('/profile')) return 'profile';
   return 'home';
 }

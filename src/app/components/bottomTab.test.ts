@@ -11,5 +11,7 @@ describe('currentTab', () => {
     expect(currentTab('/shop')).toBe('shop')
     expect(currentTab('/profile')).toBe('profile')
     expect(currentTab('/about')).toBe('home')
+    expect(currentTab('/planet')).toBe('home')
+    expect(currentTab('/bestiary')).toBe('home')
   })
 })

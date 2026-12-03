@@ -1,6 +1,6 @@
 /** 1 · Homepage, check-in first: hero, Ren's note, how it works, her favourites, upcoming meetups, then a closing call to plan your day. */
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
@@ -412,6 +412,30 @@ function HowItWorks() {
 /** Stepsisters: upcoming walks and events, always shown so /#stepsisters has somewhere to land (events load async). */
 function Stepsisters({ rows }: { rows: EventRow[] | null }) {
   const hasRows = !!rows && rows.length > 0;
+  const { hash, search } = useLocation();
+  const loaded = rows !== null;
+  const moved = useRef(false);
+  // /#stepsisters: the page's one scroll fires before the events and Directory settle and push this section down, so
+  // land on it again once they have. Not for ?event= (that row scrolls itself), and not once she has scrolled.
+  const wantsScroll = hash === '#stepsisters' && !new URLSearchParams(search).has('event');
+  useEffect(() => {
+    if (!wantsScroll) return;
+    moved.current = false;
+    const stop = () => {
+      moved.current = true;
+    };
+    const evs = ['wheel', 'touchmove', 'keydown', 'mousedown'] as const;
+    evs.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    return () => evs.forEach((e) => window.removeEventListener(e, stop));
+  }, [wantsScroll]);
+  useEffect(() => {
+    if (!wantsScroll || !loaded) return;
+    const land = () => {
+      if (!moved.current) document.getElementById('stepsisters')?.scrollIntoView({ block: 'start' });
+    };
+    const ts = [setTimeout(land, 200), setTimeout(land, 900)];
+    return () => ts.forEach(clearTimeout);
+  }, [wantsScroll, loaded]);
   return (
     <section id="stepsisters" className="scroll-mt-24">
       <Screen className="pt-14">

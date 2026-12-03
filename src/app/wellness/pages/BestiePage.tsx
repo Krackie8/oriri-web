@@ -3,7 +3,6 @@
  * it, everyone else starts the check-in, with the tab bar still showing. Old meetup links
  * (/bestie#stepsisters, /bestie?event=<id>) go to the Stepsisters section on Home.
  */
-import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import InputScreen from '../bestie/InputScreen';
 import { meetupForward } from '../bestie/meetupLinks';

@@ -72,6 +72,11 @@ describe('backTarget', () => {
     expect(backTarget(2, true)).toBe('prev')
     expect(backTarget(1, false)).toBe('prev')
   })
+  it('has no Back on the first step of the Bestie tab, except when checking in again', () => {
+    expect(backTarget(0, false, true)).toBeNull()
+    expect(backTarget(0, true, true)).toBe('/plan/day')
+    expect(backTarget(1, false, true)).toBe('prev')
+  })
 })
 
 describe('filterAreas', () => {
