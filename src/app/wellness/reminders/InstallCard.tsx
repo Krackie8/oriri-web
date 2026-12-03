@@ -10,12 +10,12 @@
 import React, { useId, useState } from 'react';
 import { btnClass, Card, PillButton } from '../bestie/kit';
 import { INSTALL_CARD, IOS_STEPS, installMode, type InstallEnv, type InstallMode } from './installView';
-import { useInstallPrompt } from './installPrompt';
+import { readInstalled, useInstallPrompt } from './installPrompt';
 import { IOS_PICTURES } from './installPictures';
 import { isStandalone } from './pushBrowser';
 import { REMINDER_ASK } from './reminderView';
 
-type Env = Omit<InstallEnv, 'canPrompt'>;
+type Env = Omit<InstallEnv, 'canPrompt' | 'installed'>;
 
 function readEnv(): Env {
   if (typeof navigator === 'undefined') return { userAgent: '', maxTouchPoints: 0, standalone: true };
@@ -29,6 +29,7 @@ const statusClass = 'mt-3 text-[15px] text-wb-soft';
 export function InstallCard({ className, bare, onLater }: { className?: string; bare?: boolean; onLater?: () => void }) {
   const { canPrompt, promptInstall } = useInstallPrompt();
   const [env] = useState(readEnv);
+  const [remembered] = useState(readInstalled);
   // Once Chrome's dialog is used the kept prompt is gone, so canPrompt turns false. After an
   // install the card stays in 'prompt' mode to show what to do next; otherwise it falls back.
   const [installed, setInstalled] = useState(false);
@@ -37,7 +38,7 @@ export function InstallCard({ className, bare, onLater }: { className?: string; 
   const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
   const guideId = useId();
 
-  const mode: InstallMode = installed ? 'prompt' : installMode({ ...env, canPrompt });
+  const mode: InstallMode = installed ? 'prompt' : installMode({ ...env, canPrompt, installed: remembered });
   if (mode === 'hidden') return null;
 
   const install = async () => {
@@ -100,7 +101,7 @@ export function InstallCard({ className, bare, onLater }: { className?: string; 
             {later}
           </div>
         )}
-        <div role="status">{installed && <p className={statusClass}>{INSTALL_CARD.after}</p>}</div>
+        <div role="status">{installed && <p className={statusClass}>{INSTALL_CARD.afterAndroid}</p>}</div>
       </>
     );
   } else if (mode === 'android-manual') {
@@ -109,7 +110,7 @@ export function InstallCard({ className, bare, onLater }: { className?: string; 
         <p className={titleClass}>{INSTALL_CARD.title}</p>
         <p className={lineClass}>{INSTALL_CARD.line}</p>
         <p className="mt-3 text-[16px] text-wb-ink">{INSTALL_CARD.androidManual}</p>
-        <p className="mt-2 text-[16px] text-wb-soft">{INSTALL_CARD.after}</p>
+        <p className="mt-2 text-[16px] text-wb-soft">{INSTALL_CARD.afterAndroid}</p>
         {later && <div className="mt-4">{later}</div>}
       </>
     );

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { INSTALL_DONE_KEY } from './installView'
 import { canPromptNow, catchInstallPrompt, promptInstall, resetForTest } from './installPrompt'
 
 function fakeInstallEvent() {
@@ -22,7 +23,42 @@ function fire(win: EventTarget, type: string, extra: object = {}) {
 }
 
 describe('installPrompt', () => {
-  beforeEach(() => resetForTest())
+  const store = new Map<string, string>()
+  beforeEach(() => {
+    resetForTest()
+    store.clear()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('remembers the install after appinstalled', () => {
+    const win = setup()
+    fire(win, 'appinstalled')
+    expect(store.get(INSTALL_DONE_KEY)).toBe('1')
+  })
+
+  it('remembers the install when promptInstall resolves accepted', async () => {
+    const win = setup()
+    fire(win, 'beforeinstallprompt', fakeInstallEvent())
+    await promptInstall()
+    expect(store.get(INSTALL_DONE_KEY)).toBe('1')
+  })
+
+  it('does not remember a dismissed prompt', async () => {
+    const win = setup()
+    fire(win, 'beforeinstallprompt', { ...fakeInstallEvent(), userChoice: Promise.resolve({ outcome: 'dismissed' as const }) })
+    await promptInstall()
+    expect(store.has(INSTALL_DONE_KEY)).toBe(false)
+  })
+
+  it('still works when storage throws', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('x') }, setItem: () => { throw new Error('x') } })
+    const win = setup()
+    expect(() => fire(win, 'appinstalled')).not.toThrow()
+  })
 
   it('is unavailable before any event', async () => {
     setup()

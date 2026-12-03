@@ -7,7 +7,11 @@ export interface InstallEnv {
   maxTouchPoints: number
   standalone: boolean
   canPrompt: boolean
+  /** An Android install was remembered on this phone. An iPhone has no install event, so it never sets this. */
+  installed: boolean
 }
+
+export const INSTALL_DONE_KEY = 'oriri.install.done'
 
 const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|musical_ly|BytedanceWebview|TikTok|Snapchat|LinkedInApp/
 
@@ -18,7 +22,7 @@ export const installMode = (e: InstallEnv): InstallMode => {
   if (inAppBrowser(e.userAgent)) return 'in-app'
   if (isIos(e.userAgent, e.maxTouchPoints)) return 'ios-guide'
   // Only Android phones get Chrome's dialog: desktop Chrome and Edge offer it too, but the card hides on computers.
-  if (/Android/.test(e.userAgent)) return e.canPrompt ? 'prompt' : 'android-manual'
+  if (/Android/.test(e.userAgent)) return e.installed ? 'hidden' : e.canPrompt ? 'prompt' : 'android-manual'
   return 'hidden'
 }
 
@@ -32,6 +36,7 @@ export const INSTALL_CARD = {
   inAppLine: 'This app’s browser can’t add Oriri to your Home Screen. Open this page in Safari or Chrome, then tap Add to Home Screen.',
   copy: 'Copy link',
   copied: 'Link copied. Paste it into Safari or Chrome.',
+  afterAndroid: 'Then open Oriri from your Home Screen.',
   after: 'Then open Oriri from your Home Screen and sign in with the code from your email.',
 } as const
 

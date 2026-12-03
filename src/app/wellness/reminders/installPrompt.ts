@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { INSTALL_DONE_KEY } from './installView'
 
 // Chrome fires `beforeinstallprompt` once, early. We keep the event so the install
 // card can show Chrome's real install dialog later, when the user taps the button.
@@ -19,6 +20,22 @@ function setKept(next: InstallPromptEvent | null) {
   listeners.forEach((l) => l())
 }
 
+function rememberInstall() {
+  try {
+    localStorage.setItem(INSTALL_DONE_KEY, '1')
+  } catch {
+    // Private mode can throw; the card just keeps showing.
+  }
+}
+
+export function readInstalled(): boolean {
+  try {
+    return localStorage.getItem(INSTALL_DONE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 export function catchInstallPrompt(target: Window = window): void {
   detach?.()
 
@@ -26,19 +43,16 @@ export function catchInstallPrompt(target: Window = window): void {
     e.preventDefault()
     setKept(e as InstallPromptEvent)
   }
-  const onInstalled = () => setKept(null)
+  const onInstalled = () => {
+    rememberInstall()
+    setKept(null)
+  }
 
   target.addEventListener('beforeinstallprompt', onPrompt)
   target.addEventListener('appinstalled', onInstalled)
   detach = () => {
     target.removeEventListener('beforeinstallprompt', onPrompt)
     target.removeEventListener('appinstalled', onInstalled)
-  }
-
-  // Older Chrome only offers install when a service worker is registered. sw.js has no
-  // fetch handler and caches nothing, so this is safe.
-  if ('BeforeInstallPromptEvent' in target && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
   }
 }
 
@@ -53,6 +67,7 @@ export async function promptInstall(): Promise<InstallPromptResult> {
   setKept(null)
   await event.prompt()
   const { outcome } = await event.userChoice
+  if (outcome === 'accepted') rememberInstall()
   return outcome
 }
 

@@ -8,9 +8,16 @@ const ANDROID_CHROME = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537
 const IPAD_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
 const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
 
-const base = { maxTouchPoints: 0, standalone: false, canPrompt: false }
+const base = { maxTouchPoints: 0, standalone: false, canPrompt: false, installed: false }
 
 describe('installMode', () => {
+  it('hides on Android once an install is remembered, prompt or not', () => {
+    expect(installMode({ ...base, userAgent: ANDROID_CHROME, installed: true, canPrompt: true })).toBe('hidden')
+    expect(installMode({ ...base, userAgent: ANDROID_CHROME, installed: true, canPrompt: false })).toBe('hidden')
+  })
+  it('keeps guiding iPhone Safari even when the install flag is set', () => {
+    expect(installMode({ ...base, userAgent: IPHONE_SAFARI, installed: true })).toBe('ios-guide')
+  })
   it('guides iPhone Safari', () => {
     expect(installMode({ ...base, userAgent: IPHONE_SAFARI })).toBe('ios-guide')
   })
