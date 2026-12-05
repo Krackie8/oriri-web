@@ -11,6 +11,10 @@ import { MEMBERS_LIST_SQL, MEMBER_DETAIL_SQL } from './membersQuery.ts'
 import { TEAM_LIST_SQL, TEAM_GRANT_SQL, TEAM_REMOVE_SQL, TEAM_CHANGES_SQL } from './teamQuery.ts'
 import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams, activityParams, eventParams, contentParams, undoParams, decideResultFrom, undoFromJson, UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom } from './catalogueQuery.ts'
 import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
+import {
+  INTAKE_ADD_SQL, REMOVE_SQL, TRUSTED_SQL, INTAKE_COUNTS_SQL, INTAKE_RECENT_SQL, SLUGS_SQL, SET_SLUG_SQL,
+  intakeResultFrom, removeResultFrom, trustedFrom, countsFrom, recentFrom, slugsFrom,
+} from './catalogueIntake.ts'
 import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
 import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
 import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, INTAKE_FOR_FIND_SQL, REQUEUE_CAPPED_SQL, precheckFrom, intakeForFindFrom, writeResultFrom } from './sweepFinds.ts'
@@ -201,6 +205,18 @@ const app = createAdminApp({
     review: async () => (await asServiceRole(REVIEW_SQL, []))[0]?.result ?? null,
     placeCard: async (id) => (await asServiceRole(PLACE_CARD_SQL, [id]))[0]?.result ?? null,
     latestRun: async () => (await asServiceRole(LATEST_RUN_SQL, []))[0]?.result ?? null,
+  },
+  // Ren's intake: her links, the trusted lane's places, removals and the slug switches (catalogueIntake.ts).
+  catalogueIntake: {
+    add: async (by, website, area, note) =>
+      intakeResultFrom((await asServiceRole(INTAKE_ADD_SQL, [by, website, area, note]))[0]?.result),
+    trusted: async (days) => trustedFrom(await asServiceRole(TRUSTED_SQL, [days])),
+    remove: async (actor, placeId, reason, note) =>
+      removeResultFrom((await asServiceRole(REMOVE_SQL, [actor, placeId, reason, note]))[0]?.result),
+    counts: async () => countsFrom(await asServiceRole(INTAKE_COUNTS_SQL, [])),
+    recent: async () => recentFrom(await asServiceRole(INTAKE_RECENT_SQL, [])),
+    slugs: async () => slugsFrom(await asServiceRole(SLUGS_SQL, [])),
+    setSlug: async (slug, on) => (await asServiceRole(SET_SLUG_SQL, [slug, on])).length > 0,
   },
   // The Saturday sweep door: only the weekly cloud task calls it, with SWEEP_TOKEN (sweepAuth.ts).
   sweep: {
