@@ -70,4 +70,163 @@ select pg_temp.check(not has_function_privilege('anon', 'bestie.area_for(numeric
   and not has_function_privilege('authenticated', 'bestie.area_for(numeric, numeric)', 'execute')
   and has_function_privilege('service_role', 'bestie.area_for(numeric, numeric)', 'execute'), 'only service_role can call area_for');
 
+
+-- ===== Task 2: the queue functions =====
+-- Everything below runs in one transaction that is rolled back, so later test files see the same database as before.
+begin;
+reset role;
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000f2a01', 'q1@example.test'), ('00000000-0000-0000-0000-0000000f2a02', 'q2@example.test'),
+  ('00000000-0000-0000-0000-0000000f2a03', 'q3@example.test'), ('00000000-0000-0000-0000-0000000f2a04', 'q4@example.test');
+insert into bestie.members (id, home_area, adult_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000f2a01', 'Town Square', now()), ('00000000-0000-0000-0000-0000000f2a02', 'Town Square', now()),
+  ('00000000-0000-0000-0000-0000000f2a03', 'Town Square', now()), ('00000000-0000-0000-0000-0000000f2a04', 'Town Square', now());
+set role service_role;
+-- Task 1's rows above would otherwise be taken too.
+update bestie.catalogue_intake set state = 'done', updated_at = now();
+insert into bestie.catalogue_runs (id, model) values
+  ('00000000-0000-0000-0000-0000000f2c01', 'test-model'), ('00000000-0000-0000-0000-0000000f2c02', 'test-model');
+
+-- host_of and normalise_name
+select pg_temp.check(bestie.host_of('https://www.karmayoga.ae/classes') = 'karmayoga.ae'
+  and bestie.host_of('http://karmayoga.ae') = 'karmayoga.ae' and bestie.host_of('https://Studio.Example.test:8443/x?y#z') = 'studio.example.test',
+  'host_of: scheme, www, port, path and case do not matter');
+select pg_temp.check(bestie.host_of('karmayoga.ae') is null and bestie.host_of(null) is null, 'host_of: no scheme, no host');
+-- The twin of normaliseName in supabase/functions/admin/sweepRuns.ts (its outputs, worked by hand from the TS).
+select pg_temp.check(bestie.normalise_name('Karma Yoga & Spa!') = 'karma yoga spa', 'normalise_name: "Karma Yoga & Spa!" is "karma yoga spa", as in TS');
+select pg_temp.check(bestie.normalise_name('  The   Hot-Yoga  Studio, Dubai ') = 'the hotyoga studio', 'normalise_name: punctuation goes, spaces collapse, the word dubai goes');
+select pg_temp.check(bestie.normalise_name('!!!') = '', 'normalise_name: nothing left is the empty string');
+
+-- intake_upsert_overture
+select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-t2-1", "name": "Marina Flow", "website": "https://marinaflow.example.test/", "lat": 25.08, "lng": 55.14, "category": "yoga_studio", "confidence": 0.8}
+]}$j$) = 1, 'a new Overture place is inserted (1)');
+select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-t2-1", "name": "Marina Flow Studio", "website": "https://marinaflow.example.test/", "lat": 25.08, "lng": 55.14, "category": "yoga_studio", "confidence": 0.9}
+]}$j$) = 0, 'the same overtureId again inserts nothing');
+select pg_temp.check((select count(*) = 1 and min(name) = 'Marina Flow Studio' and min(area) = 'Dubai Marina' and min(priority) = 3
+  from bestie.catalogue_intake where overture_id = 'ov-t2-1'), 'it leaves one row, updated, with area_for''s area and priority 3');
+update bestie.catalogue_intake set state = 'dropped', outcome = 'test', updated_at = now() where overture_id = 'ov-t2-1';
+select bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-t2-1", "name": "Renamed", "website": "https://marinaflow.example.test/", "lat": 25.08, "lng": 55.14, "category": "yoga_studio", "confidence": 0.9}
+]}$j$);
+select pg_temp.check((select state = 'dropped' and name = 'Marina Flow Studio' from bestie.catalogue_intake where overture_id = 'ov-t2-1'),
+  'a row that is not queued is never touched');
+insert into bestie.places (source, source_id, name, status, website) values ('google', 'q-known', 'Known Gym', 'approved', 'https://www.knowngym.example.test/home');
+select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-t2-2", "name": "Known Gym", "website": "https://knowngym.example.test", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.9},
+  {"overtureId": "ov-t2-3", "name": "Twin A", "website": "https://twin.example.test/a", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.9},
+  {"overtureId": "ov-t2-4", "name": "Twin B", "website": "https://www.twin.example.test/b", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.9},
+  {"overtureId": "ov-t2-5", "name": "Low", "website": "https://low.example.test", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.4},
+  {"overtureId": "ov-t2-6", "name": "Plain", "website": "http://plain.example.test", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.9}
+]}$j$) = 1, 'a host already on a place or a queued row, confidence under 0.5 and a non-https site are skipped (1 of 5)');
+select pg_temp.raises($q$select bestie.intake_upsert_overture(jsonb_build_object('places',
+  (select jsonb_agg(jsonb_build_object('overtureId', 'ov-many-' || g)) from generate_series(1, 501) g)))$q$, '22023', 'more than 500 places is refused');
+
+-- intake_add
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://www.karmayoga.ae/classes', 'Jumeirah', null, 'Lovely') = 'queued', 'a Ren link is queued');
+select pg_temp.check((select priority = 1 from bestie.catalogue_intake where route = 'ren' and website = 'https://www.karmayoga.ae/classes'), 'at priority 1');
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://karmayoga.ae', null, null, null) = 'duplicate', 'the same host queued again is a duplicate');
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://knowngym.example.test/x', null, null, null) = 'duplicate', 'a host already on a place is a duplicate');
+select pg_temp.check(bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'One', 'https://m-one.example.test', 'Town Square', 'move', null) = 'queued'
+  and bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'Two', 'https://m-two.example.test', 'Town Square', 'meal', null) = 'queued'
+  and bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'Three', 'https://m-three.example.test', 'Town Square', 'move', null) = 'queued',
+  'a Member queues three suggestions in a day');
+select pg_temp.check(bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'Four', 'https://m-four.example.test', 'Town Square', 'move', null) = 'tooMany',
+  'the fourth that day is tooMany');
+select pg_temp.check((select count(*) = 3 and min(priority) = 2 and max(priority) = 2 from bestie.catalogue_intake where submitted_by = '00000000-0000-0000-0000-0000000f2a01'),
+  'three member rows at priority 2, none for the refused one');
+update bestie.catalogue_intake set created_at = now() - interval '1 day' where submitted_by = '00000000-0000-0000-0000-0000000f2a01';
+select pg_temp.check(bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'Four', 'https://m-four.example.test', 'Town Square', 'move', null) = 'queued',
+  'yesterday''s suggestions do not count today');
+select pg_temp.raises($q$select bestie.intake_add('overture', null, 'X', 'https://x.example.test', null, null, null)$q$, '22023', 'intake_add takes only ren and member');
+
+-- intake_take: order, then matching
+update bestie.catalogue_intake set state = 'done', updated_at = now() where state = 'queued';
+insert into bestie.catalogue_intake (route, priority, name, website, lat, lng, overture_id, overture_category, overture_confidence, area, created_at) values
+  ('overture', 3, 'Ov Early Other', 'https://ov-early.example.test', 25.22, 55.42, 'ov-t2-o1', 'gym', 0.9, 'Mirdif', now() - interval '3 hours'),
+  ('overture', 3, 'Ov Late Member Area', 'https://ov-late.example.test', 25.015, 55.29, 'ov-t2-o2', 'gym', 0.9, 'Town Square', now() - interval '1 hour');
+insert into bestie.catalogue_intake (route, priority, name, website, submitted_by, created_at) values
+  ('member', 2, 'Member Pick', 'https://member-pick.example.test', '00000000-0000-0000-0000-0000000f2a02', now() - interval '4 hours');
+insert into bestie.catalogue_intake (route, priority, name, website, created_at) values
+  ('ren', 1, 'Ren Pick', 'https://ren-pick.example.test', now() - interval '2 hours');
+create temp table took as select * from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 10);
+select pg_temp.check((select array_agg(name order by ord) from (select name, row_number() over () as ord from took) t)
+  = array['Ren Pick', 'Member Pick', 'Ov Late Member Area', 'Ov Early Other'],
+  'intake_take: ren, then member, then overture, Member areas first');
+select pg_temp.check((select bool_and(state = 'taken' and taken_by_run = '00000000-0000-0000-0000-0000000f2c01') from bestie.catalogue_intake where id in (select id from took)),
+  'the rows taken are marked taken by the run');
+select pg_temp.check(not exists (select 1 from bestie.intake_take('00000000-0000-0000-0000-0000000f2c02', 10)), 'a second run finds nothing left');
+
+-- intake_drop
+select pg_temp.check(bestie.intake_drop('00000000-0000-0000-0000-0000000f2c02', (select id from took where name = 'Ren Pick'), 'no own website') = 'notTaken',
+  'dropping from the wrong run is notTaken');
+select pg_temp.check(bestie.intake_drop('00000000-0000-0000-0000-0000000f2c01', (select id from took where name = 'Ren Pick'), 'no own website') = 'dropped',
+  'dropping from its run is dropped');
+select pg_temp.check((select state = 'dropped' and outcome = 'no own website' from bestie.catalogue_intake where name = 'Ren Pick'), 'with the reason as its outcome');
+select pg_temp.check(bestie.intake_drop('00000000-0000-0000-0000-0000000f2c01', (select id from took where name = 'Ren Pick'), 'again') = 'notTaken',
+  'a dropped row cannot be dropped again');
+select pg_temp.raises($q$select bestie.intake_drop('00000000-0000-0000-0000-0000000f2c01', (select id from took where name = 'Member Pick'), '')$q$,
+  '22023', 'an empty reason is refused');
+select pg_temp.raises($q$select bestie.intake_drop('00000000-0000-0000-0000-0000000f2c01', (select id from took where name = 'Member Pick'), repeat('x', 201))$q$,
+  '22023', 'a reason over 200 characters is refused');
+
+-- intake_outcome
+select bestie.intake_outcome((select id from took where name = 'Member Pick'), 'pending');
+select pg_temp.check((select state = 'done' and outcome = 'pending' from bestie.catalogue_intake where name = 'Member Pick'), 'intake_outcome sets done and the outcome');
+
+-- A stale taken row comes back
+update bestie.catalogue_intake set state = 'done', updated_at = now() where state in ('queued', 'taken');
+insert into bestie.catalogue_intake (route, priority, name, website, state, taken_by_run, tries, updated_at) values
+  ('ren', 1, 'Stale Once', 'https://stale-once.example.test', 'taken', '00000000-0000-0000-0000-0000000f2c01', 0, now() - interval '7 hours'),
+  ('ren', 1, 'Stale Thrice', 'https://stale-thrice.example.test', 'taken', '00000000-0000-0000-0000-0000000f2c01', 2, now() - interval '7 hours'),
+  ('ren', 1, 'Fresh Taken', 'https://fresh-taken.example.test', 'taken', '00000000-0000-0000-0000-0000000f2c01', 0, now() - interval '5 hours');
+select count(*) from bestie.intake_take('00000000-0000-0000-0000-0000000f2c02', 10);
+select pg_temp.check((select tries = 1 and state = 'taken' and taken_by_run = '00000000-0000-0000-0000-0000000f2c02' from bestie.catalogue_intake where name = 'Stale Once'),
+  'a row taken for over 6 hours comes back with tries = 1 (and the next run takes it)');
+select pg_temp.check((select tries = 3 and state = 'failed' from bestie.catalogue_intake where name = 'Stale Thrice'), 'a row at 3 tries goes to failed');
+select pg_temp.check((select tries = 0 and state = 'taken' and taken_by_run = '00000000-0000-0000-0000-0000000f2c01' from bestie.catalogue_intake where name = 'Fresh Taken'),
+  'a row taken under 6 hours ago is left alone');
+
+-- intake_match_overture, through intake_take
+update bestie.catalogue_intake set state = 'done', updated_at = now() where state in ('queued', 'taken');
+insert into bestie.catalogue_intake (route, priority, name, website, lat, lng, overture_id, overture_category, overture_confidence, area) values
+  ('overture', 3, 'Karma Yoga', 'https://karmayoga.ae', 25.21, 55.25, 'ov-karma', 'yoga_studio', 0.9, 'Jumeirah');
+insert into bestie.catalogue_intake (route, priority, name, website, area) values
+  ('ren', 1, null, 'https://www.karmayoga.ae/classes', 'Jumeirah');
+create temp table took2 as select * from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 1);
+select pg_temp.check((select count(*) = 1 and min(overture_id) = 'ov-karma' and min(lat) = 25.21 and min(lng) = 55.25 and min(overture_category) = 'yoga_studio'
+  from took2 where route = 'ren'), 'a Ren link matches the Overture row by host and intake_take returns it with Overture''s id, position and category');
+select pg_temp.check((select state = 'done' and outcome = 'merged' from bestie.catalogue_intake where route = 'overture' and overture_id = 'ov-karma'),
+  'the Overture row it matched is done and merged');
+select pg_temp.check(not exists (select 1 from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 10)), 'and is never taken');
+-- By name near the area centre when the host differs.
+insert into bestie.catalogue_intake (route, priority, name, website, lat, lng, overture_id, overture_category, overture_confidence, area) values
+  ('overture', 3, 'The Sound Room', 'https://soundroom-old.example.test', 25.0155, 55.2905, 'ov-sound', 'spa', 0.8, 'Town Square'),
+  ('overture', 3, 'Far Sound Room', 'https://far-sound.example.test', 25.22, 55.42, 'ov-far', 'spa', 0.8, 'Mirdif');
+insert into bestie.catalogue_intake (id, route, priority, name, website, area, submitted_by) values
+  ('00000000-0000-0000-0000-0000000f2d01', 'member', 2, 'the Sound Room!', 'https://thesoundroom.example.test', 'Town Square', '00000000-0000-0000-0000-0000000f2a03'),
+  ('00000000-0000-0000-0000-0000000f2d02', 'member', 2, 'Far Sound Room', 'https://far-other.example.test', 'Town Square', '00000000-0000-0000-0000-0000000f2a04');
+select pg_temp.check(bestie.intake_match_overture('00000000-0000-0000-0000-0000000f2d01'), 'a same-name Overture row within 1.5 km of the area centre matches');
+select pg_temp.check((select overture_id = 'ov-sound' and lat = 25.0155 from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f2d01'), 'and its id and position are copied');
+select pg_temp.check(not bestie.intake_match_overture('00000000-0000-0000-0000-0000000f2d02'), 'the same name over 1.5 km from the area centre does not match');
+select pg_temp.check((select overture_id is null and lat is null from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f2d02'), 'and nothing is copied');
+-- A place that already has an Overture id matches too.
+insert into bestie.places (source, source_id, name, status, website, lat, lng, overture_id)
+  values ('overture', 'ov-placed', 'Placed Spa', 'pending', 'http://www.placedspa.example.test/', 25.2, 55.26, 'ov-placed');
+insert into bestie.catalogue_intake (id, route, priority, name, website) values
+  ('00000000-0000-0000-0000-0000000f2d03', 'ren', 1, null, 'https://placedspa.example.test/book');
+select pg_temp.check(bestie.intake_match_overture('00000000-0000-0000-0000-0000000f2d03'), 'a place with an overture_id and the same host matches');
+select pg_temp.check((select overture_id = 'ov-placed' and lat = 25.2 from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f2d03'),
+  'and its id and position are copied');
+
+-- Locks
+select pg_temp.check(not exists (
+  select 1 from (values ('bestie.host_of(text)'), ('bestie.normalise_name(text)'), ('bestie.intake_upsert_overture(jsonb)'),
+    ('bestie.intake_add(text, uuid, text, text, text, text, text)'), ('bestie.intake_take(uuid, integer)'), ('bestie.intake_match_overture(uuid)'),
+    ('bestie.intake_drop(uuid, uuid, text)'), ('bestie.intake_outcome(uuid, text)')) f(sig)
+  where has_function_privilege('anon', f.sig, 'execute') or has_function_privilege('authenticated', f.sig, 'execute')
+    or not has_function_privilege('service_role', f.sig, 'execute')), 'only service_role can call the queue functions');
+rollback;
+
 do $$ begin raise notice 'CATALOGUE GROWTH TESTS PASSED'; end $$;
