@@ -47,7 +47,12 @@ Khairul's list has 17 sites, and Zomato makes 18 rows. Of the 17: 3 enabled, 11 
 
 ## What this means for the run
 
-- **Wellness places** come from `wellbeingvoice`. **Events** come from `platinumlist` and `happening`.
+- **Wellness places** come from `wellbeingvoice`. **Events: none for now** (see below).
+- **2026-12-05, the first scheduled run (`5708a531`):** 0 finds. The sweep stops reading `platinumlist` and `happening` and marks them `skipped`. Their verdicts above stand, and the door still accepts their hosts, so turning them back on needs only the README:
+  - Platinumlist answered the sweep's plain fetch with `403`. That is a block, and rule 1 forbids getting around it.
+  - Happening.ae lists events with no page of their own and mostly no price, so the door could take none of them (`noPrice`).
+  - The task tried only 4 Wellbeing Voice venues and then stopped. The README now has it read the whole directory and work through the venues until it reaches `MAX_FINDS`.
+  - **The Wellbeing Voice directory is small.** On 2026-12-05 a plain fetch of `/directory` gave 20 listings, and its category pages are filters over the same 20. Several are outside Dubai, and many are clinics or apps. The "131 Dubai places" above was not borne out. Once its few fits are in the Catalogue, the sweep will find little new each week. More place sources are the real fix.
 - **There is still no enabled place-to-eat source.** Every restaurant guide on the list forbids automated reading.
 - The first run (2026-11-30, `wellbeingvoice` only) found 0 places. Its directory pages listed only a few venues, and two fits were left out because their own sites showed no price.
 - Turning more sites on means reading their terms again and adding them above and in `ENABLED_SOURCE_HOSTS`.

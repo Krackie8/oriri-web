@@ -9,7 +9,7 @@ Spec: `docs/superpowers/specs/2026-11-28-saturday-sweep-design.md`. Which sites 
 - `$SWEEP_BASE`: the door's base URL, ending in `/admin/sweep`. Every call below is `$SWEEP_BASE/<route>`.
 - **The door's secret is not given to you.** The environment's network proxy adds `Authorization: Bearer <SWEEP_TOKEN>` to every request to the door's host. Send **no** `Authorization` header to `$SWEEP_BASE`. A 401 from the door means the proxy secret is missing or wrong: stop and report it. Never try to find, print or guess the token.
 - **Firecrawl** (for pages that need JavaScript) works the same way: the proxy adds its key to requests to `api.firecrawl.dev`, so send no `Authorization` header there either. A 401 from Firecrawl means its secret isn't set: carry on with plain fetches only, and count the pages you couldn't read as `failed`.
-- `MAX_FINDS`: the most finds to **add** this run. Default **30**. **For the first run set `MAX_FINDS=10`** (Khairul and Ren watch it before the schedule is switched on).
+- `MAX_FINDS`: the most finds to **add** this run: **30**. (The first run, by hand on 2026-11-30, used 10. That cap is over: if the environment still says 10, use 30.)
 
 ## The rules (never break these)
 
@@ -19,16 +19,16 @@ Spec: `docs/superpowers/specs/2026-11-28-saturday-sweep-design.md`. Which sites 
 4. **Facts only from listing sites:** the name, the area, the venue's website, an event's title, date and link. Copy no reviews, ratings, descriptions, photos or "best of" wording from a listing site. Write nothing in the listing site's words.
 5. **Prices, durations, dishes and "why it fits" signals come only from the venue's own website.** If the venue's site gives no price for an activity, leave that activity out.
 6. **Never invent a value.** If you don't know it, leave it out, or skip the find.
-7. **Stop on a stop.** The budgets and `MAX_FINDS` below are limits, not targets.
+7. **Stop on a stop, not before.** The budgets and `MAX_FINDS` below are ceilings: never go past one. But don't stop early either. Keep working through the candidates until you have `MAX_FINDS` added, you have run out of candidates, or a budget is used up. A run that tried only a handful of venues and added nothing is a failed run, even if every call worked.
 
 ## The budgets
 
 | Budget | Limit | What to do |
 |---|---|---|
 | Firecrawl reads | **200 per run** | Count every Firecrawl call. At 200, stop using Firecrawl for the rest of the run. |
-| Plain fetch | free | **Always try a plain fetch first.** Use Firecrawl only when the fetched page lacks the listing content (no names or links in the HTML, an empty shell, or a "enable JavaScript" notice). |
-| Finds | `MAX_FINDS` (30; 10 on the first run) | Stop posting finds once you have that many `added`, or when the door answers `capped`. |
-| Venue sites | about 30 | Read a venue's own site only for a candidate you are about to post, or an approved place that is due. |
+| Plain fetch | free | **Always try a plain fetch first.** Use Firecrawl when the fetched page lacks the content you need (no names, links or prices in the HTML, an empty shell, or a "enable JavaScript" notice), **or when the fetch itself failed on our side** (a `CONNECT tunnel failed` or `502` from the proxy, a timeout or a DNS error). Those are our network, not the site saying no. A `403`, a login wall or a CAPTCHA is the site saying no: never retry those through Firecrawl (rule 1). |
+| Finds | `MAX_FINDS` (30) | Stop posting finds once you have that many `added`, or when the door answers `capped`. |
+| Venue sites | up to **40** | Read a venue's own site only for a candidate that the door doesn't already know (step 4), or an approved place that is due. Expect most venues not to fit: work through them until you reach `MAX_FINDS`, not until the first few fail. |
 
 Keep a running count `reads` (Firecrawl reads). You report it when you finish.
 
@@ -52,7 +52,7 @@ If this fails (not a 2xx), stop. There is no run to finish. 503 means the door i
 
 ### 3. Read the sources
 
-Read the enabled sources in this order: **events, then places, then (nothing else)**. For each enabled source, read its list pages (plain fetch first). For each source, remember `ok` or `failed`.
+Read the sources the sweep uses (below). For each one, read its list pages (plain fetch first). For each source, remember `ok` or `failed`.
 - A source whose page cannot be read (blocked, 403, empty even through Firecrawl, budget gone) is `failed`. Say so and carry on; the run does not stop.
 - A source that `sources.md` doesn't mark `enabled` is `skipped`.
 - A page you read but that has nothing new is `ok`.
@@ -60,16 +60,20 @@ Read the enabled sources in this order: **events, then places, then (nothing els
 If no enabled source lists events (or places to eat), there are none this run: go on.
 
 Source notes (from `sources.md`):
-- **Events** come from `platinumlist` (`dubai.platinumlist.net`) and `happening` (`happening.ae`).
-  - On Platinumlist, read **only the first page** of each list. Its robots.txt blocks `page=`, so never follow a next-page link.
-  - The event's ticket price is on its Platinumlist page. That page counts as "the event's own page" for `costAed`.
-- **Wellness places** come from `wellbeingvoice`. No enabled source lists places to eat.
+- **Events: none for now. Don't read `platinumlist` or `happening`; mark both `skipped`.** On 2026-12-05 Platinumlist answered a plain fetch with `403` (a block: rule 1), and Happening.ae lists events with no page of their own and mostly no price, so the door could take none of them. Post no events.
+- **Wellness places** come from `wellbeingvoice`, and it is the whole run's work. No enabled source lists places to eat.
+  - **Read the whole directory, not one page.** Start at `https://thewellbeingvoice.com/directory`. Follow its category, area and next-page links (anything under `/directory`; never `/search`, which robots.txt blocks) until you have every venue it lists. On 2026-12-05 that was only 20 listings, and the category pages are filters over the same 20. Keep only the Dubai ones (several are in Abu Dhabi or Oman). Try every one that could fit a slug.
+  - From each venue's directory page take only its name, area and own website link. A venue with no website of its own can't be priced: drop it.
 
 From each list page take only the facts (rule 4): a venue's name, area and website (or an event's title, venue, date or time note, end date and event link), and the page's own link as `sourceUrl`.
 
 ### 4. Build candidates from venue sites
 
-For each candidate venue, open its **own** website (rule 5) and take: the activity it offers and its price per person (a range), how long it lasts, the signals (below), and opening hours if it lists them. **Tag each with one of the existing activity slugs** (below). A venue that fits none is skipped. Never invent a new kind.
+**First, drop what the door already knows.** Send every venue name (and website) from step 3 to `POST $SWEEP_BASE/known` (step 5.1 shows the call; at most 200 per call) and drop every `true`. Then rank the rest as in step 5.2, so Dubai Marina and the other Home areas with Members come first. Open venue sites in that order.
+
+**Look for a fit before you open the site.** The 13 slugs (below) are yoga, Pilates reformer, hot classes, coached strength classes, lap swims, sauna and cold plunge, sound baths, massage and spa days, plus four kinds of meal. A venue whose directory entry is plainly none of these (a clinic, a nutritionist, a beauty salon with no massage, a coach, a shop) can be dropped without opening its site.
+
+For each remaining candidate venue, open its **own** website (rule 5) and take: the activity it offers and its price per person (a range), how long it lasts, the signals (below), and opening hours if it lists them. **Tag each with one of the existing activity slugs** (below). A venue that fits none is skipped. Never invent a new kind.
 
 For an event, take from the event's own page: `pillars`, `kind`, `energyFit`, `intensity`, `durationMin` and `costAed`. If the page shows no ticket price, don't guess: leave the event out (or post it and accept `noPrice`).
 
@@ -77,6 +81,8 @@ For an event, take from the event's own page: `pillars`, `kind`, `energyFit`, `i
 
 1. Ask the door which candidates it already knows. `POST $SWEEP_BASE/known` with `{ "candidates": [ { "name": "...", "website": "https://..." } ] }` (website is optional; at most 200 per call). The answer is `{ "known": [true, false, ...] }`, one flag per candidate, in order. Drop every `true`. (A website on a shared host, such as Instagram, Linktree, Fresha or a listing site, never makes a match; only the name does there.)
 2. Rank the rest: **events first** (they expire), then places in Home areas with the most Members (from step 2), then everything else. Stop at `MAX_FINDS`.
+
+(If you already ran the known check in step 4, you don't need to run it again: post the candidates you priced, in rank order.)
 
 ```
 curl -sS -X POST "$SWEEP_BASE/known" -H "Content-Type: application/json" -d '{"candidates":[{"name":"Calm Yoga Studio","website":"https://calmyoga.example"}]}'
