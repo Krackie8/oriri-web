@@ -52,7 +52,7 @@ describe('the routes', () => {
   })
   it('POST intake refuses Instagram, other refused hosts and non-https with 400', async () => {
     const h = harness()
-    for (const website of ['https://instagram.com/x', 'https://www.instagram.com/x', 'https://l.facebook.com/x', 'https://talabat.com/y',
+    for (const website of ['https://instagram.com/x', 'https://www.instagram.com/x', 'https://l.facebook.com/x', 'https://talabat.com/y', 'https://instagram.com./x', 'https://www.instagram.com../x',
       'https://fresha.com/a', 'http://lotus.test', 'lotus.test', 'javascript:alert(1)', 42]) {
       const res = await h.call('POST', '/admin/catalogue/intake', { website, area: 'Business Bay' })
       expect(res.status, String(website)).toBe(400)

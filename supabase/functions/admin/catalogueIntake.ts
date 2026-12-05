@@ -85,7 +85,7 @@ from bestie.catalogue_intake where route in ('ren', 'member') order by created_a
 
 /**
  * Per slug, the last 30 days: trusted30d is the places the trusted lane approved with that slug; removed30d is those a
- * person has since rejected (a removal, never undo's bad_run, which has no person).
+ * person has since rejected as a removal. A run undo's 'bad_run' rejection also carries the actor, so it is left out by its reason.
  */
 export const SLUGS_SQL = `with t as (
   select r.place_id, r.decided_at
@@ -96,6 +96,7 @@ export const SLUGS_SQL = `with t as (
   select distinct t.place_id
   from t join bestie.catalogue_reviews x
     on x.target = 'place' and x.place_id = t.place_id and x.decision = 'rejected' and x.decided_by is not null
+   and x.reason is distinct from 'bad_run'
    and x.decided_at > t.decided_at
 ), tp as (
   select distinct ci.slug, t.place_id
@@ -170,8 +171,9 @@ export function cleanWebsite(v: unknown): string {
   let u: URL
   try { u = new URL(s) } catch { return refuse(NEED_HTTPS) }
   if (u.protocol !== 'https:' || u.username || u.password) return refuse(NEED_HTTPS)
-  const host = hostOf(s)
-  if (host === null) return refuse(NEED_HTTPS)
+  // A trailing dot is the same host (https://instagram.com./x), so it is dropped before the match.
+  const host = hostOf(s)?.replace(/\.+$/, '') ?? null
+  if (host === null || host === '') return refuse(NEED_HTTPS)
   if (hostIn(host, REFUSED_HOSTS)) return refuse(REFUSED)
   return s
 }
