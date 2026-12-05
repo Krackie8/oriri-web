@@ -1,6 +1,6 @@
 /**
- * The sweep's Google match: one Text Search (New) call per place find, to get the Google place ID, a
- * position and the maps link. Deno-free so vitest can import it under Node; index.tsx passes the key,
+ * The sweep's Google match: one Text Search (New) call per place find, to get the Google place ID (the position is
+ * read only to check the place is in Dubai, and is never stored). Deno-free so vitest can import it under Node; index.tsx passes the key,
  * fetch and the reserve function (bestie.reserve_google_calls).
  *
  * - One `search` call is reserved first (cap 4,000 a month); a refused reservation is 'paused' with no fetch.
@@ -109,16 +109,15 @@ export function matchPlace(
   )
 }
 
-export type PlaceFacts = { lat: number; lng: number; openingHours: unknown; closed: boolean }
+export type PlaceFacts = { closed: boolean }
 export type RefreshResult = PlaceFacts | 'paused' | 'unavailable'
 
 export const REFRESH_CAP = 800
 
 /**
- * A refresh: one Place Details (New) call for an approved place's Google ID, for its position, weekly hours
- * and whether it has closed for good. One `refresh` call is reserved first (cap 800 a month). Only the stable
- * parts of the hours are kept ({ periods, weekdayDescriptions }): Google's `openNow` and next-open/close times
- * change with the time of the call and would make every refresh look like a change.
+ * A refresh: one Place Details (New) call for an approved place's Google ID, for whether it has closed for good.
+ * One `refresh` call is reserved first (cap 800 a month). The field mask is businessStatus only: nothing from Google
+ * but the place ID is ever stored, so its position and hours are never asked for (hours come from the venue's site).
  */
 export function refreshFromGoogle(
   placeId: string,
@@ -129,17 +128,8 @@ export function refreshFromGoogle(
   return googleCall<PlaceFacts>(
     () => reserve('refresh', 1, REFRESH_CAP),
     `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`,
-    { method: 'GET', headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'location,regularOpeningHours,businessStatus' } },
+    { method: 'GET', headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'businessStatus' } },
     fetchFn,
-    (data) => {
-      const lat = rec(data.location).latitude
-      const lng = rec(data.location).longitude
-      if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return 'unavailable'
-      const hours = rec(data.regularOpeningHours)
-      const stable: Record<string, unknown> = {}
-      if (hours.periods !== undefined) stable.periods = hours.periods
-      if (hours.weekdayDescriptions !== undefined) stable.weekdayDescriptions = hours.weekdayDescriptions
-      return { lat, lng, openingHours: Object.keys(stable).length > 0 ? stable : null, closed: data.businessStatus === 'CLOSED_PERMANENTLY' }
-    },
+    (data) => ({ closed: data.businessStatus === 'CLOSED_PERMANENTLY' }),
   )
 }

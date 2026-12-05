@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAdminApp, type AdminDeps } from './app'
 import { REVIEW_SQL } from './catalogueRead'
-import { ADD_EVENT_SQL, ADD_PLACE_SQL, PRECHECK_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, writeResultFrom, type Precheck, type SweepFindsDeps } from './sweepFinds'
+import { ADD_EVENT_SQL, ADD_PLACE_SQL, INTAKE_FOR_FIND_SQL, PRECHECK_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, intakeForFindFrom, writeResultFrom, type IntakeForFind, type Precheck, type SweepFindsDeps } from './sweepFinds'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-29T10:00:00Z') // Dubai date 2026-11-29
@@ -12,6 +12,11 @@ const pre = (over: Partial<Precheck> = {}): Precheck => ({
   activities: [{ slug: 'yoga', pillars: ['move'] }, { slug: 'bowl', pillars: ['meal'] }],
   ...over,
 })
+const INTAKE = '33333333-3333-4333-8333-333333333333'
+const intake = (over: Partial<NonNullable<IntakeForFind['intake']>> = {}, trustedSlugs = ['yoga', 'sauna']): IntakeForFind => ({
+  intake: { route: 'overture', overtureId: 'ov-1', overtureConfidence: 0.8, ...over },
+  trustedSlugs,
+})
 const goodHit = { id: 'g1', displayName: { text: 'Calm Yoga Studio' }, location: { latitude: 25.08, longitude: 55.14 }, googleMapsUri: 'https://maps.google.com/?cid=1' }
 const searchResponse = (places: unknown[]) => ({ ok: true, status: 200, json: async () => ({ places }) }) as unknown as Response
 
@@ -21,6 +26,7 @@ function mkDeps(over: Partial<SweepFindsDeps> = {}, hits: unknown[] = [goodHit])
   const deps = {
     precheck: vi.fn(async () => pre()),
     addPlace: vi.fn(async () => 'added' as const),
+    intakeForFind: vi.fn(async (): Promise<IntakeForFind> => intake()),
     venues: vi.fn(async () => []),
     addEvent: vi.fn(async () => 'added' as const),
     google: { key: 'KEY', fetch: fetch as unknown as typeof globalThis.fetch, reserve },
@@ -58,13 +64,26 @@ describe('POST /admin/sweep/places', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('adds a good find: matches Google, then writes with the Google id and position', async () => {
+  it("adds a good find: matches Google, then writes with the Google id and never Google's position", async () => {
     const { deps, reserve } = mkDeps()
     const res = await post(deps, 'places', placeBody())
     expect(res.status).toBe(200)
     expect(await result(res)).toBe('added')
     expect(reserve).toHaveBeenCalledWith('search', 1, 4000)
-    expect(deps.addPlace).toHaveBeenCalledWith(expect.objectContaining({ placeId: 'g1', lat: 25.08, lng: 55.14, name: 'Calm Yoga Studio', runId: RUN }))
+    expect(deps.addPlace).toHaveBeenCalledWith(expect.objectContaining({ placeId: 'g1', name: 'Calm Yoga Studio', runId: RUN, trusted: false }))
+    const written = (deps.addPlace as ReturnType<typeof vi.fn>).mock.calls[0][0]
+    expect(written).not.toHaveProperty('lat')
+    expect(written).not.toHaveProperty('lng')
+    expect(written).not.toHaveProperty('source')
+    expect(written).not.toHaveProperty('intakeId')
+    expect(deps.intakeForFind).not.toHaveBeenCalled()
+  })
+
+  it('a find without intakeId from a non-listing host is still refused as not enabled', async () => {
+    const { deps, fetch } = mkDeps()
+    expect(await result(await post(deps, 'places', placeBody({ sourceUrl: 'https://calmyoga.example.test/about' })))).toEqual({ refused: 'invalid', problem: "That source isn't enabled" })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
   })
 
   it("answers known when the write says the place is known", async () => {
@@ -189,6 +208,107 @@ describe('POST /admin/sweep/places', () => {
 
   it('a body that is not JSON is invalid', async () => {
     expect(await result(await post(mkDeps().deps, 'places', 'nope'))).toMatchObject({ refused: 'invalid' })
+  })
+})
+
+describe('POST /admin/sweep/places with an intakeId', () => {
+  const own = (over: Record<string, unknown> = {}) => placeBody({
+    intakeId: INTAKE, sourceUrl: 'https://calmyoga.example.test/', website: 'https://www.calmyoga.example.test',
+    activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, priceSource: 'https://calmyoga.example.test/prices' }],
+    ...over,
+  })
+  const written = (deps: SweepFindsDeps) => (deps.addPlace as ReturnType<typeof vi.fn>).mock.calls[0][0] as Record<string, unknown>
+
+  it("takes the venue's own site as sourceUrl, and reads the intake row and trusted slugs once", async () => {
+    const { deps } = mkDeps()
+    expect(await result(await post(deps, 'places', own()))).toBe('added')
+    expect(deps.intakeForFind).toHaveBeenCalledTimes(1)
+    expect(deps.intakeForFind).toHaveBeenCalledWith(INTAKE, RUN)
+    expect(written(deps)).toMatchObject({ intakeId: INTAKE, placeId: 'g1' })
+  })
+
+  it('a trusted-eligible find sends trusted: true, and the answer trusted is passed on', async () => {
+    const { deps } = mkDeps({ addPlace: vi.fn(async () => 'trusted' as const) })
+    expect(await result(await post(deps, 'places', own()))).toBe('trusted')
+    expect(written(deps).trusted).toBe(true)
+  })
+
+  it('an untrusted slug, or a Member row, sends trusted: false', async () => {
+    const a = mkDeps({ intakeForFind: vi.fn(async () => intake({}, ['sauna'])) })
+    await post(a.deps, 'places', own())
+    expect(written(a.deps).trusted).toBe(false)
+    const b = mkDeps({ intakeForFind: vi.fn(async () => intake({ route: 'member', overtureId: null, overtureConfidence: null })) })
+    await post(b.deps, 'places', own())
+    expect(written(b.deps).trusted).toBe(false)
+  })
+
+  it('a price read off another host than the website is refused', async () => {
+    const { deps, fetch } = mkDeps()
+    const body = own({ activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, priceSource: 'https://fresha.com/calm' }] })
+    expect(await result(await post(deps, 'places', body))).toMatchObject({ refused: 'invalid' })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
+  it('a sourceUrl on a host that is neither enabled nor the venue site is refused', async () => {
+    const { deps } = mkDeps()
+    expect(await result(await post(deps, 'places', own({ sourceUrl: 'https://elsewhere.example.test/x' })))).toEqual({ refused: 'invalid', problem: "That source isn't enabled" })
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
+  it('an intakeId find needs a website', async () => {
+    const { deps } = mkDeps()
+    expect(await result(await post(deps, 'places', own({ website: undefined })))).toMatchObject({ refused: 'invalid' })
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
+  it('an intakeId that is not an id is invalid', async () => {
+    const { deps } = mkDeps()
+    expect(await result(await post(deps, 'places', own({ intakeId: 'nope' })))).toMatchObject({ refused: 'invalid' })
+    expect(deps.precheck).not.toHaveBeenCalled()
+  })
+
+  it('an intake row this run does not hold is refused, with no Google call', async () => {
+    const { deps, fetch } = mkDeps({ intakeForFind: vi.fn(async () => ({ intake: null, trustedSlugs: ['yoga'] })) })
+    expect(await result(await post(deps, 'places', own()))).toMatchObject({ refused: 'invalid' })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
+  it("no Google match on a row with no Overture id: written pending as manual, sourceId the intake row's id (R13), never noGoogleMatch", async () => {
+    const { deps } = mkDeps({ intakeForFind: vi.fn(async () => intake({ route: 'ren', overtureId: null, overtureConfidence: null })) }, [])
+    expect(await result(await post(deps, 'places', own()))).toBe('added')
+    const w = written(deps)
+    expect(w).toMatchObject({ source: 'manual', sourceId: INTAKE, intakeId: INTAKE, trusted: false })
+    expect(w).not.toHaveProperty('lat')
+    expect(w).not.toHaveProperty('lng')
+    expect(w.placeId).toBeUndefined()
+  })
+
+  it('no Google match on a row with an Overture id: written pending as overture, sourceId the Overture id', async () => {
+    const { deps } = mkDeps({}, [])
+    expect(await result(await post(deps, 'places', own()))).toBe('added')
+    expect(written(deps)).toMatchObject({ source: 'overture', sourceId: 'ov-1', trusted: false })
+  })
+
+  it('a Google search that is paused is still paused with an intakeId', async () => {
+    const { deps, reserve } = mkDeps()
+    reserve.mockResolvedValue(false)
+    expect(await result(await post(deps, 'places', own()))).toMatchObject({ refused: 'paused' })
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+})
+
+describe('INTAKE_FOR_FIND_SQL', () => {
+  it('reads the row this run holds and the trusted slugs that are on', () => {
+    expect(INTAKE_FOR_FIND_SQL).toContain('from bestie.trusted_slugs t where t."on"')
+    expect(INTAKE_FOR_FIND_SQL).toContain("q.state = 'taken' and q.taken_by_run = $2::uuid")
+  })
+  it('reads the row', () => {
+    expect(intakeForFindFrom({ intake: { route: 'ren', overtureId: null, overtureConfidence: null }, trustedSlugs: ['yoga'] }))
+      .toEqual({ intake: { route: 'ren', overtureId: null, overtureConfidence: null }, trustedSlugs: ['yoga'] })
+    expect(intakeForFindFrom({ intake: { route: 'overture', overtureId: 'ov', overtureConfidence: '0.750' }, trustedSlugs: [] }).intake?.overtureConfidence).toBe(0.75)
+    expect(intakeForFindFrom(null)).toEqual({ intake: null, trustedSlugs: [] })
   })
 })
 
@@ -332,6 +452,7 @@ describe('helpers', () => {
     expect(precheckFrom({ open: true, stored: '3', activities: [{ slug: 'yoga', pillars: ['move'] }] })).toEqual({ open: true, stored: 3, activities: [{ slug: 'yoga', pillars: ['move'] }] })
     expect(precheckFrom(null)).toEqual({ open: false, stored: 0, activities: [] })
     expect(writeResultFrom('known')).toBe('known')
+    expect(writeResultFrom('trusted')).toBe('trusted')
     expect(() => writeResultFrom('weird')).toThrow()
   })
 })

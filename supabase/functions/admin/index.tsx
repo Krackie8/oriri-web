@@ -13,7 +13,8 @@ import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams,
 import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
 import { PLACE_SOURCE_SQL, placeSourceFrom } from './placesLive.ts'
 import { OPEN_RUN_SQL, FINISH_RUN_SQL, AREA_COUNTS_SQL, KNOWN_PLACES_SQL, DUE_SQL, finishParams, areaCountsFrom, knownFrom, dueFrom } from './sweepRuns.ts'
-import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, precheckFrom, writeResultFrom } from './sweepFinds.ts'
+import { PRECHECK_SQL, ADD_PLACE_SQL, ADD_EVENT_SQL, VENUES_SQL, INTAKE_FOR_FIND_SQL, precheckFrom, intakeForFindFrom, writeResultFrom } from './sweepFinds.ts'
+import { INTAKE_UPSERT_SQL, INTAKE_NEXT_SQL, INTAKE_DROP_SQL, intakeItemsFrom, dropResultFrom } from './sweepIntake.ts'
 import { REFRESH_PRECHECK_SQL, REFRESH_APPLY_SQL, refreshPrecheckFrom, refreshWriteFrom } from './sweepRefresh.ts'
 import { CONTENT_PRECHECK_SQL, CONTENT_STORED_SQL, CONTENT_ADD_SQL, contentPrecheckFrom, storedFrom, contentWriteFrom } from './sweepContent.ts'
 import type { EventKind, StoredEvent } from './events.ts'
@@ -222,6 +223,7 @@ const app = createAdminApp({
     finds: {
       precheck: async (runId, slugs) => precheckFrom((await asServiceRole(PRECHECK_SQL, [runId, slugs]))[0]?.result),
       addPlace: async (w) => writeResultFrom((await asServiceRole(ADD_PLACE_SQL, [JSON.stringify(w)]))[0]?.result),
+      intakeForFind: async (intakeId, runId) => intakeForFindFrom((await asServiceRole(INTAKE_FOR_FIND_SQL, [intakeId, runId]))[0]?.result),
       venues: async () => (await asServiceRole(VENUES_SQL, [])) as unknown as { id: string; name: string }[],
       addEvent: async (w) => writeResultFrom((await asServiceRole(ADD_EVENT_SQL, [JSON.stringify(w)]))[0]?.result),
       google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
@@ -231,6 +233,15 @@ const app = createAdminApp({
       precheck: async (runId, placeId) => refreshPrecheckFrom((await asServiceRole(REFRESH_PRECHECK_SQL, [runId, placeId]))[0]?.result),
       apply: async (w) => refreshWriteFrom((await asServiceRole(REFRESH_APPLY_SQL, [JSON.stringify(w)]))[0]?.result),
       google: { key: Deno.env.get('GOOGLE_MAPS_API_KEY') ?? null, fetch: globalThis.fetch, reserve: reserveGoogle },
+    },
+    intake: {
+      upsertOverture: async (places) => {
+        const n = Number((await asServiceRole(INTAKE_UPSERT_SQL, [JSON.stringify({ places })]))[0]?.inserted)
+        if (!Number.isInteger(n)) throw new Error('the import gave no count')
+        return n
+      },
+      next: async (runId, limit) => intakeItemsFrom(await asServiceRole(INTAKE_NEXT_SQL, [runId, limit])),
+      drop: async (runId, intakeId, reason) => dropResultFrom((await asServiceRole(INTAKE_DROP_SQL, [runId, intakeId, reason]))[0]?.result),
     },
     content: {
       precheck: async (runId, slugs) => contentPrecheckFrom((await asServiceRole(CONTENT_PRECHECK_SQL, [runId, slugs]))[0]?.result),

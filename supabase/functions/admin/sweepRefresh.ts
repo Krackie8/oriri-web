@@ -1,6 +1,7 @@
 /**
  * The sweep door's refresh of an approved place: the door reads Google itself (Place Details, one `refresh`
- * call) and the task posts the prices it re-read from the venue's site. Machine-facing, so plain words are
+ * call, businessStatus only: whether it has closed for good) and the task posts the prices and the opening hours it
+ * re-read from the venue's own site (`openingHours`, cleaned and sent as `siteHours`). No Google position or hours. Machine-facing, so plain words are
  * fine. Deno-free so vitest can import it under Node; index.tsx builds the deps.
  *
  * A refresh goes: validate -> cheap SQL pre-check (run open, place approved and from Google, which of its
@@ -16,12 +17,13 @@
 
 import type { Context } from 'hono'
 import { PRICE_ORDER } from './catalogue.ts'
-import { inDubai, refreshFromGoogle } from './googleMatch.ts'
+import { refreshFromGoogle } from './googleMatch.ts'
 import { isUuid } from './members.ts'
-import { Bad, bad, given, minutes, money, rec, runId, text } from './sweepFinds.ts'
+import { Bad, bad, cleanHours, given, minutes, money, rec, runId, text } from './sweepFinds.ts'
 
 export type RefreshPrice = { slug: string; priceMinAed: number; priceMaxAed: number; durationMin?: number }
-export type RefreshBody = { runId: string; placeId: string; prices: RefreshPrice[] }
+/** siteHours: the venue's own site's hours, from the body's openingHours (absent when none, or not of the one shape). */
+export type RefreshBody = { runId: string; placeId: string; prices: RefreshPrice[]; siteHours?: { weekdayDescriptions: string[] } }
 export type RefreshRefusal = 'invalid' | 'runNotOpen' | 'notApproved' | 'unknownActivity' | 'paused'
 export type RefreshOutcome = { changed: number; closed: boolean } | { refused: RefreshRefusal; problem?: string }
 
@@ -31,7 +33,7 @@ export type RefreshPrecheck = {
   place: { status: string; source: string; sourceId: string } | null
   slugs: string[]
 }
-export type RefreshWrite = RefreshBody & { lat: number; lng: number; openingHours: unknown; closed: boolean }
+export type RefreshWrite = RefreshBody & { closed: boolean }
 export type RefreshWriteResult = { changed: number; closed: boolean } | 'runNotOpen' | 'notApproved'
 
 export interface SweepRefreshDeps {
@@ -103,6 +105,8 @@ export function parseRefresh(body: unknown): RefreshBody | string {
         out.prices.push(price)
       }
     }
+    const hours = cleanHours(b.openingHours)
+    if (hours) out.siteHours = hours
     return out
   } catch (e) {
     if (e instanceof Bad) return e.message
@@ -133,8 +137,7 @@ export async function postRefresh(c: Context, deps: SweepRefreshDeps): Promise<R
     if (facts === 'paused') return c.json(refused('paused', 'The Google refresh allowance for this month is used up'))
     if (facts === 'unavailable') return c.json({ error: 'Google could not be reached' }, 502)
 
-    if (!inDubai(facts.lat, facts.lng)) return c.json(refused('invalid', 'Google put that place outside Dubai, so nothing was stored'))
-    const written = await deps.apply({ ...body, ...facts })
+    const written = await deps.apply({ ...body, closed: facts.closed })
     if (written === 'runNotOpen') return c.json(refused('runNotOpen'))
     if (written === 'notApproved') return c.json(refused('notApproved', 'Only an approved place can be refreshed'))
     return c.json({ result: written })

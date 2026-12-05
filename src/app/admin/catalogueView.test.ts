@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   REJECT_CHIPS, approveLabel, distanceLine, doneMessage, foundLine, pausedLine, photosPausedLine, priceLine,
-  canUndoRun, runHeading, runLines, failedSourcesLine, SOURCE_NAMES, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
+  canUndoRun, trustedLine, runHeading, runLines, failedSourcesLine, SOURCE_NAMES, todayHours, toReviewLine, undoRunConfirm, undoRunResult, weekHours,
   placeRowLine, activityRowLine, eventRowLine, untilLine, contentRowLine, positionLine, runDay, nextMonthStart, groupHeading, NO_PHOTOS_LINE, NO_REVIEWS_LINE,
 } from './catalogueView'
 
@@ -313,10 +313,26 @@ describe('failedSourcesLine', () => {
     )
   })
   it('has lowercase space-free keys with a name each', () => {
-    expect(Object.keys(SOURCE_NAMES)).toHaveLength(21)
+    expect(Object.keys(SOURCE_NAMES)).toHaveLength(24)
     for (const [k, v] of Object.entries(SOURCE_NAMES)) {
       expect(k).toMatch(/^[a-z]+$/)
       expect(v.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('trustedLine', () => {
+  it('says how many went in without review, only when more than 0', () => {
+    expect(trustedLine({ trusted: 3 })).toBe('3 went in without review')
+    expect(trustedLine({ trusted: 1 })).toBe('1 went in without review')
+    expect(trustedLine({ trusted: 0 })).toBeNull()
+    expect(trustedLine({})).toBeNull()
+    expect(trustedLine({ trusted: 'x' })).toBeNull()
+    expect(trustedLine(null)).toBeNull()
+  })
+  it('names the queue sources', () => {
+    expect(SOURCE_NAMES.overture).toBe('Overture')
+    expect(SOURCE_NAMES.ren).toBe("Ren's links")
+    expect(SOURCE_NAMES.member).toBe('Member suggestions')
   })
 })

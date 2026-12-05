@@ -12,7 +12,8 @@ import { createAdminApp, type AdminDeps } from './app'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const counts = { found: 3, changed: 1, closed: 0, held: 2, failed: 0 }
-const finish: RunFinish = { counts, sources: { wellbeingvoice: 'ok', timeout: 'skipped' }, reads: 12 }
+// An older task's body: no counts.trusted (parseFinish stores 0 for it).
+const finish: RunFinish = { counts: counts as RunFinish['counts'], sources: { wellbeingvoice: 'ok', timeout: 'skipped' }, reads: 12 }
 
 const mkDeps = (over: Partial<SweepRunsDeps> = {}): SweepRunsDeps => ({
   openRun: vi.fn(async () => RUN),
@@ -87,11 +88,29 @@ describe('POST /runs', () => {
 
 describe('POST /runs/:runId/finish', () => {
   const path = `/runs/${RUN}/finish`
-  it('passes the finish through', async () => {
+  it('passes the finish through; an old task that sends no trusted count is stored with 0', async () => {
     const deps = mkDeps()
     const res = await call(build(deps), 'POST', path, finish)
     expect(res.status).toBe(200)
-    expect(deps.finishRun).toHaveBeenCalledWith(RUN, finish)
+    expect(deps.finishRun).toHaveBeenCalledWith(RUN, { ...finish, counts: { ...counts, trusted: 0 } })
+  })
+  it('stores counts.trusted when it is sent', async () => {
+    const deps = mkDeps()
+    expect((await call(build(deps), 'POST', path, { ...finish, counts: { ...counts, trusted: 3 } })).status).toBe(200)
+    expect(deps.finishRun).toHaveBeenCalledWith(RUN, { ...finish, counts: { ...counts, trusted: 3 } })
+    expect(JSON.parse(finishParams(RUN, { ...finish, counts: { ...counts, trusted: 3 } })[2] as string)).toEqual({ ...counts, trusted: 3 })
+  })
+  it('400 for a trusted count that is not a whole number, 0 or more', async () => {
+    const deps = mkDeps()
+    for (const bad of [1.5, -1, '3', null]) {
+      expect((await call(build(deps), 'POST', path, { ...finish, counts: { ...counts, trusted: bad } })).status).toBe(400)
+    }
+    expect(deps.finishRun).not.toHaveBeenCalled()
+  })
+  it('accepts the queue source keys overture, ren and member', async () => {
+    const deps = mkDeps()
+    const res = await call(build(deps), 'POST', path, { ...finish, sources: { overture: 'ok', ren: 'ok', member: 'skipped' } })
+    expect(res.status).toBe(200)
   })
   it('409 when the run is not running, 404 when there is no such run', async () => {
     expect((await call(build(mkDeps({ finishRun: async () => 'notRunning' })), 'POST', path, finish)).status).toBe(409)
@@ -123,7 +142,7 @@ describe('POST /runs/:runId/finish', () => {
     }
     expect(deps.finishRun).not.toHaveBeenCalled()
   })
-  it('accepts every one of the 21 source keys', async () => {
+  it('accepts every one of the 24 source keys', async () => {
     const deps = mkDeps()
     const sources = Object.fromEntries(SOURCE_KEYS.map((k) => [k, k === 'wellbeingvoice' ? 'ok' : 'skipped']))
     expect((await call(build(deps), 'POST', path, { ...finish, sources })).status).toBe(200)

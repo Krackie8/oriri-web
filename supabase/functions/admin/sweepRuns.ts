@@ -14,7 +14,8 @@ import { isUuid } from './members.ts'
 import { SOURCE_KEYS, isSharedHost } from './sweepSources.ts'
 
 export type RunFinish = {
-  counts: { found: number; changed: number; closed: number; held: number; failed: number }
+  /** trusted: how many finds went in by the trusted lane (0 when an older task leaves it out). */
+  counts: { found: number; changed: number; closed: number; held: number; failed: number; trusted: number }
   sources: Record<string, 'ok' | 'failed' | 'skipped'>
   reads: number
   error?: string
@@ -191,6 +192,9 @@ export function parseFinish(body: unknown): RunFinish | string {
     if (!isCount(v)) return `counts.${k} must be a whole number, 0 or more`
     counts[k] = v
   }
+  const trusted = (cs as Record<string, unknown>).trusted
+  if (trusted !== undefined && !isCount(trusted)) return 'counts.trusted must be a whole number, 0 or more'
+  counts.trusted = trusted === undefined ? 0 : trusted
   const ss = b.sources
   if (!ss || typeof ss !== 'object' || Array.isArray(ss)) return 'sources must be an object'
   const sources: RunFinish['sources'] = {}

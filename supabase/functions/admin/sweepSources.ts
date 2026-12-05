@@ -12,6 +12,8 @@
 export const SOURCE_KEYS: readonly string[] = [
   'timeout', 'squaremeal', 'michelin', 'fresha', 'bookbeauty', 'privilee', 'bookretreats', 'wellbeingvoice', 'beutics', 'mindbody',
   'bodify', 'reshape', 'getfit', 'platinumlist', 'visitdubai', 'happening', 'dubainight', 'zomato', 'spoonacular', 'podcastindex', 'youtube',
+  // The intake queue's routes: the Overture import, Ren's links and Member suggestions.
+  'overture', 'ren', 'member',
 ]
 
 /** Keyed as in SOURCE_KEYS. Add a key here only after its row in sources.md says `enabled`. */

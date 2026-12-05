@@ -126,6 +126,12 @@ export function runLines(counts: unknown): { label: string; value: number | stri
   ]
 }
 
+/** "3 went in without review" when the run put any finds in by the trusted lane, else null. */
+export function trustedLine(counts: unknown): string | null {
+  const n = rec(counts).trusted
+  return Number.isInteger(n) && (n as number) > 0 ? `${n} went in without review` : null
+}
+
 /** The one list of sweep source keys, each with the plain site name Ren knows. The order here is the order shown. */
 export const SOURCE_NAMES: Record<string, string> = {
   timeout: 'Time Out Dubai',
@@ -149,6 +155,9 @@ export const SOURCE_NAMES: Record<string, string> = {
   spoonacular: 'Spoonacular',
   podcastindex: 'Podcast Index',
   youtube: 'YouTube',
+  overture: 'Overture',
+  ren: "Ren's links",
+  member: 'Member suggestions',
 }
 
 /** "Couldn't read: Fresha, Mindbody", or null when no source failed. Skipped is not a failure; an unknown key shows as given. */
