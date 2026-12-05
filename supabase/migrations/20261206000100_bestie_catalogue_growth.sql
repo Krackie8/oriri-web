@@ -422,7 +422,8 @@ begin
 
   update bestie.catalogue_intake set state = 'taken', taken_by_run = p_run, updated_at = now() where id = any(v_ids);
 
-  for v_id in select i.id from bestie.catalogue_intake i where i.id = any(v_ids) and i.route in ('ren', 'member') loop
+  for v_id in select i.id from bestie.catalogue_intake i where i.id = any(v_ids) and i.route in ('ren', 'member')
+              order by array_position(v_ids, i.id) loop
     perform bestie.intake_match_overture(v_id);
   end loop;
 
@@ -489,6 +490,7 @@ $$;
 --   - The same place is the one with this source and id, or this overture_id, or this website host and the same
 --     normalised name (never by host when both have an overture_id).
 --   - trusted is honoured only for a brand-new place: it is approved by nobody, with one 'trusted lane' review row.
+--     Never for a Member suggestion's intake row. The place's area is the intake row's, when it has one.
 --   - Caps per run: 30 finds, of which at most 20 trusted; a trusted find past 20 goes pending; a pending find is
 --     capped at 10 pending.
 --   - With an intakeId, the row records the answer and the place (R2). A capped row goes back to the queue for the
@@ -510,6 +512,8 @@ declare
   v_lng numeric;
   v_ov text;
   v_intake_host text;
+  v_intake_route text;
+  v_area text := p ->> 'area';
   v_hosts text[];
   v_id uuid;
   v_place bestie.places;
@@ -526,9 +530,13 @@ begin
   if not found or v_status <> 'running' then return 'runNotOpen'; end if;
 
   if v_intake_id is not null then
-    select q.lat, q.lng, q.overture_id, bestie.host_of(q.website) into v_lat, v_lng, v_ov, v_intake_host
+    select q.lat, q.lng, q.overture_id, bestie.host_of(q.website), q.route, coalesce(q.area, p ->> 'area')
+      into v_lat, v_lng, v_ov, v_intake_host, v_intake_route, v_area
       from bestie.catalogue_intake q where q.id = v_intake_id;
+    if not found then v_area := p ->> 'area'; end if;
     if v_lat is null or v_lng is null then v_lat := null; v_lng := null; end if;
+    -- Member suggestions never take the trusted lane, whatever the request says.
+    if v_intake_route = 'member' then v_want_trusted := false; end if;
   end if;
   v_hosts := array[bestie.host_of(p ->> 'website'), v_intake_host];
 
@@ -560,7 +568,7 @@ begin
       if v_lane = 'pending' and v_pending_n >= 10 then v_answer := 'capped'; exit find; end if;
       insert into bestie.places (source, source_id, name, lat, lng, area, website, source_url, opening_hours, status,
           approved_at, approved_by, fetched_at, run_id, last_run_id, overture_id)
-        values (v_source, v_source_id, p ->> 'name', v_lat, v_lng, p ->> 'area', p ->> 'website', p ->> 'sourceUrl', v_hours,
+        values (v_source, v_source_id, p ->> 'name', v_lat, v_lng, v_area, p ->> 'website', p ->> 'sourceUrl', v_hours,
           case when v_lane = 'trusted' then 'approved' else 'pending' end,
           case when v_lane = 'trusted' then now() end, null, now(), v_run, v_run, v_ov)
         on conflict do nothing
@@ -587,7 +595,7 @@ begin
         if v_reason is null or v_reason not in ('bad_run', 'closed') then v_answer := 'known'; exit find; end if;
         if v_pending_n >= 10 then v_answer := 'capped'; exit find; end if;
         update bestie.places set status = 'pending', run_id = v_run, last_run_id = v_run, fetched_at = now(),
-            name = p ->> 'name', area = p ->> 'area', website = p ->> 'website', source_url = p ->> 'sourceUrl',
+            name = p ->> 'name', area = v_area, website = p ->> 'website', source_url = p ->> 'sourceUrl',
             opening_hours = v_hours,
             lat = case when v_lat is not null then v_lat else lat end, lng = case when v_lat is not null then v_lng else lng end,
             overture_id = case when overture_id is null and v_ov is not null
@@ -710,7 +718,8 @@ end $$;
 -- Undo a finished run: reject its pending finds as bad_run, then (new here) its trusted-lane approvals that are still
 -- approved, with their activities, as bad_run, then put back each change it applied, newest first, but only where the
 -- field still holds what the run wrote (fields changed since are listed in skipped), then put the content it let
--- through back to held. Same signature and answer as 20261129000100.
+-- through back to held, and last put the intake rows of the places it rejected back in the queue. Same signature and
+-- answer as 20261129000100.
 create or replace function bestie.undo_catalogue_run(p_actor uuid, p_run uuid) returns jsonb
   language plpgsql security invoker set search_path = '' as $$
 declare
@@ -722,6 +731,7 @@ declare
   v_skipped jsonb := '[]';
   v_paired bigint[] := '{}';
   v_trusted uuid[] := '{}';
+  v_pending_places uuid[] := '{}';
   v_ok boolean;
   c bestie.catalogue_changes;
   v_pair bestie.catalogue_changes;
@@ -752,11 +762,12 @@ begin
 
   with r as (
     update bestie.places set status = 'rejected', reviewed_at = now(), reviewed_by = p_actor, updated_at = now()
-      where run_id = p_run and status = 'pending' returning id)
-  insert into bestie.catalogue_reviews (target, place_id, decision, reason, run_id, decided_by)
-    select 'place', id, 'rejected', 'bad_run', p_run, p_actor from r;
-  get diagnostics v_n = row_count;
-  v_rejected := v_rejected + v_n;
+      where run_id = p_run and status = 'pending' returning id),
+  w as (
+    insert into bestie.catalogue_reviews (target, place_id, decision, reason, run_id, decided_by)
+      select 'place', id, 'rejected', 'bad_run', p_run, p_actor from r)
+  select coalesce(array_agg(id), '{}') into v_pending_places from r;
+  v_rejected := v_rejected + cardinality(v_pending_places);
 
   with r as (
     update bestie.place_activities set status = 'rejected', updated_at = now()
@@ -875,6 +886,14 @@ begin
     where run_id = p_run and screen = 'passed'
       and not exists (select 1 from bestie.catalogue_reviews r where r.target = 'content' and r.content_item_id = content_items.id);
   get diagnostics v_held = row_count;
+
+  -- Last (lock order: run, place, activities, then intake), by primary key: the intake rows whose place this undo
+  -- rejected go back to the queue, so the venue is found again (and comes back pending by the bad_run path).
+  -- A row another run holds now is left to it.
+  update bestie.catalogue_intake set state = 'queued', outcome = null, taken_by_run = null, place_id = null, updated_at = now()
+    where id in (select q.id from bestie.catalogue_intake q
+                 where q.place_id = any(v_pending_places || v_trusted) and q.state <> 'taken'
+                 order by q.id for update);
 
   update bestie.catalogue_runs set status = 'undone', undone_at = now(), undone_by = p_actor where id = p_run;
   return jsonb_build_object('result', 'undone', 'rejected', v_rejected, 'restored', v_restored, 'skipped', v_skipped, 'held', v_held);

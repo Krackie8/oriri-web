@@ -483,6 +483,43 @@ select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-00
 select pg_temp.check((select status = 'pending' and run_id = '00000000-0000-0000-0000-0000000f3c05' from bestie.places where source_id = 't3-undo'),
   'and it is back in Ren''s list as pending');
 
+-- Focus 3 through the real pipeline: a Ren row taken, found trusted, the run undone; the row is queued again,
+-- taken the next day, and the new find comes back pending (the bad_run return path), never trusted.
+insert into bestie.catalogue_runs (id, model) values
+  ('00000000-0000-0000-0000-0000000f3c09', 'test-model'), ('00000000-0000-0000-0000-0000000f3c10', 'test-model');
+update bestie.catalogue_intake set state = 'done', updated_at = now() where state in ('queued', 'taken');
+insert into bestie.catalogue_intake (id, route, priority, name, website, area) values
+  ('00000000-0000-0000-0000-0000000f3d31', 'ren', 1, null, 'https://t3-pipe.example.test/', 'Dubai Marina');
+select pg_temp.check((select array_agg(id) = array['00000000-0000-0000-0000-0000000f3d31'::uuid]
+  from bestie.intake_take('00000000-0000-0000-0000-0000000f3c09', 10)), 'pipeline: the Ren row is taken by the first run');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c09', 't3-pipe', '{yoga}',
+  '{"trusted": true, "source": "manual", "sourceId": "00000000-0000-0000-0000-0000000f3d31", "intakeId": "00000000-0000-0000-0000-0000000f3d31",
+    "website": "https://t3-pipe.example.test/"}')) = 'trusted', 'pipeline: its find goes in trusted');
+update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-0000000f3c09';
+select (bestie.undo_catalogue_run('00000000-0000-0000-0000-0000000f3a01', '00000000-0000-0000-0000-0000000f3c09') ->> 'result') as undo_pipe \gset
+select pg_temp.check(:'undo_pipe' = 'undone', 'pipeline: the run is undone');
+select pg_temp.check((select state = 'queued' and outcome is null and taken_by_run is null and place_id is null
+  from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f3d31'), 'pipeline: undo puts the intake row back in the queue');
+select pg_temp.check((select array_agg(id) = array['00000000-0000-0000-0000-0000000f3d31'::uuid]
+  from bestie.intake_take('00000000-0000-0000-0000-0000000f3c10', 10)), 'pipeline: the next run takes the row again');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c10', 't3-pipe', '{yoga}',
+  '{"trusted": true, "source": "manual", "sourceId": "00000000-0000-0000-0000-0000000f3d31", "intakeId": "00000000-0000-0000-0000-0000000f3d31",
+    "website": "https://t3-pipe.example.test/"}')) = 'added', 'pipeline: found again with trusted: true, it answers added');
+select pg_temp.check((select status = 'pending' and run_id = '00000000-0000-0000-0000-0000000f3c10'
+  from bestie.places where source_id = '00000000-0000-0000-0000-0000000f3d31')
+  and (select count(*) = 1 from bestie.places where source_id = '00000000-0000-0000-0000-0000000f3d31'),
+  'pipeline: the same place is back in Ren''s list as pending');
+
+-- Member suggestions never take the trusted lane, and the intake row's area wins over the find's.
+insert into bestie.catalogue_intake (id, route, priority, name, website, area, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d32', 'member', 2, 'Member Spot', 'https://t3-mem.example.test/', 'Jumeirah', 'taken', '00000000-0000-0000-0000-0000000f3c10');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c10', 't3-mem', '{yoga}',
+  '{"trusted": true, "intakeId": "00000000-0000-0000-0000-0000000f3d32", "website": "https://t3-mem.example.test/"}')) = 'added',
+  'a Member suggestion''s find with trusted: true answers added');
+select pg_temp.check((select status = 'pending' and area = 'Jumeirah' from bestie.places where source_id = 't3-mem')
+  and not exists (select 1 from bestie.catalogue_reviews r join bestie.places p on p.id = r.place_id where p.source_id = 't3-mem'),
+  'it is pending, unreviewed, in the intake row''s area (Jumeirah, not the find''s Dubai Marina)');
+
 -- Review Focus 4: the caps (20 trusted, then pending up to 10, then capped)
 select pg_temp.check((select bool_and(r = 'trusted') and count(*) = 20 from (
   select bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c06', 'cap3-' || g, '{yoga}', '{"trusted": true}')) as r
