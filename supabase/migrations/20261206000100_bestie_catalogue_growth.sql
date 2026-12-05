@@ -308,9 +308,11 @@ begin
   return 'queued';
 end $$;
 
--- Match a Ren or Member row to Overture: first by website host (a queued or done Overture row, then a place with an
--- overture_id), then by normalised name within 1.5 km of the row's area centre. A match copies Overture's id,
--- position and category onto the row; a queued Overture row it matched is done, merged. Answers whether it matched.
+-- Match a Ren or Member row to Overture: first by website host (an Overture row that is queued, done, or taken by the
+-- same run, then a place with an overture_id), then by normalised name within 1.5 km of the row's area centre. An
+-- Overture row already merged into another row is never matched again (R9), so one overture_id is on one row. A match
+-- copies Overture's id, position and category onto the row; a queued Overture row it matched, or one taken by the same
+-- run, is done, merged (intake_take then leaves it out of the run's rows). Answers whether it matched.
 create function bestie.intake_match_overture(p_id uuid) returns boolean
   language plpgsql security invoker set search_path = '' as $$
 declare
@@ -330,7 +332,8 @@ begin
 
   if v_host is not null then
     select * into v_ov from bestie.catalogue_intake o
-      where o.route = 'overture' and o.state in ('queued', 'done') and bestie.host_of(o.website) = v_host
+      where o.route = 'overture' and o.outcome is distinct from 'merged'
+        and (o.state in ('queued', 'done') or (o.state = 'taken' and o.taken_by_run = v_row.taken_by_run)) and bestie.host_of(o.website) = v_host
       order by o.created_at, o.id limit 1 for update;
     if v_ov.id is null then
       select * into v_pl from bestie.places pl
@@ -341,7 +344,8 @@ begin
 
   if v_ov.id is null and v_pl.id is null and v_name <> '' and v_c_lat is not null then
     select * into v_ov from bestie.catalogue_intake o
-      where o.route = 'overture' and o.state in ('queued', 'done') and bestie.normalise_name(o.name) = v_name
+      where o.route = 'overture' and o.outcome is distinct from 'merged'
+        and (o.state in ('queued', 'done') or (o.state = 'taken' and o.taken_by_run = v_row.taken_by_run)) and bestie.normalise_name(o.name) = v_name
         and 2 * 6371 * asin(least(1, sqrt(
               power(sin(radians((o.lat - v_c_lat)::float8) / 2), 2)
               + cos(radians(v_c_lat::float8)) * cos(radians(o.lat::float8)) * power(sin(radians((o.lng - v_c_lng)::float8) / 2), 2)))) <= 1.5
@@ -362,7 +366,7 @@ begin
           updated_at = now()
       where id = p_id;
     update bestie.catalogue_intake set state = 'done', outcome = 'merged', updated_at = now()
-      where id = v_ov.id and state = 'queued';
+      where id = v_ov.id and (state = 'queued' or (state = 'taken' and taken_by_run = v_row.taken_by_run));
     return true;
   elsif v_pl.id is not null then
     update bestie.catalogue_intake set overture_id = v_pl.overture_id, lat = v_pl.lat, lng = v_pl.lng, updated_at = now()

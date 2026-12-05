@@ -229,12 +229,27 @@ select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
 select pg_temp.check((select website = 'https://karmayoga.ae' from bestie.catalogue_intake where overture_id = 'ov-karma'), 'stored as https://karmayoga.ae');
 insert into bestie.catalogue_intake (route, priority, name, website, area) values
   ('ren', 1, null, 'https://www.karmayoga.ae/classes', 'Jumeirah');
-create temp table took2 as select * from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 1);
+create temp table took2 as select * from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 10);
 select pg_temp.check((select count(*) = 1 and min(overture_id) = 'ov-karma' and min(lat) = 25.21 and min(lng) = 55.25 and min(overture_category) = 'yoga_studio'
   from took2 where route = 'ren'), 'a Ren link matches the Overture row by host and intake_take returns it with Overture''s id, position and category');
 select pg_temp.check((select state = 'done' and outcome = 'merged' from bestie.catalogue_intake where route = 'overture' and overture_id = 'ov-karma'),
   'the Overture row it matched is done and merged');
+select pg_temp.check((select count(*) = 1 from took2) and not exists (select 1 from took2 where route = 'overture'),
+  'taken in the same batch, the merged Overture row is not returned to the run');
 select pg_temp.check(not exists (select 1 from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 10)), 'and is never taken');
+-- R9: an Overture row already merged is never matched again.
+insert into bestie.catalogue_intake (route, priority, name, website, lat, lng, overture_id, overture_category, overture_confidence, area) values
+  ('overture', 3, 'Twice Studio', 'https://twice.example.test', 25.21, 55.25, 'ov-twice', 'gym', 0.9, 'Jumeirah');
+insert into bestie.catalogue_intake (id, route, priority, name, website, area, created_at) values
+  ('00000000-0000-0000-0000-0000000f2d11', 'ren', 1, null, 'https://twice.example.test/a', 'Jumeirah', now() - interval '2 minutes'),
+  ('00000000-0000-0000-0000-0000000f2d12', 'ren', 1, null, 'https://www.twice.example.test/b', 'Jumeirah', now() - interval '1 minute');
+select count(*) from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 10);
+select pg_temp.check((select overture_id = 'ov-twice' from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f2d11')
+  and (select overture_id is null from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f2d12'),
+  'R9: two Ren rows on one Overture row''s host: only the first gets the overture_id');
+select pg_temp.check((select state = 'done' and outcome = 'merged' from bestie.catalogue_intake where overture_id = 'ov-twice' and route = 'overture'),
+  'and the Overture row is merged once');
+update bestie.catalogue_intake set state = 'done', updated_at = now() where state in ('queued', 'taken');
 -- By name near the area centre when the host differs.
 insert into bestie.catalogue_intake (route, priority, name, website, lat, lng, overture_id, overture_category, overture_confidence, area) values
   ('overture', 3, 'The Sound Room', 'https://soundroom-old.example.test', 25.0155, 55.2905, 'ov-sound', 'spa', 0.8, 'Town Square'),
