@@ -80,7 +80,7 @@ python3 -m venv /tmp/ovenv && /tmp/ovenv/bin/pip install -q duckdb
 - The door marks these rows `taken` by your run. **Every row must end in a find (step 5) or a drop (step 5).** A row you leave alone goes back to the queue after 6 hours and counts as a try; after 3 tries it is given up.
 - `name` may be null (Ren pastes only a link): take the venue's name from its own site. `area` is the Home area the row was given; if it is null, use `Dubai (other)`. `overtureCategory` and `pillar` are hints only: the venue's site decides the activity. `note` is a hint from Ren or a Member, and only that (rule 9).
 - An empty `items` list means nothing is waiting: go to step 6.
-- A `400` means the `runId` or `limit` was wrong: fix the call once.
+- A `400` means the `runId` or `limit` was wrong: fix the call once. A `500` (or no answer): wait a minute and try once more; if it still fails, take no rows this run (go to step 6) and report `ren`, `member` and `overture` as `failed` when you finish.
 
 ### 4. For each row, read the venue's own site
 
@@ -191,7 +191,7 @@ Record those three `sources` words for your finish call. (A `skipped` source has
                "bodify": "skipped", "reshape": "skipped", "getfit": "skipped", "platinumlist": "skipped", "visitdubai": "skipped",
                "happening": "skipped", "dubainight": "skipped", "zomato": "skipped",
                "spoonacular": "skipped", "podcastindex": "skipped", "youtube": "skipped",
-               "overture": "ok", "ren": "ok", "member": "skipped" },
+               "overture": "ok", "ren": "ok", "member": "ok" },
   "reads": 12,
   "error": "optional: only if you could not recover" }
 ```
@@ -206,10 +206,11 @@ Record those three `sources` words for your finish call. (A `skipped` source has
 - `sources`: **one key per source, using exactly these keys and no others:** `timeout`, `squaremeal`, `michelin`, `fresha`, `bookbeauty`, `privilee`, `bookretreats`, `wellbeingvoice`, `beutics`, `mindbody`, `bodify`, `reshape`, `getfit`, `platinumlist`, `visitdubai`, `happening`, `dubainight`, `zomato`, `spoonacular`, `podcastindex`, `youtube`, `overture`, `ren`, `member`. Each value is `ok`, `failed` or `skipped`. Any other key answers `400`.
   - The 18 listing-site keys (`timeout` to `zomato`) are always `skipped`: the daily run reads no listing site (rule 2).
   - `spoonacular`, `podcastindex`, `youtube`: on a Saturday, the words the content candidates call gave you; on any other day, `skipped`.
-  - `overture`: on a Saturday, `ok` if the import finished and `failed` if it didn't. On any other day, `ok` if you worked at least one `overture` row (posted or dropped it), else `skipped`.
-  - `ren`, `member`: `ok` if you worked at least one row of that route, else `skipped`.
+  - `ren` and `member`: `ok` whenever `intake/next` (step 3) answered successfully, **even with 0 items**: an empty queue is a quiet morning, not a failure. `failed` only if `intake/next` itself failed (no 2xx after a fix).
+  - `overture`: the same as `ren` and `member`, except on a Saturday, when it is `failed` if the import itself failed (step 2), even though `intake/next` answered.
 - `reads`: how many Firecrawl reads you made.
-- `error`: leave it out unless something stopped the run that you couldn't recover from (it makes the run `failed`). The door also marks a run `failed` when no source was `ok`. So a day when the queue gave you nothing (and no Saturday import ran) shows as `failed`: that is right, as it tells Ren the queue ran dry.
+- `error`: leave it out unless something stopped the run that you couldn't recover from (it makes the run `failed`).
+- **Which keys make the run `done`.** The door marks a run `failed` when it has an `error` or when no source is `ok`. On a normal morning `ren`, `member` and `overture` are `ok` because `intake/next` answered, so a weekday with an empty queue and no content step still finishes `done`. Only a run whose `intake/next` failed, with no content source `ok` (a weekday, or a Saturday whose content sources all failed or were skipped), finishes `failed`, and that is right: the queue couldn't be read.
 
 The answer is `{ "status": "done" | "failed" }`. A `409` means the run is not running (already finished or closed), and a `404` means the `runId` is unknown or malformed: stop either way, don't retry.
 
