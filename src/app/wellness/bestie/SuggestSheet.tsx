@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { functionClient, type SuggestInput, type SuggestOutcome } from '../functionClient';
 import type { Result } from '../functionClient';
 import { Chip, Eyebrow, PillButton, cx } from './kit';
+import { normaliseWebsite, usableWebsite, WEBSITE_PROBLEM } from './siteLink';
 import { SUGGEST_AREAS, SUGGEST_COPY, SUGGEST_PILLARS, suggestionProblem } from './suggestForm';
 
 type Send = (input: SuggestInput) => Promise<Result<SuggestOutcome>>;
@@ -41,22 +42,29 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+  const [tried, setTried] = useState(false);
   const first = useRef<HTMLInputElement>(null);
+  // onClose changes on every render of the parent: keep the latest in a ref so focus is set once, on open.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   const form = { name, website, area, pillar };
   const problem = suggestionProblem(form);
+  const siteProblem = (touched || tried) && !usableWebsite(website) ? WEBSITE_PROBLEM : null;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (problem || busy) return;
+    if (busy) return;
+    if (problem) return setTried(true);
     setBusy(true);
     setMessage(null);
-    const r = await send({ name: name.trim(), website: website.trim(), area, pillar: pillar as SuggestInput['pillar'] });
+    const r = await send({ name: name.trim(), website: normaliseWebsite(website), area, pillar: pillar as SuggestInput['pillar'] });
     setBusy(false);
     if (!r.ok) return setMessage('Could not send that right now. Please try again.');
     const d = r.data;
@@ -98,18 +106,28 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
             <input
               id="wb-suggest-site"
               className={field}
-              type="url"
+              type="text"
               inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="https://"
               value={website}
               maxLength={300}
               autoComplete="off"
               aria-describedby="wb-suggest-hint"
+              aria-invalid={!!siteProblem}
               onChange={(e) => setWebsite(e.target.value)}
+              onBlur={() => website.trim() !== '' && setTouched(true)}
             />
             <p id="wb-suggest-hint" className="mt-1 text-[13px] text-wb-taupe">
               {SUGGEST_COPY.hint}
             </p>
+            {siteProblem && (
+              <p className="mt-1 text-[13px] text-wb-plum" role="alert">
+                {siteProblem}
+              </p>
+            )}
 
             <label className="mt-4 block text-[14px] text-wb-soft" htmlFor="wb-suggest-area">
               {SUGGEST_COPY.area}
@@ -132,13 +150,18 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
               ))}
             </div>
 
+            {tried && problem && !siteProblem && (
+              <p className="mt-4 text-[14px] text-wb-plum" role="alert">
+                {problem}
+              </p>
+            )}
             {message && (
               <p className="mt-4 text-[14px] text-wb-soft" role="alert">
                 {message}
               </p>
             )}
             <div className="mt-6 flex items-center gap-4">
-              <PillButton type="submit" size="md" disabled={!!problem || busy}>
+              <PillButton type="submit" size="md" disabled={busy}>
                 {SUGGEST_COPY.send}
               </PillButton>
               <button type="button" onClick={onClose} className="h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline">

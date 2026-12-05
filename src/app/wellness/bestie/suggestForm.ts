@@ -1,5 +1,6 @@
 /** "Know a good spot?": what the form asks, and when it may be sent. The server checks all of it again. */
 import { DUBAI_AREAS } from '../content';
+import { usableWebsite, WEBSITE_PROBLEM } from './siteLink';
 import type { Pillar } from '../functionClient/bestie';
 
 /** The Home areas and 'Dubai (other)', never 'Somewhere else'. */
@@ -28,10 +29,7 @@ export interface SuggestionForm { name: string; website: string; area: string; p
 /** The first thing to fix, in plain words, or null when it is ready to send. */
 export function suggestionProblem(f: SuggestionForm): string | null {
   if (!f.name.trim()) return 'Add the place’s name.';
-  const w = f.website.trim();
-  let u: URL | null = null;
-  try { u = new URL(w); } catch { u = null; }
-  if (!u || u.protocol !== 'https:' || !u.hostname) return 'Add the place’s own website, starting with https://.';
+  if (!usableWebsite(f.website)) return WEBSITE_PROBLEM;
   if (!SUGGEST_AREAS.includes(f.area)) return 'Pick an area.';
   if (!SUGGEST_PILLARS.some((p) => p.value === f.pillar)) return 'Pick what it is for.';
   return null;

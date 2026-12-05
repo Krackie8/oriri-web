@@ -8,8 +8,9 @@ describe('validSuggestion', () => {
     expect(validSuggestion(ok)).toBe(true)
     expect(suggestionProblem(ok)).toBeNull()
   })
-  it('refuses http:// links', () => {
-    expect(validSuggestion({ ...ok, website: 'http://studionine.ae' })).toBe(false)
+  it('http:// is made https:// before sending (R21), never sent as http', () => {
+    expect(validSuggestion({ ...ok, website: 'http://studionine.ae' })).toBe(true)
+    expect(validSuggestion({ ...ok, website: 'ftp://studionine.ae' })).toBe(false)
   })
   it('refuses empty names and blank links', () => {
     expect(validSuggestion({ ...ok, name: '   ' })).toBe(false)
@@ -21,7 +22,8 @@ describe('validSuggestion', () => {
   })
   it('refuses a link that is not an address', () => {
     expect(validSuggestion({ ...ok, website: 'https://' })).toBe(false)
-    expect(validSuggestion({ ...ok, website: 'studionine.ae' })).toBe(false)
+    expect(validSuggestion({ ...ok, website: 'studionine' })).toBe(false)
+    expect(validSuggestion({ ...ok, website: 'https://instagram.com/studionine' })).toBe(false)
   })
 })
 

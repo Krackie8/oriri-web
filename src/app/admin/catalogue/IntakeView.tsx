@@ -1,6 +1,7 @@
 /** "Add a place" (Ren pastes a venue's website) and the Queue below it: what's waiting, and what came in lately. */
 import React, { useCallback, useEffect, useState } from 'react'
 import { catalogueProblem, type IntakeQueue } from '../../wellness/functionClient/admin'
+import { normaliseWebsite, usableWebsite, WEBSITE_PROBLEM } from '../../wellness/bestie/siteLink'
 import { ADD_COPY, areaOptions, intakeAnswer, queueLines, routeWord, stateWord } from './intake'
 import { BLUSH, BackLink, ExtLink, FIELD, Field, PILL, TRY_AGAIN, type CardContext } from './shared'
 
@@ -10,6 +11,7 @@ type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; queue: In
 
 export default function IntakeView({ ctx, onBack }: Props) {
   const [website, setWebsite] = useState('')
+  const [siteTouched, setSiteTouched] = useState(false)
   const [area, setArea] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,15 +30,17 @@ export default function IntakeView({ ctx, onBack }: Props) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (busy) return
+    if (!usableWebsite(website)) return setSiteTouched(true)
     setBusy(true)
     setAnswer(null)
-    const a = await ctx.guarded(() => ctx.client.addIntake({ website: website.trim(), area, note: note.trim() }))
+    const a = await ctx.guarded(() => ctx.client.addIntake({ website: normaliseWebsite(website), area, note: note.trim() }))
     if (a.stale) return
     setBusy(false)
     if (a.value.ok) {
       setAnswer({ ok: true, text: intakeAnswer(a.value.data) })
       if (a.value.data === 'queued') {
         setWebsite('')
+        setSiteTouched(false)
         setNote('')
         void reload()
       }
@@ -51,9 +55,10 @@ export default function IntakeView({ ctx, onBack }: Props) {
       <h1 className="mt-4 text-2xl sm:text-3xl text-wb-ink">{ADD_COPY.title}</h1>
       <p className="mt-2 text-base text-wb-soft">{ADD_COPY.hint}</p>
 
-      <form onSubmit={(e) => void submit(e)} className="mt-6 space-y-5">
+      <form onSubmit={(e) => void submit(e)} className="mt-6 space-y-5" noValidate>
         <Field label="Their website">
-          <input type="url" inputMode="url" required value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" className={FIELD} />
+          <input type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={website} onChange={(e) => setWebsite(e.target.value)} onBlur={() => website.trim() !== '' && setSiteTouched(true)} aria-invalid={siteTouched && !usableWebsite(website)} placeholder="https://" className={FIELD} />
+          {siteTouched && !usableWebsite(website) && <p className="mt-1 text-sm text-wb-plum" role="alert">{WEBSITE_PROBLEM}</p>}
         </Field>
         <Field label="Area">
           <select required value={area} onChange={(e) => setArea(e.target.value)} className={FIELD}>

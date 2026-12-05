@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { REFUSED_HOSTS as ADMIN_REFUSED_HOSTS } from '../admin/catalogueIntake.ts'
+import { REFUSED_SITE_HOSTS } from '../../../src/app/wellness/bestie/siteLink.ts'
 import { REFUSED_HOSTS, SUGGEST_AREAS, suggestPlace, type SuggestDeps } from './suggest.ts'
 
 const good = { name: 'Studio Nine', website: 'https://studionine.ae/classes', area: 'Dubai Marina', pillar: 'move' }
@@ -95,5 +96,8 @@ describe('suggestPlace', () => {
 describe('REFUSED_HOSTS', () => {
   it('equals the admin function list (the two deploy separately, so this is a copy)', () => {
     expect([...REFUSED_HOSTS]).toEqual([...ADMIN_REFUSED_HOSTS])
+  })
+  it('the browser form keeps the same list, to refuse before sending', () => {
+    expect([...REFUSED_SITE_HOSTS]).toEqual([...REFUSED_HOSTS])
   })
 })
