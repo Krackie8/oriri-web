@@ -25,8 +25,8 @@ function fakeClient() {
     { id: 'p-google', name: 'Bayside Yoga', areaText: 'Dubai Marina', short: 'Marina', km: 0.8, activities: ['Yoga'], foundAt: '2026-12-05T06:00:00Z', runId: null, suggestedByMember: false },
   ]
   let slugs = [
-    { slug: 'yoga', on: true, removed30d: 1, trusted30d: 8 },
-    { slug: 'massage', on: false, removed30d: 0, trusted30d: 0 },
+    { slug: 'yoga', title: 'Yoga class', on: true, removed30d: 1, trusted30d: 8 },
+    { slug: 'massage', title: 'Massage', on: false, removed30d: 0, trusted30d: 0 },
   ]
   let trusted = [
     { placeId: 't1', name: 'Palm Flow', area: 'Jumeirah', slug: 'yoga', priceMinAed: 80, priceMaxAed: 100, approvedAt: '2026-12-04T06:00:00Z' },

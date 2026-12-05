@@ -1,5 +1,5 @@
 /**
- * Catalogue review: Ren's list of what the Saturday sweep found, a card per find, and the latest run.
+ * Catalogue review: Ren's list of what the daily sweep found, a card per find, and the latest run.
  * - After a decision the next find opens (same group, then the next group); with nothing left, the list.
  * - The list is asked for again after every decision and every undo, so the count is always the server's.
  * - A dark message confirms each decision for 8 seconds, with Undo.

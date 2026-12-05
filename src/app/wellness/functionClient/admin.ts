@@ -142,7 +142,7 @@ export type TrustedPlace = { placeId: string; name: string; area: string | null;
 export type IntakeCount = { route: string; state: string; n: number }
 export type IntakeRecent = { intakeId: string; route: string; name: string | null; website: string | null; state: string; outcome: string | null; createdAt: string }
 export type IntakeQueue = { counts: IntakeCount[]; recent: IntakeRecent[] }
-export type SlugSwitch = { slug: string; on: boolean; removed30d: number; trusted30d: number }
+export type SlugSwitch = { slug: string; title: string | null; on: boolean; removed30d: number; trusted30d: number }
 
 /** The server's own words for a failed catalogue call ({ problem }); null when there were none. */
 export function catalogueProblem(e: FunctionError): string | null {

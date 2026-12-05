@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createAdminApp, type AdminDeps } from './app'
 import {
-  INTAKE_AREAS, REFUSED_HOSTS, cleanDays, cleanIntake, cleanRemove, countsFrom, recentFrom, slugsFrom, trustedFrom,
+  INTAKE_AREAS, REFUSED_HOSTS, SLUGS_SQL, cleanDays, cleanIntake, cleanRemove, countsFrom, recentFrom, slugsFrom, trustedFrom,
   type CatalogueIntakeDeps,
 } from './catalogueIntake'
 import { REJECT_REASONS } from './catalogue'
@@ -209,7 +209,13 @@ describe('the rules and the mapping', () => {
     expect(countsFrom([{ route: 'ren', state: 'queued', n: '3' }])).toEqual([{ route: 'ren', state: 'queued', n: 3 }])
     expect(recentFrom([{ id: PLACE, route: 'member', name: null, website: 'https://a.test', state: 'done', outcome: 'known', created_at: when }])[0])
       .toMatchObject({ intakeId: PLACE, outcome: 'known', createdAt: '2026-12-01T00:00:00.000Z' })
-    expect(slugsFrom([{ slug: 'yoga', on: false, removed30d: '1', trusted30d: '2' }])).toEqual([{ slug: 'yoga', on: false, removed30d: 1, trusted30d: 2 }])
+    expect(slugsFrom([{ slug: 'yoga', title: 'Yoga class', on: false, removed30d: '1', trusted30d: '2' }]))
+      .toEqual([{ slug: 'yoga', title: 'Yoga class', on: false, removed30d: 1, trusted30d: 2 }])
+    expect(slugsFrom([{ slug: 'spaday', title: null, on: true, removed30d: 0, trusted30d: 0 }])[0].title).toBeNull()
+  })
+  it("the switches read each activity's name from the Catalogue", () => {
+    expect(SLUGS_SQL).toMatch(/ci\.title as title/)
+    expect(SLUGS_SQL).toMatch(/left join bestie\.catalogue_items ci on ci\.slug = ts\.slug/)
   })
   it('the SQL reads the area names it expects from the Home list file', () => {
     expect(readFileSync(new URL('../server/join.ts', import.meta.url), 'utf8')).toContain('HOME_AREAS')

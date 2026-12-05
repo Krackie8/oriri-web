@@ -16,6 +16,9 @@ export const WENT_IN = {
   switchLabel: 'Goes in without review',
 } as const
 
+/** A trusted-slug switch's label: the activity's name ("Hot class"), or its slug when it has none. */
+export const slugName = (s: { slug: string; title: string | null }): string => s.title?.trim() || s.slug
+
 export const NOT_ON_GOOGLE = "Not on Google: check the venue's own site"
 
 /** "removed 2 of the last 10": how many of the places a slug let in she then took out. */

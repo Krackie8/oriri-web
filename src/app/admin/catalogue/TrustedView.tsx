@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { catalogueProblem, type RejectReason, type SlugSwitch, type TrustedPlace } from '../../wellness/functionClient/admin'
 import { priceLine } from '../catalogueView'
-import { WENT_IN, removedLine } from './intake'
+import { WENT_IN, removedLine, slugName } from './intake'
 import RejectSheet from './RejectSheet'
 import { BLUSH, BackLink, FOCUS, PILL, QUIET, TRY_AGAIN, type CardContext } from './shared'
 
@@ -113,7 +113,7 @@ export default function TrustedView({ ctx, onBack }: Props) {
             {slugs.data.map((s) => (
               <li key={s.slug} className="flex items-center justify-between gap-4">
                 <span className="min-w-0">
-                  <span className="block text-base text-wb-ink break-words">{s.slug}</span>
+                  <span className="block text-base text-wb-ink break-words">{slugName(s)}</span>
                   <span className="block text-sm text-wb-soft">
                     {WENT_IN.switchLabel} · {removedLine(s.removed30d, s.trusted30d)}
                   </span>
@@ -122,7 +122,7 @@ export default function TrustedView({ ctx, onBack }: Props) {
                   type="button"
                   role="switch"
                   aria-checked={s.on}
-                  aria-label={`${WENT_IN.switchLabel}: ${s.slug}`}
+                  aria-label={`${WENT_IN.switchLabel}: ${slugName(s)}`}
                   onClick={() => void toggle(s)}
                   className={`relative h-7 w-12 shrink-0 rounded-full ${FOCUS} ${s.on ? 'bg-[#8B9C7A]' : 'bg-wb-sand'}`}
                 >

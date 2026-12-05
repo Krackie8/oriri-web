@@ -1,4 +1,4 @@
-/** "This week's run": the latest sweep's numbers, and undoing the whole run. */
+/** "Latest run": the latest daily run's numbers, and undoing the whole run. */
 import React, { useState } from 'react'
 import type { LatestRun } from '../../wellness/functionClient/admin'
 import { catalogueProblem } from '../../wellness/functionClient/admin'

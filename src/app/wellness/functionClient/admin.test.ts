@@ -287,7 +287,7 @@ describe('admin intake and trusted calls', () => {
   })
 
   it('reads and sets the trusted switches', async () => {
-    const slugs = [{ slug: 'yoga', on: true, removed30d: 1, trusted30d: 4 }]
+    const slugs = [{ slug: 'yoga', title: 'Yoga class', on: true, removed30d: 1, trusted30d: 4 }]
     const { admin, fake } = build({
       'GET /catalogue/trusted-slugs': reply(200, { slugs }),
       'POST /catalogue/trusted-slugs/yoga': reply(200, { ok: true }),

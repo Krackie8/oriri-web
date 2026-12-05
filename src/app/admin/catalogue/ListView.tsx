@@ -80,7 +80,7 @@ export default function ListView({ list, showRun, onOpen, onRun, onAdd, onTruste
         </button>
         {showRun && (
           <button type="button" onClick={onRun} className={QUIET}>
-            This week's run
+            Latest run
           </button>
         )}
       </div>

@@ -36,7 +36,7 @@ export type RemoveResult = 'removed' | 'notApproved' | 'notTrusted'
 export type TrustedPlace = { placeId: string; name: string; area: string | null; slug: string; priceMinAed: number; priceMaxAed: number; approvedAt: string }
 export type IntakeCount = { route: string; state: string; n: number }
 export type IntakeRecent = { intakeId: string; route: string; name: string | null; website: string | null; state: string; outcome: string | null; createdAt: string }
-export type SlugSwitch = { slug: string; on: boolean; removed30d: number; trusted30d: number }
+export type SlugSwitch = { slug: string; title: string | null; on: boolean; removed30d: number; trusted30d: number }
 
 export interface CatalogueIntakeDeps {
   /** Runs INTAKE_ADD_SQL for Ren; returns its answer. */
@@ -84,7 +84,7 @@ export const INTAKE_RECENT_SQL = `select id, route, name, website, state, outcom
 from bestie.catalogue_intake where route in ('ren', 'member') order by created_at desc, id limit 50`
 
 /**
- * Per slug, the last 30 days: trusted30d is the places the trusted lane approved with that slug; removed30d is those a
+ * Per slug, with its activity's name (the Catalogue's title), the last 30 days: trusted30d is the places the trusted lane approved with that slug; removed30d is those a
  * person has since rejected as a removal. A run undo's 'bad_run' rejection also carries the actor, so it is left out by its reason.
  */
 export const SLUGS_SQL = `with t as (
@@ -103,10 +103,10 @@ export const SLUGS_SQL = `with t as (
   from t join bestie.place_activities pa on pa.place_id = t.place_id
   join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
 )
-select ts.slug, ts."on" as "on",
+select ts.slug, ci.title as title, ts."on" as "on",
   (select count(*) from tp where tp.slug = ts.slug)::int as trusted30d,
   (select count(*) from tp where tp.slug = ts.slug and tp.place_id in (select place_id from rm))::int as removed30d
-from bestie.trusted_slugs ts order by ts.slug`
+from bestie.trusted_slugs ts left join bestie.catalogue_items ci on ci.slug = ts.slug order by ts.slug`
 
 export const SET_SLUG_SQL = 'update bestie.trusted_slugs set "on" = $2::boolean where slug = $1 returning slug'
 
@@ -135,7 +135,7 @@ export const recentFrom = (rows: Row[]): IntakeRecent[] => rows.map((r) => ({
   outcome: text(r.outcome), createdAt: iso(r.created_at),
 }))
 export const slugsFrom = (rows: Row[]): SlugSwitch[] => rows.map((r) => ({
-  slug: String(r.slug), on: r.on === true, removed30d: num(r.removed30d), trusted30d: num(r.trusted30d),
+  slug: String(r.slug), title: text(r.title), on: r.on === true, removed30d: num(r.removed30d), trusted30d: num(r.trusted30d),
 }))
 
 // ---------- rules ----------

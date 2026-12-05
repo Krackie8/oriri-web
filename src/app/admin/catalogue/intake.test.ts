@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { DUBAI_AREAS } from '../../wellness/content'
-import { ADD_COPY, areaOptions, intakeAnswer, liveMode, removedLine, routeWord, stateWord } from './intake'
+import { ADD_COPY, areaOptions, intakeAnswer, liveMode, removedLine, routeWord, slugName, stateWord } from './intake'
 
 describe('removedLine', () => {
   it('says how many of the trusted places she took out', () => {
     expect(removedLine(2, 10)).toBe('removed 2 of the last 10')
     expect(removedLine(0, 0)).toBe('removed 0 of the last 0')
+  })
+})
+
+describe('slugName', () => {
+  it("shows the activity's name, not its slug", () => {
+    expect(slugName({ slug: 'hotclass', title: 'Hot class' })).toBe('Hot class')
+    expect(slugName({ slug: 'spaday', title: ' Spa day ' })).toBe('Spa day')
+  })
+  it('falls back to the slug when the name is missing or blank', () => {
+    expect(slugName({ slug: 'spaday', title: null })).toBe('spaday')
+    expect(slugName({ slug: 'spaday', title: '  ' })).toBe('spaday')
   })
 })
 
