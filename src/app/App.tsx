@@ -23,6 +23,8 @@ import { useAuthHandlers } from './hooks/useAuthHandlers';
 import OririLoader from './components/OririLoader';
 
 const AdminSite = lazy(() => import('./admin/AdminSite'));
+// Dev only (fake data, no sign-in): /admin/catalogue-preview. Dead code in the production build.
+const CataloguePreview = import.meta.env.DEV ? lazy(() => import('./admin/CataloguePreview')) : null;
 
 console.log('[App] Starting App component...');
 
@@ -69,6 +71,14 @@ function AppContent() {
   const handleGlobalError = (error: Error, errorInfo: any) => {
     DebugUtils.error('Global error caught by boundary:', error, errorInfo);
   };
+
+  if (CataloguePreview && location.pathname.replace(/\/+$/, '') === '/admin/catalogue-preview') {
+    return (
+      <Suspense fallback={<OririLoader variant="screen" />}>
+        <CataloguePreview />
+      </Suspense>
+    );
+  }
 
   // Admin (/admin only; /admin/legacy stays with the old dashboard): the team's own page, no podcast chrome.
   if ((location.pathname.replace(/\/+$/, '') || '/') === '/admin') {

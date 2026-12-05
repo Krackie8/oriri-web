@@ -3,7 +3,7 @@ import type { PlaceCard } from '../../wellness/functionClient/admin'
 import { activityApproveBody, eventApproveBody, placeApproveBody, placeDraftOf, placeProblemField, rejectBody } from './edit'
 
 const card: PlaceCard = {
-  id: 'p', name: 'Core', status: 'pending', areaText: 'JLT', website: null, listingUrl: null, openingHours: null,
+  id: 'p', name: 'Core', status: 'pending', source: 'google', areaText: 'JLT', website: null, listingUrl: null, openingHours: null,
   position: { lat: 1, lng: 2 }, nearest: null,
   activities: [
     { itemId: 'a1', title: 'Reformer', status: 'pending', priceMinAed: 150, priceMaxAed: 180, durationMin: 50, priceSource: null },

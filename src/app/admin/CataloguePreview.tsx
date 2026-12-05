@@ -1,0 +1,76 @@
+/**
+ * Dev-only preview of the Catalogue screens on fake data (no sign-in, no network): /admin/catalogue-preview.
+ * Built on the fake transport the tests use. Not part of the production build (App.tsx gates it on import.meta.env.DEV).
+ */
+import React, { useLayoutEffect, useMemo } from 'react'
+import { createAdminClient } from '../wellness/functionClient/admin'
+import { createCore } from '../wellness/functionClient/core'
+import { createFakeTransport, type FakeHandler } from '../wellness/functionClient/fakeTransport'
+import CatalogueScreen from './CatalogueScreen'
+
+const ok = (json: unknown): FakeHandler => () => ({ status: 200, json })
+const card = (id: string, name: string, source: string, website: string | null) => ({
+  success: true,
+  data: {
+    id, name, status: 'pending', source, areaText: 'Jumeirah', website, listingUrl: null, openingHours: null,
+    position: { lat: 25.2, lng: 55.25 }, nearest: { area: 'Jumeirah', short: 'Jumeirah', km: 1.2 },
+    activities: [{ itemId: 'i1', title: 'Reformer pilates', status: 'pending', priceMinAed: 90, priceMaxAed: 120, durationMin: 50, priceSource: null }],
+    signals: [],
+  },
+})
+
+function fakeClient() {
+  const places = [
+    { id: 'p-member', name: 'Quiet Studio', areaText: 'Jumeirah', short: 'Jumeirah', km: 1.2, activities: ['Reformer pilates'], foundAt: '2026-12-05T06:00:00Z', runId: null, suggestedByMember: true },
+    { id: 'p-google', name: 'Bayside Yoga', areaText: 'Dubai Marina', short: 'Marina', km: 0.8, activities: ['Yoga'], foundAt: '2026-12-05T06:00:00Z', runId: null, suggestedByMember: false },
+  ]
+  let slugs = [
+    { slug: 'yoga', on: true, removed30d: 1, trusted30d: 8 },
+    { slug: 'massage', on: false, removed30d: 0, trusted30d: 0 },
+  ]
+  let trusted = [
+    { placeId: 't1', name: 'Palm Flow', area: 'Jumeirah', slug: 'yoga', priceMinAed: 80, priceMaxAed: 100, approvedAt: '2026-12-04T06:00:00Z' },
+  ]
+  const fake = createFakeTransport({
+    'GET /catalogue/review': ok({ data: { total: 2, places, activities: [], events: [], content: [], runs: [] } }),
+    'GET /catalogue/runs/latest': ok({ data: null }),
+    'GET /catalogue/places/p-member': ok(card('p-member', 'Quiet Studio', 'manual', 'https://quietstudio.example/')),
+    'GET /catalogue/places/p-google': ok(card('p-google', 'Bayside Yoga', 'google', 'https://bayside.example/')),
+    'GET /catalogue/places/p-google/live': ok({ data: { state: 'notConnected' } }),
+    'POST /catalogue/intake': (req) => ({ status: 200, json: { result: /duplicate/.test(String((req.body as { website?: string }).website)) ? 'duplicate' : 'queued' } }),
+    'GET /catalogue/intake': ok({
+      counts: [{ route: 'ren', state: 'queued', n: 1 }, { route: 'member', state: 'queued', n: 2 }],
+      recent: [{ intakeId: 'k1', route: 'ren', name: null, website: 'https://newplace.example/', state: 'queued', outcome: null, createdAt: '2026-12-05T08:00:00Z' }],
+    }),
+    'GET /catalogue/trusted?days=7': () => ({ status: 200, json: { places: trusted } }),
+    'POST /catalogue/places/t1/remove': () => {
+      trusted = []
+      return { status: 200, json: { result: 'removed' } }
+    },
+    'GET /catalogue/trusted-slugs': () => ({ status: 200, json: { slugs } }),
+    'POST /catalogue/trusted-slugs/yoga': (req) => {
+      slugs = slugs.map((s) => (s.slug === 'yoga' ? { ...s, on: (req.body as { on: boolean }).on } : s))
+      return { status: 200, json: { ok: true } }
+    },
+    'POST /catalogue/trusted-slugs/massage': (req) => {
+      slugs = slugs.map((s) => (s.slug === 'massage' ? { ...s, on: (req.body as { on: boolean }).on } : s))
+      return { status: 200, json: { ok: true } }
+    },
+  })
+  return createAdminClient(createCore(fake, async () => 'preview-token'))
+}
+
+export default function CataloguePreview() {
+  const client = useMemo(fakeClient, [])
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('wb-site')
+    return () => document.documentElement.classList.remove('wb-site')
+  }, [])
+  return (
+    <div className="wb-root min-h-screen bg-wb-paper text-wb-ink">
+      <div className="mx-auto max-w-3xl px-6 py-8 sm:py-12">
+        <CatalogueScreen currentGen={() => 0} client={client} />
+      </div>
+    </div>
+  )
+}

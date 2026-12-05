@@ -4,6 +4,7 @@ import type { CardActivity, ListActivity, PlaceCard } from '../../wellness/funct
 import { REJECT_CHIPS, approveLabel, doneMessage } from '../catalogueView'
 import { activityApproveBody, rejectBody } from './edit'
 import { ActivityEditForm } from './EditForms'
+import { liveMode } from './intake'
 import { MapPart, listingOf, useLive } from './LiveParts'
 import { ActivityPrice, CardError, CardLoading, PlaceHead, usePlaceCard } from './PlaceParts'
 import RejectSheet from './RejectSheet'
@@ -22,7 +23,7 @@ export default function ActivityCardView({ ctx, row, back, position, onBack }: P
 }
 
 function Ready({ ctx, row, card }: { ctx: CardContext; row: ListActivity; card: PlaceCard }) {
-  const live = useLive(ctx, card.id)
+  const live = useLive(ctx, card.id, liveMode(card))
   const listing = listingOf(card, live.state)
   const activity: CardActivity = card.activities.find((a) => a.itemId === row.itemId) ?? {
     itemId: row.itemId, title: row.title, status: 'pending', priceMinAed: row.priceMinAed, priceMaxAed: row.priceMaxAed, durationMin: row.durationMin, priceSource: null,

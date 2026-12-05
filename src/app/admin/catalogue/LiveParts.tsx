@@ -5,13 +5,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Live, PlaceCard } from '../../wellness/functionClient/admin'
 import { NO_PHOTOS_LINE, NO_REVIEWS_LINE, distanceLine, nextMonthStart, pausedLine, photosPausedLine } from '../catalogueView'
+import { NOT_ON_GOOGLE } from './intake'
 import { ExtLink, PILL, BLUSH, mapsLink, type CardContext } from './shared'
 
 export type LiveState = { kind: 'loading' } | { kind: 'ready'; live: Live }
 
-/** The place's Live answer, from the screen's kept copy when it has one. */
-export function useLive(ctx: CardContext, placeId: string | null): { state: LiveState; retry: () => void } {
-  const [state, setState] = useState<LiveState>({ kind: 'loading' })
+const NOT_ON_GOOGLE_STATE: LiveState = { kind: 'ready', live: { state: 'notOnGoogle' } }
+
+/**
+ * The place's Live answer, from the screen's kept copy when it has one.
+ * A place that isn't on Google (`mode` 'notOnGoogle') is never asked about: it answers "notOnGoogle" at once.
+ */
+export function useLive(ctx: CardContext, placeId: string | null, mode: 'google' | 'notOnGoogle' = 'google'): { state: LiveState; retry: () => void } {
+  const [state, setState] = useState<LiveState>(mode === 'google' ? { kind: 'loading' } : NOT_ON_GOOGLE_STATE)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -21,12 +27,12 @@ export function useLive(ctx: CardContext, placeId: string | null): { state: Live
   }, [])
   const ask = useCallback(
     async (again: boolean) => {
-      if (!placeId) return
+      if (!placeId || mode === 'notOnGoogle') return
       setState({ kind: 'loading' })
       const live = await ctx.live(placeId, again)
       if (alive.current && live) setState({ kind: 'ready', live })
     },
-    [ctx, placeId],
+    [ctx, placeId, mode],
   )
   useEffect(() => {
     void ask(false)
@@ -43,7 +49,7 @@ function Note({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl border border-wb-sand bg-wb-shell px-5 py-4">{children}</div>
 }
 
-export function PhotoStrip({ state, listing, onRetry }: { state: LiveState; listing: string | null; onRetry: () => void }) {
+export function PhotoStrip({ state, listing, onRetry, website = null }: { state: LiveState; listing: string | null; onRetry: () => void; website?: string | null }) {
   if (state.kind === 'loading') {
     return (
       <div className="grid grid-cols-3 gap-2">
@@ -61,7 +67,16 @@ export function PhotoStrip({ state, listing, onRetry }: { state: LiveState; list
   ) : null
   switch (live.state) {
     case 'notOnGoogle':
-      return null
+      return (
+        <Note>
+          <p className="text-base text-wb-soft">{NOT_ON_GOOGLE}</p>
+          {website && (
+            <p className="mt-2">
+              <ExtLink href={website}>Their website</ExtLink>
+            </p>
+          )}
+        </Note>
+      )
     case 'notConnected':
       return (
         <Note>

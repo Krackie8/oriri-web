@@ -259,3 +259,47 @@ describe('admin catalogue review', () => {
     expect(catalogueProblem({ status: 400, message: 'x', details: { problem: 3 } })).toBeNull()
   })
 })
+
+describe('admin intake and trusted calls', () => {
+  it('adds a place with the website, area and note', async () => {
+    const { admin, fake } = build({ 'POST /catalogue/intake': reply(200, { result: 'queued' }) })
+    expect(await admin.addIntake({ website: 'https://a.example/', area: 'Jumeirah', note: '' })).toEqual({ ok: true, data: 'queued' })
+    expect(fake.calls[0].body).toEqual({ website: 'https://a.example/', area: 'Jumeirah', note: '' })
+  })
+
+  it('reads the trusted places for a number of days', async () => {
+    const places = [{ placeId: 'p', name: 'A', area: null, slug: 'yoga', priceMinAed: 1, priceMaxAed: 2, approvedAt: 't' }]
+    const { admin, fake } = build({ 'GET /catalogue/trusted?days=7': reply(200, { places }) })
+    expect(await admin.trustedPlaces(7)).toEqual({ ok: true, data: places })
+    expect(fake.calls[0].path).toBe('/catalogue/trusted?days=7')
+  })
+
+  it('removes a trusted place with a reason and note', async () => {
+    const { admin, fake } = build({ 'POST /catalogue/places/p%201/remove': reply(200, { result: 'removed' }) })
+    expect(await admin.removeTrusted('p 1', 'closed', 'gone')).toEqual({ ok: true, data: 'removed' })
+    expect(fake.calls[0].body).toEqual({ reason: 'closed', note: 'gone' })
+  })
+
+  it('reads the queue', async () => {
+    const data = { counts: [{ route: 'ren', state: 'queued', n: 1 }], recent: [] }
+    const { admin } = build({ 'GET /catalogue/intake': reply(200, data) })
+    expect(await admin.intakeQueue()).toEqual({ ok: true, data })
+  })
+
+  it('reads and sets the trusted switches', async () => {
+    const slugs = [{ slug: 'yoga', on: true, removed30d: 1, trusted30d: 4 }]
+    const { admin, fake } = build({
+      'GET /catalogue/trusted-slugs': reply(200, { slugs }),
+      'POST /catalogue/trusted-slugs/yoga': reply(200, { ok: true }),
+    })
+    expect(await admin.trustedSlugs()).toEqual({ ok: true, data: slugs })
+    expect(await admin.setTrustedSlug('yoga', false)).toEqual({ ok: true, data: undefined })
+    expect(fake.calls[1].body).toEqual({ on: false })
+  })
+
+  it('hands back the 400 words for a bad link', async () => {
+    const { admin } = build({ 'POST /catalogue/intake': reply(400, { problem: 'Pick an area.' }) })
+    const r = await admin.addIntake({ website: 'x', area: '', note: '' })
+    expect(!r.ok && catalogueProblem(r.error)).toBe('Pick an area.')
+  })
+})
