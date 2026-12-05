@@ -4,8 +4,8 @@
  * re-read from the venue's own site (`openingHours`, cleaned and sent as `siteHours`). No Google position or hours. Machine-facing, so plain words are
  * fine. Deno-free so vitest can import it under Node; index.tsx builds the deps.
  *
- * A refresh goes: validate -> cheap SQL pre-check (run open, place approved and from Google, which of its
- * activities are approved) -> Google -> bestie.sweep_refresh_place, which re-checks the run and the place
+ * A refresh goes: validate -> cheap SQL pre-check (run open, place approved, which of its activities are
+ * approved) -> Google, for a Google place only -> bestie.sweep_refresh_place, which re-checks the run and the place
  * under their locks, applies the changes and logs each in catalogue_changes. A closed run, a place that
  * isn't approved, or a price for an activity the place doesn't have never spends a Google call.
  *
@@ -13,6 +13,8 @@
  * - A price for an activity that is not an approved activity of the place is refused (`unknownActivity`),
  *   not quietly ignored, so the task learns its slug was wrong.
  * - A refresh is not a find: it never counts toward the run's 30.
+ * - An Overture or manual place (R16) has no Google ID: no Google call, no reservation and no key are needed, and it
+ *   is written with its prices and site hours, closed false.
  */
 
 import type { Context } from 'hono'
@@ -125,19 +127,23 @@ export async function postRefresh(c: Context, deps: SweepRefreshDeps): Promise<R
     const pre = await deps.precheck(body.runId, body.placeId)
     if (!pre.open) return c.json(refused('runNotOpen'))
     if (!pre.place || pre.place.status !== 'approved') return c.json(refused('notApproved', 'Only an approved place can be refreshed'))
-    if (pre.place.source !== 'google') return c.json(refused('invalid', 'That place has no Google ID to refresh from'))
-    if (!pre.place.sourceId.trim()) return c.json(refused('invalid', 'That place has no Google ID to refresh from'))
+    const fromGoogle = pre.place.source === 'google'
+    if (fromGoogle && !pre.place.sourceId.trim()) return c.json(refused('invalid', 'That place has no Google ID to refresh from'))
     const approved = new Set(pre.slugs)
     const stray = body.prices.find((p) => !approved.has(p.slug))
     if (stray) return c.json(refused('unknownActivity', `${stray.slug} is not an approved activity of this place`))
 
-    const { key } = deps.google
-    if (!key) return c.json({ error: 'Google is not connected' }, 502)
-    const facts = await refreshFromGoogle(pre.place.sourceId, key, deps.google.fetch, deps.google.reserve)
-    if (facts === 'paused') return c.json(refused('paused', 'The Google refresh allowance for this month is used up'))
-    if (facts === 'unavailable') return c.json({ error: 'Google could not be reached' }, 502)
+    let closed = false
+    if (fromGoogle) {
+      const { key } = deps.google
+      if (!key) return c.json({ error: 'Google is not connected' }, 502)
+      const facts = await refreshFromGoogle(pre.place.sourceId, key, deps.google.fetch, deps.google.reserve)
+      if (facts === 'paused') return c.json(refused('paused', 'The Google refresh allowance for this month is used up'))
+      if (facts === 'unavailable') return c.json({ error: 'Google could not be reached' }, 502)
+      closed = facts.closed
+    }
 
-    const written = await deps.apply({ ...body, closed: facts.closed })
+    const written = await deps.apply({ ...body, closed })
     if (written === 'runNotOpen') return c.json(refused('runNotOpen'))
     if (written === 'notApproved') return c.json(refused('notApproved', 'Only an approved place can be refreshed'))
     return c.json({ result: written })

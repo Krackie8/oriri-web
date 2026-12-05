@@ -77,7 +77,11 @@ left join lateral (
 where coalesce(lr.reason, '') <> 'bad_run'
   and not (p.status = 'rejected' and coalesce(lr.reason, '') = 'closed')`
 
-/** $1 limit. Approved Google places not read for 7 days, oldest first, with their approved activities (a refresh reads Google, so only Google places). */
+/**
+ * $1 limit. Approved places not read for 7 days, oldest first, with their approved activities. Google, Overture and
+ * manual places alike (R16): a refresh re-reads prices and hours from the venue's site, and asks Google only whether
+ * a Google place has closed.
+ */
 export const DUE_SQL = `select p.id as "placeId", p.name, p.website,
   coalesce((
     select json_agg(json_build_object('itemId', pa.catalogue_item_id, 'slug', coalesce(ci.slug, ''), 'priceSource', pa.evidence_url)
@@ -87,7 +91,7 @@ export const DUE_SQL = `select p.id as "placeId", p.name, p.website,
     where pa.place_id = p.id and pa.status = 'approved'
   ), '[]'::json) as activities
 from bestie.places p
-where p.status = 'approved' and p.source = 'google' and p.fetched_at < now() - interval '7 days'
+where p.status = 'approved' and p.source in ('google', 'overture', 'manual') and p.fetched_at < now() - interval '7 days'
 order by p.fetched_at, p.id
 limit $1::int`
 

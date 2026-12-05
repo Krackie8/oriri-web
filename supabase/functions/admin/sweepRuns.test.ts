@@ -310,9 +310,16 @@ describe('the source keys', () => {
 })
 
 describe('DUE_SQL', () => {
-  it('lists only approved Google places (a refresh reads Google)', () => {
-    expect(DUE_SQL).toContain("p.status = 'approved' and p.source = 'google'")
+  it('lists approved places from Google, Overture and by hand (R16)', () => {
+    expect(DUE_SQL).toContain("p.status = 'approved' and p.source in ('google', 'overture', 'manual')")
     expect(DUE_SQL).not.toMatch(/\$\d+::jsonb/)
+  })
+  it('a due list holds an Overture place', async () => {
+    const overture = { placeId: 'p-ov', name: 'Calm Yoga', website: 'https://calmyoga.ae', activities: [{ itemId: 'i1', slug: 'yoga', priceSource: 'https://calmyoga.ae/p' }] }
+    expect(dueFrom([overture])).toEqual([overture])
+    const deps = mkDeps({ due: vi.fn(async () => dueFrom([overture])) })
+    const res = await call(build(deps), 'GET', '/due')
+    expect(await res.json()).toEqual({ places: [overture] })
   })
 })
 

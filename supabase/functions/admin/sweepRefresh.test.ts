@@ -110,10 +110,27 @@ describe('POST /admin/sweep/refresh', () => {
     expect(deps.apply).not.toHaveBeenCalled()
   })
 
-  it('an approved place that is not from Google has nothing to refresh', async () => {
-    const { deps, fetch } = mkDeps({ precheck: vi.fn(async () => pre({ place: { status: 'approved', source: 'manual', sourceId: 'm1' } })) })
-    expect(await result(await post(deps, body()))).toMatchObject({ refused: 'invalid' })
+  it.each(['manual', 'overture'])('an approved %s place is refreshed with no Google fetch, no reservation and no key: prices and siteHours, closed false (R16)', async (source) => {
+    const { deps, fetch, reserve } = mkDeps({ precheck: vi.fn(async () => pre({ place: { status: 'approved', source, sourceId: 'm1' } })) })
+    deps.google.key = null
+    const week = ['Monday: 7 AM - 9 PM']
+    const res = await post(deps, body({ openingHours: { weekdayDescriptions: week } }))
+    expect(res.status).toBe(200)
+    expect(await result(res)).toEqual({ changed: 2, closed: false })
     expect(fetch).not.toHaveBeenCalled()
+    expect(reserve).not.toHaveBeenCalled()
+    expect(deps.apply).toHaveBeenCalledWith({
+      runId: RUN, placeId: PLACE, closed: false, siteHours: { weekdayDescriptions: week },
+      prices: [{ slug: 'yoga', priceMinAed: 90, priceMaxAed: 130, durationMin: 60 }],
+    })
+  })
+
+  it('a Google place still calls Google with the mask businessStatus', async () => {
+    const { deps, fetch, reserve } = mkDeps()
+    await post(deps, body())
+    expect(reserve).toHaveBeenCalledWith('refresh', 1, 800)
+    const init = (fetch.mock.calls[0] as unknown as [string, RequestInit & { headers: Record<string, string> }])[1]
+    expect(init.headers['X-Goog-FieldMask']).toBe('businessStatus')
   })
 
   it.each(['', '   '])('an empty source id (%j) is invalid before the key check and any reservation', async (sourceId) => {
