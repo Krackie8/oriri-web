@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAdminApp, type AdminDeps } from './app'
 import { REVIEW_SQL } from './catalogueRead'
-import { ADD_EVENT_SQL, ADD_PLACE_SQL, INTAKE_FOR_FIND_SQL, PRECHECK_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, intakeForFindFrom, writeResultFrom, type IntakeForFind, type Precheck, type SweepFindsDeps } from './sweepFinds'
+import { ADD_EVENT_SQL, ADD_PLACE_SQL, INTAKE_FOR_FIND_SQL, REQUEUE_CAPPED_SQL, PRECHECK_SQL, ENABLED_SOURCE_HOSTS, sourceEnabled, parseEventFind, parsePlaceFind, placeIdFor, precheckFrom, intakeForFindFrom, writeResultFrom, type IntakeForFind, type Precheck, type SweepFindsDeps } from './sweepFinds'
 
 const RUN = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-29T10:00:00Z') // Dubai date 2026-11-29
@@ -14,7 +14,7 @@ const pre = (over: Partial<Precheck> = {}): Precheck => ({
 })
 const INTAKE = '33333333-3333-4333-8333-333333333333'
 const intake = (over: Partial<NonNullable<IntakeForFind['intake']>> = {}, trustedSlugs = ['yoga', 'sauna']): IntakeForFind => ({
-  intake: { route: 'overture', overtureId: 'ov-1', overtureConfidence: 0.8, ...over },
+  intake: { route: 'overture', overtureId: 'ov-1', overtureConfidence: 0.8, host: 'calmyoga.example.test', ...over },
   trustedSlugs,
 })
 const goodHit = { id: 'g1', displayName: { text: 'Calm Yoga Studio' }, location: { latitude: 25.08, longitude: 55.14 }, googleMapsUri: 'https://maps.google.com/?cid=1' }
@@ -27,6 +27,7 @@ function mkDeps(over: Partial<SweepFindsDeps> = {}, hits: unknown[] = [goodHit])
     precheck: vi.fn(async () => pre()),
     addPlace: vi.fn(async () => 'added' as const),
     intakeForFind: vi.fn(async (): Promise<IntakeForFind> => intake()),
+    requeueCapped: vi.fn(async () => {}),
     venues: vi.fn(async () => []),
     addEvent: vi.fn(async () => 'added' as const),
     google: { key: 'KEY', fetch: fetch as unknown as typeof globalThis.fetch, reserve },
@@ -291,6 +292,45 @@ describe('POST /admin/sweep/places with an intakeId', () => {
     expect(written(deps)).toMatchObject({ source: 'overture', sourceId: 'ov-1', trusted: false })
   })
 
+  it("trusted needs the find's website on the intake row's own host", async () => {
+    const { deps } = mkDeps({ intakeForFind: vi.fn(async () => intake({ host: 'othervenue.example.test' })) })
+    await post(deps, 'places', own())
+    expect(written(deps).trusted).toBe(false)
+    const noSite = mkDeps({ intakeForFind: vi.fn(async () => intake({ route: 'ren', overtureId: null, overtureConfidence: null, host: null })) })
+    await post(noSite.deps, 'places', own())
+    expect(written(noSite.deps).trusted).toBe(true)
+  })
+
+  it('an Overture row at good confidence with its website and price on fresha.com is refused, never trusted', async () => {
+    const { deps, fetch } = mkDeps({ intakeForFind: vi.fn(async () => intake({ overtureConfidence: 0.9, host: 'fresha.com' })) })
+    const body = own({ website: 'https://www.fresha.com/a/calm', sourceUrl: 'https://www.fresha.com/a/calm',
+      activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, priceSource: 'https://fresha.com/a/calm/prices' }] })
+    expect(await result(await post(deps, 'places', body))).toEqual({ refused: 'invalid', problem: "That's not the venue's own website" })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
+  it('an intakeId find with an Instagram website is refused as not the venue site', async () => {
+    const { deps } = mkDeps()
+    const body = own({ website: 'https://instagram.com/calm', sourceUrl: 'https://instagram.com/calm',
+      activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, priceSource: 'https://instagram.com/calm' }] })
+    expect(await result(await post(deps, 'places', body))).toEqual({ refused: 'invalid', problem: "That's not the venue's own website" })
+  })
+
+  it('a find the door caps puts its intake row back in the queue (R10)', async () => {
+    const { deps, fetch } = mkDeps({ precheck: vi.fn(async () => pre({ stored: 30 })) })
+    expect(await result(await post(deps, 'places', own()))).toBe('capped')
+    expect(deps.requeueCapped).toHaveBeenCalledWith(INTAKE, RUN)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
+  it('a capped find without an intakeId requeues nothing', async () => {
+    const { deps } = mkDeps({ precheck: vi.fn(async () => pre({ stored: 30 })) })
+    expect(await result(await post(deps, 'places', placeBody()))).toBe('capped')
+    expect(deps.requeueCapped).not.toHaveBeenCalled()
+  })
+
   it('a Google search that is paused is still paused with an intakeId', async () => {
     const { deps, reserve } = mkDeps()
     reserve.mockResolvedValue(false)
@@ -303,10 +343,16 @@ describe('INTAKE_FOR_FIND_SQL', () => {
   it('reads the row this run holds and the trusted slugs that are on', () => {
     expect(INTAKE_FOR_FIND_SQL).toContain('from bestie.trusted_slugs t where t."on"')
     expect(INTAKE_FOR_FIND_SQL).toContain("q.state = 'taken' and q.taken_by_run = $2::uuid")
+    expect(INTAKE_FOR_FIND_SQL).toContain("'host', bestie.host_of(q.website)")
+  })
+  it('the requeue puts back only a row this run holds', () => {
+    expect(REQUEUE_CAPPED_SQL).toContain("set state = 'queued', taken_by_run = null, outcome = 'capped', updated_at = now()")
+    expect(REQUEUE_CAPPED_SQL).toContain("where id = $1::uuid and state = 'taken' and taken_by_run = $2::uuid")
   })
   it('reads the row', () => {
-    expect(intakeForFindFrom({ intake: { route: 'ren', overtureId: null, overtureConfidence: null }, trustedSlugs: ['yoga'] }))
-      .toEqual({ intake: { route: 'ren', overtureId: null, overtureConfidence: null }, trustedSlugs: ['yoga'] })
+    expect(intakeForFindFrom({ intake: { route: 'ren', overtureId: null, overtureConfidence: null, host: 'calm.ae' }, trustedSlugs: ['yoga'] }))
+      .toEqual({ intake: { route: 'ren', overtureId: null, overtureConfidence: null, host: 'calm.ae' }, trustedSlugs: ['yoga'] })
+    expect(intakeForFindFrom({ intake: { route: 'ren', overtureId: null, overtureConfidence: null, host: null }, trustedSlugs: [] }).intake?.host).toBeNull()
     expect(intakeForFindFrom({ intake: { route: 'overture', overtureId: 'ov', overtureConfidence: '0.750' }, trustedSlugs: [] }).intake?.overtureConfidence).toBe(0.75)
     expect(intakeForFindFrom(null)).toEqual({ intake: null, trustedSlugs: [] })
   })

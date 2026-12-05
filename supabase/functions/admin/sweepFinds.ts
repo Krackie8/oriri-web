@@ -24,7 +24,7 @@ import { matchPlace } from './googleMatch.ts'
 import { dubaiDate } from './overview.ts'
 import { isUuid } from './members.ts'
 import { normaliseName } from './sweepRuns.ts'
-import { sourceEnabled } from './sweepSources.ts'
+import { isSharedHost, sourceEnabled } from './sweepSources.ts'
 import { hostOf, trustedEligible } from './trustedLane.ts'
 
 export type PlaceFind = {
@@ -62,9 +62,12 @@ export type FindResult = 'trusted' | 'added' | 'known' | 'capped' | { refused: R
 /** What the cheap SQL pre-check says: is the run open, how many finds it holds, and the pillars of the slugs it knows. */
 export type Precheck = { open: boolean; stored: number; activities: { slug: string; pillars: string[] }[] }
 export type WriteResult = 'trusted' | 'added' | 'known' | 'capped' | 'runNotOpen' | 'unknownActivity'
-/** The intake row a find is for (null when this run does not hold it), and the slugs switched on for the trusted lane. */
+/**
+ * The intake row a find is for (null when this run does not hold it), and the slugs switched on for the trusted lane.
+ * `host` is the row's own website host (bestie.host_of), as Ren, the Member or Overture gave it; null when it has none.
+ */
 export type IntakeForFind = {
-  intake: { route: 'overture' | 'ren' | 'member'; overtureId: string | null; overtureConfidence: number | null } | null
+  intake: { route: 'overture' | 'ren' | 'member'; overtureId: string | null; overtureConfidence: number | null; host: string | null } | null
   trustedSlugs: string[]
 }
 
@@ -85,6 +88,8 @@ export interface SweepFindsDeps {
   addPlace(w: PlaceWrite): Promise<WriteResult>
   /** One read: the intake row, if this run holds it, and the trusted slugs that are on. */
   intakeForFind(intakeId: string, runId: string): Promise<IntakeForFind>
+  /** Puts an intake row this run holds back in the queue, as capped (R10): the door capped it before SQL saw it. */
+  requeueCapped(intakeId: string, runId: string): Promise<void>
   /** Places an event's venue may be linked to: approved or pending. */
   venues(): Promise<{ id: string; name: string }[]>
   addEvent(w: EventWrite): Promise<WriteResult>
@@ -120,10 +125,15 @@ export const ADD_PLACE_SQL = 'select bestie.sweep_add_place($1::text::jsonb) as 
 export const ADD_EVENT_SQL = 'select bestie.sweep_add_event($1::text::jsonb) as result'
 /** $1 intake row, $2 run. One row with a `result` json column; `intake` is null unless the run holds the row. */
 export const INTAKE_FOR_FIND_SQL = `select json_build_object(
-  'intake', (select json_build_object('route', q.route, 'overtureId', q.overture_id, 'overtureConfidence', q.overture_confidence)
+  'intake', (select json_build_object('route', q.route, 'overtureId', q.overture_id, 'overtureConfidence', q.overture_confidence,
+      'host', bestie.host_of(q.website))
     from bestie.catalogue_intake q where q.id = $1::uuid and q.state = 'taken' and q.taken_by_run = $2::uuid),
   'trustedSlugs', coalesce((select json_agg(t.slug order by t.slug) from bestie.trusted_slugs t where t."on"), '[]'::json)
 ) as result`
+/** $1 intake row, $2 run. The door's capped answer puts the row back for the next day, as sweep_add_place does (R10). */
+export const REQUEUE_CAPPED_SQL = `update bestie.catalogue_intake
+  set state = 'queued', taken_by_run = null, outcome = 'capped', updated_at = now()
+  where id = $1::uuid and state = 'taken' and taken_by_run = $2::uuid`
 export const VENUES_SQL = `select id, name from bestie.places where status in ('approved', 'pending')`
 
 export function precheckFrom(row: unknown): Precheck {
@@ -146,7 +156,12 @@ export function intakeForFindFrom(row: unknown): IntakeForFind {
   const conf = q && q.overtureConfidence !== null && q.overtureConfidence !== undefined ? Number(q.overtureConfidence) : NaN
   return {
     intake: q && route
-      ? { route, overtureId: typeof q.overtureId === 'string' && q.overtureId ? q.overtureId : null, overtureConfidence: Number.isFinite(conf) ? conf : null }
+      ? {
+        route,
+        overtureId: typeof q.overtureId === 'string' && q.overtureId ? q.overtureId : null,
+        overtureConfidence: Number.isFinite(conf) ? conf : null,
+        host: typeof q.host === 'string' && q.host ? q.host : null,
+      }
       : null,
     trustedSlugs: Array.isArray(r.trustedSlugs) ? r.trustedSlugs.map(String) : [],
   }
@@ -332,12 +347,14 @@ const failed = (c: Context, what: string, err: unknown) => {
 
 /**
  * Without an intakeId the sourceUrl must be an enabled listing. With one, the venue's own site will do too, and
- * every price must have been read off that site. Null when the find passes, else the problem.
+ * every price must have been read off that site. That site is never a shared host (a listing, booking or social
+ * page: SHARED_HOSTS), which says nothing about which venue it is. Null when the find passes, else the problem.
  */
 function sourceProblem(find: PlaceFind): string | null {
   if (!find.intakeId) return sourceEnabled(find.sourceUrl) ? null : NOT_ENABLED
   const site = hostOf(find.website)
   if (site === null) return 'website is needed with an intakeId'
+  if (isSharedHost(site)) return "That's not the venue's own website"
   if (find.activities.some((a) => hostOf(a.priceSource) !== site)) return "Every priceSource must be on the venue's own site"
   return sourceEnabled(find.sourceUrl) || hostOf(find.sourceUrl) === site ? null : NOT_ENABLED
 }
@@ -351,7 +368,10 @@ export async function postPlaceFind(c: Context, deps: SweepFindsDeps): Promise<R
     const slugs = find.activities.map((a) => a.slug)
     const pre = await deps.precheck(find.runId, slugs)
     if (!pre.open) return c.json(refused('runNotOpen'))
-    if (pre.stored >= MAX_FINDS) return c.json({ result: 'capped' satisfies FindResult })
+    if (pre.stored >= MAX_FINDS) {
+      if (find.intakeId) await deps.requeueCapped(find.intakeId, find.runId)
+      return c.json({ result: 'capped' satisfies FindResult })
+    }
     const known = new Map(pre.activities.map((a) => [a.slug, a.pillars]))
     const unknown = slugs.find((s) => !known.has(s))
     if (unknown) return c.json(refused('unknownActivity', `${unknown} is not one of the activities`))
@@ -373,7 +393,9 @@ export async function postPlaceFind(c: Context, deps: SweepFindsDeps): Promise<R
     const intake = lane?.intake ?? null
     if (match === 'noMatch' && !intake) return c.json(refused('noGoogleMatch', 'No Dubai place on Google matches that name'))
 
-    const trusted = intake !== null && trustedEligible({
+    // The website the prices were checked against must be the row's own (when it has one), not one the task chose.
+    const ownSite = intake !== null && (intake.host === null || hostOf(find.website) === intake.host)
+    const trusted = intake !== null && ownSite && trustedEligible({
       route: intake.route,
       overtureConfidence: intake.overtureConfidence,
       slugs,
