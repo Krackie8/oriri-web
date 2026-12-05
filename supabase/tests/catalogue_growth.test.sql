@@ -375,9 +375,31 @@ select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-00
   '{"intakeId": "00000000-0000-0000-0000-0000000f3d02", "source": "overture", "sourceId": "ov-rf1"}')) = 'added', 'an Overture-sourced find is added');
 select pg_temp.check((select source = 'overture' and source_id = 'ov-rf1' and overture_id = 'ov-rf1' and lat = 25.2 from bestie.places where source_id = 'ov-rf1'),
   'stored with source overture and the Overture id');
+-- R13: a manual place's source_id is its intake row's id.
+insert into bestie.catalogue_intake (id, route, priority, name, website, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d21', 'ren', 1, 'Manual Studio', 'https://t3-man.example.test', 'taken', '00000000-0000-0000-0000-0000000f3c02'),
+  ('00000000-0000-0000-0000-0000000f3d22', 'ren', 1, 'Manchain Marina', 'https://manchain.example.test/marina', 'taken', '00000000-0000-0000-0000-0000000f3c02'),
+  ('00000000-0000-0000-0000-0000000f3d23', 'ren', 1, 'Manchain Deira', 'https://manchain.example.test/deira', 'taken', '00000000-0000-0000-0000-0000000f3c02'),
+  ('00000000-0000-0000-0000-0000000f3d24', 'member', 2, 'Manchain Marina!', 'https://www.manchain.example.test/', 'taken', '00000000-0000-0000-0000-0000000f3c02');
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 't3-man', '{yoga}',
-  '{"source": "manual", "sourceId": "t3-man.example.test"}')) = 'added', 'a manual find is added');
-select pg_temp.check((select source = 'manual' and lat is null from bestie.places where source_id = 't3-man.example.test'), 'stored with the host as source_id');
+  '{"source": "manual", "sourceId": "00000000-0000-0000-0000-0000000f3d21", "intakeId": "00000000-0000-0000-0000-0000000f3d21"}')) = 'added', 'a manual find is added');
+select pg_temp.check((select source = 'manual' and lat is null from bestie.places where source_id = '00000000-0000-0000-0000-0000000f3d21'),
+  'stored with the intake row''s id as source_id (R13)');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 'mc-marina', '{yoga}',
+  '{"source": "manual", "sourceId": "00000000-0000-0000-0000-0000000f3d22", "intakeId": "00000000-0000-0000-0000-0000000f3d22",
+    "name": "Manchain Marina", "website": "https://manchain.example.test/marina"}')) = 'added', 'R13: a manual branch on a chain host is added');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 'mc-deira', '{yoga}',
+  '{"source": "manual", "sourceId": "00000000-0000-0000-0000-0000000f3d23", "intakeId": "00000000-0000-0000-0000-0000000f3d23",
+    "name": "Manchain Deira", "website": "https://manchain.example.test/deira"}')) = 'added', 'R13: a second manual branch on that host with another name is added');
+select pg_temp.check((select count(*) = 2 from bestie.places where source = 'manual' and bestie.host_of(website) = 'manchain.example.test'),
+  'R13: two manual finds on one host with different names are two places');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 'mc-marina2', '{yoga}',
+  '{"source": "manual", "sourceId": "00000000-0000-0000-0000-0000000f3d24", "intakeId": "00000000-0000-0000-0000-0000000f3d24",
+    "name": "Manchain Marina!", "website": "https://www.manchain.example.test/"}')) = 'known',
+  'R13: a manual find on that host with the same normalised name answers known');
+select pg_temp.check((select count(*) = 2 from bestie.places where source = 'manual' and bestie.host_of(website) = 'manchain.example.test'), 'and no third place is made');
+select pg_temp.check((select place_id = (select id from bestie.places where source_id = '00000000-0000-0000-0000-0000000f3d22')
+  from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f3d24'), 'its intake row points at the Marina branch');
 select pg_temp.raises($q$select bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 't3-bad', '{yoga}', '{"source": "osm"}'))$q$,
   '22023', 'an unknown source is refused');
 

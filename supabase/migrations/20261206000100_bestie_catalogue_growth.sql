@@ -481,7 +481,9 @@ $$;
 -- capped, runNotOpen or unknownActivity. p = { runId, placeId (Google's), source, sourceId, intakeId, trusted, name,
 -- area, website, sourceUrl, openingHours (from the venue's own site), activities: [{ slug, priceMinAed, priceMaxAed,
 -- durationMin, priceSource }], signals: [{ kind, text, evidenceUrl }] }.
---   - source is google (the default, with placeId as sourceId), overture (the Overture id) or manual (the site's host).
+--   - source is google (the default, with placeId as sourceId), overture (the Overture id) or manual (the intake row's
+--     id, as text: R13, so two branches on one host are never one place by source id; manual places are matched by
+--     the host and normalised name below).
 --   - The position is never Google's: lat and lng in p are ignored. With an intakeId they come from the intake row,
 --     with its overture_id; without one the place has no position.
 --   - The same place is the one with this source and id, or this overture_id, or this website host and the same
