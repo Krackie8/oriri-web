@@ -163,11 +163,13 @@ create index places_host_idx on bestie.places (bestie.host_of(website));
 
 -- The monthly Overture import. p = { places: [{ overtureId, name, website, lat, lng, category, confidence }] }, at
 -- most 500. An http site is stored as https (R6). Upserts by overture_id; a row that is no longer queued is never
--- touched. A place whose host is already known is not queued again (R7):
---   - a queued or taken Ren or Member row with that host and no Overture id takes Overture's id, position and category;
---   - a place with that host and no Overture id takes the id, and the position when it has none;
---   - any other place or queued row with that host is left as it is.
--- Skipped too: anything without an id, a name, a site, a position or confidence of at least 0.5.
+-- touched, and an id already on another queue row or on a place is skipped. A host alone never makes two venues one
+-- (R11: a chain shares one domain across its branches), so a venue we already have is matched by host and the same
+-- normalised name (R7):
+--   - a queued or taken Ren or Member row with no Overture id takes Overture's id, position and category;
+--   - else a place with no Overture id takes the id, and the position when it has none.
+-- Anything else on that host is queued as its own row. Skipped too: anything without an id, a name, a site, a
+-- position or confidence of at least 0.5.
 -- Answers how many rows were inserted (a match is not an insert).
 create function bestie.intake_upsert_overture(p jsonb) returns int
   language plpgsql security invoker set search_path = '' as $$
@@ -208,10 +210,15 @@ begin
     if found and v_state <> 'queued' then continue; end if;
 
     if v_state is null then
+      -- The id is already ours (a Ren or Member row that took it, or a place): nothing to do.
+      if exists (select 1 from bestie.catalogue_intake q where q.overture_id = v_id)
+         or exists (select 1 from bestie.places pl where pl.overture_id = v_id) then
+        continue;
+      end if;
       -- Ren or Member got there first: their row takes Overture's id and position.
       select q.id into v_row from bestie.catalogue_intake q
         where q.route in ('ren', 'member') and q.state in ('queued', 'taken') and q.overture_id is null
-          and bestie.host_of(q.website) = v_host
+          and bestie.host_of(q.website) = v_host and bestie.normalise_name(q.name) = bestie.normalise_name(v_name)
         order by q.priority, q.created_at, q.id limit 1 for update;
       if v_row is not null then
         update bestie.catalogue_intake
@@ -219,11 +226,10 @@ begin
           where id = v_row;
         continue;
       end if;
-      -- A place already stored without an Overture id takes it (and the position, when it has none), unless another
-      -- place holds that id.
+      -- A place already stored without an Overture id takes it (and the position, when it has none).
       select pl.id into v_row from bestie.places pl
         where pl.overture_id is null and bestie.host_of(pl.website) = v_host
-          and not exists (select 1 from bestie.places o where o.overture_id = v_id)
+          and bestie.normalise_name(pl.name) = bestie.normalise_name(v_name)
         order by pl.created_at, pl.id limit 1 for update;
       if v_row is not null then
         update bestie.places
@@ -234,13 +240,6 @@ begin
           where id = v_row;
         continue;
       end if;
-    end if;
-
-    if exists (select 1 from bestie.places pl where bestie.host_of(pl.website) = v_host)
-       or exists (select 1 from bestie.catalogue_intake q
-                  where q.state = 'queued' and bestie.host_of(q.website) = v_host
-                    and not (q.route = 'overture' and q.overture_id = v_id)) then
-      continue;
     end if;
 
     if v_state is not null then
@@ -262,9 +261,10 @@ end $$;
 
 -- Ren's link (priority 1) or a Member's suggestion (priority 2). Answers:
 --   - tooMany: a Member's fourth on one Dubai day (checked first);
---   - duplicate: the site's host is already on a place, or on a taken or done row;
---   - queued: a new row, or (R7) a queued row with that host, which is moved up to this route's priority and takes the
---     submitter and note when it has none.
+--   - duplicate: the site's host is already on a place, or on a taken or done Ren or Member row, without an Overture
+--     id (R11: a host on an Overture row or place may be another branch; the morning match sorts that out);
+--   - queued: a new row, or (R7) a queued Ren or Member row with that host and no Overture id, which is moved up to
+--     this route's priority and takes the submitter and note when it has none.
 create function bestie.intake_add(p_route text, p_by uuid, p_name text, p_website text, p_area text, p_pillar text,
     p_note text) returns text
   language plpgsql security invoker set search_path = '' as $$
@@ -287,10 +287,12 @@ begin
       return 'tooMany';
     end if;
   end if;
-  if exists (select 1 from bestie.places pl where bestie.host_of(pl.website) = v_host) then return 'duplicate'; end if;
+  if exists (select 1 from bestie.places pl where pl.overture_id is null and bestie.host_of(pl.website) = v_host) then
+    return 'duplicate';
+  end if;
 
   select q.id into v_row from bestie.catalogue_intake q
-    where q.state = 'queued' and bestie.host_of(q.website) = v_host
+    where q.state = 'queued' and q.route in ('ren', 'member') and q.overture_id is null and bestie.host_of(q.website) = v_host
     order by q.priority, q.created_at, q.id limit 1 for update;
   if v_row is not null then
     update bestie.catalogue_intake
@@ -300,7 +302,9 @@ begin
     return 'queued';
   end if;
 
-  if exists (select 1 from bestie.catalogue_intake q where q.state in ('taken', 'done') and bestie.host_of(q.website) = v_host) then
+  if exists (select 1 from bestie.catalogue_intake q
+             where q.state in ('taken', 'done') and q.route in ('ren', 'member') and q.overture_id is null
+               and bestie.host_of(q.website) = v_host) then
     return 'duplicate';
   end if;
   insert into bestie.catalogue_intake (route, priority, name, website, area, pillar, submitted_by, note)
@@ -309,7 +313,8 @@ begin
 end $$;
 
 -- Match a Ren or Member row to Overture: first by website host (an Overture row that is queued, done, or taken by the
--- same run, then a place with an overture_id), then by normalised name within 1.5 km of the row's area centre. An
+-- same run, then a place with an overture_id), but only when exactly one Overture id is on that host (R11: a chain's
+-- branches share one), then by normalised name within 1.5 km of the row's area centre. An
 -- Overture row already merged into another row is never matched again (R9), so one overture_id is on one row. A match
 -- copies Overture's id, position and category onto the row; a queued Overture row it matched, or one taken by the same
 -- run, is done, merged (intake_take then leaves it out of the run's rows). Answers whether it matched.
@@ -323,6 +328,7 @@ declare
   v_c_lng numeric;
   v_ov bestie.catalogue_intake;
   v_pl bestie.places;
+  v_ids int := 0;
 begin
   select * into v_row from bestie.catalogue_intake where id = p_id for update;
   if not found or v_row.route = 'overture' then return false; end if;
@@ -330,7 +336,17 @@ begin
   v_name := bestie.normalise_name(v_row.name);
   select c.lat, c.lng into v_c_lat, v_c_lng from bestie.area_centres c where c.area = v_row.area;
 
+  -- How many Overture venues are known on this host: every Overture id on a queue row (any route or state, so a
+  -- branch already merged into another row still counts) or on a place.
   if v_host is not null then
+    select count(distinct s.overture_id) into v_ids from (
+      select o.overture_id from bestie.catalogue_intake o
+        where o.overture_id is not null and bestie.host_of(o.website) = v_host
+      union all
+      select pl.overture_id from bestie.places pl where pl.overture_id is not null and bestie.host_of(pl.website) = v_host) s;
+  end if;
+
+  if v_ids = 1 then
     select * into v_ov from bestie.catalogue_intake o
       where o.route = 'overture' and o.outcome is distinct from 'merged'
         and (o.state in ('queued', 'done') or (o.state = 'taken' and o.taken_by_run = v_row.taken_by_run)) and bestie.host_of(o.website) = v_host
@@ -468,7 +484,8 @@ $$;
 --   - source is google (the default, with placeId as sourceId), overture (the Overture id) or manual (the site's host).
 --   - The position is never Google's: lat and lng in p are ignored. With an intakeId they come from the intake row,
 --     with its overture_id; without one the place has no position.
---   - The same place is the one with this source and id, or this overture_id, or this website host.
+--   - The same place is the one with this source and id, or this overture_id, or this website host and the same
+--     normalised name (never by host when both have an overture_id).
 --   - trusted is honoured only for a brand-new place: it is approved by nobody, with one 'trusted lane' review row.
 --   - Caps per run: 30 finds, of which at most 20 trusted; a trusted find past 20 goes pending; a pending find is
 --     capped at 10 pending.
@@ -525,11 +542,13 @@ begin
       v_answer := 'unknownActivity'; exit find;
     end if;
 
-    -- The same place: this source and id first, then the overture_id, then the website host.
+    -- The same place: this source and id first, then the overture_id, then the website host with the same
+    -- normalised name (R11: a host alone may be a chain's; and when both sides have an Overture id, only ids count).
     select * into v_place from bestie.places pl
       where (pl.source = v_source and pl.source_id = v_source_id)
          or (v_ov is not null and pl.overture_id = v_ov)
-         or bestie.host_of(pl.website) = any(v_hosts)
+         or (bestie.host_of(pl.website) = any(v_hosts) and not (v_ov is not null and pl.overture_id is not null)
+             and bestie.normalise_name(pl.name) = bestie.normalise_name(p ->> 'name'))
       order by case when pl.source = v_source and pl.source_id = v_source_id then 0 when pl.overture_id = v_ov then 1 else 2 end,
         pl.created_at, pl.id
       limit 1 for update;
