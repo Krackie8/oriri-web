@@ -56,7 +56,7 @@ Only on a Saturday (in Dubai). On any other day, skip to step 3.
 From the repository's root, install DuckDB in a throwaway virtual environment and run the import:
 
 ```
-python3 -m venv /tmp/ovenv && /tmp/ovenv/bin/pip install -q duckdb
+python3 -m venv /tmp/ovenv && /tmp/ovenv/bin/pip install -q duckdb==2.0.1
 /tmp/ovenv/bin/python -I scripts/overture/import.py --base "$SWEEP_BASE"
 ```
 

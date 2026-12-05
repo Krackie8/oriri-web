@@ -9,10 +9,11 @@
 - Sends no Authorization header, unless SWEEP_TOKEN is set in the environment (the GitHub Action): in the cloud task
   the network proxy adds it. Never prints the token.
 - Websites go as Overture has them (often http://): the door upgrades http to https (Ruling R6).
+- --base must be https. A network failure (unreachable, refused, timed out) ends the run with a plain message.
 - --dry-run reads S3 and prints the Dubai row count, posting nothing. Any run that finds no rows fails, so a changed
   schema or an unreachable bucket never passes quietly.
 
-Needs only the standard library and duckdb (pip install duckdb).
+Needs only the standard library and duckdb (pip install duckdb==2.0.1).
 """
 
 import argparse
@@ -131,10 +132,21 @@ def headers(env):
     return h
 
 
+def unreachable(what, e):
+    """A plain message for a network failure (no route, refused, timed out), never a traceback."""
+    reason = getattr(e, "reason", None) or e
+    return f"Couldn't reach {what}: {reason}. Nothing more was posted; try again later."
+
+
 def get_json(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as res:
-        return json.loads(res.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            return json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"{url} answered {e.code}.") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise SystemExit(unreachable(url, e)) from None
 
 
 def query_records(release, categories):
@@ -173,6 +185,8 @@ def post_batch(base, rows, env, timeout=60):
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
         raise SystemExit(f"The door answered {e.code}: {detail}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise SystemExit(unreachable("the door", e)) from None
     n = data.get("inserted")
     if not isinstance(n, int):
         raise SystemExit(f"The door gave no count: {json.dumps(data)[:300]}")
@@ -182,14 +196,16 @@ def post_batch(base, rows, env, timeout=60):
 def main(argv=None, env=None):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="Import Dubai's fitting Overture places into the intake queue.")
-    p.add_argument("--base", required=True, help="the door's base URL, ending in /admin/sweep ($SWEEP_BASE)")
+    p.add_argument("--base", required=True, help="the door's https base URL, ending in /admin/sweep ($SWEEP_BASE)")
     p.add_argument("--release", help="an Overture release id such as 2026-11-18.0 (default: the latest)")
     p.add_argument("--dry-run", action="store_true", help="read and count only; post nothing")
     a = p.parse_args(argv)
 
     base = a.base.strip().rstrip("/")
-    if not re.match(r"^https?://\S+$", base):
-        raise SystemExit("--base must be the door's http(s) URL (is SWEEP_BASE set?)")
+    # https only: the token goes with every post, so it never travels in the clear. The scheme is lower-cased.
+    if not re.match(r"^https://\S+$", base, re.IGNORECASE):
+        raise SystemExit("--base must be the door's https:// URL (is SWEEP_BASE set?)")
+    base = "https://" + base[len("https://"):]
     release = check_release(a.release) if a.release else latest_release(get_json(STAC))
     categories = load_categories()
     print(f"Overture release {release}")

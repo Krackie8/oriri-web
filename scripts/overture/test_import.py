@@ -116,3 +116,72 @@ def test_categories_file_lists_the_spec_categories_with_known_slugs():
     assert {"yoga_studio", "pilates_studio", "gym", "swimming_pool", "spa", "cafe"} <= set(cats)
     for name, hints in cats.items():
         assert hints and set(hints) <= slugs, name
+
+
+def _fails_plainly(argv, monkeypatch=None):
+    import pytest
+
+    with pytest.raises(SystemExit) as e:
+        imp.main(argv, env={})
+    assert e.value.code not in (0, None)
+    assert isinstance(e.value.code, str)
+    return e.value.code
+
+
+def test_main_refuses_a_base_that_is_not_https(monkeypatch):
+    # Nothing is read or posted: the base is checked before any network call.
+    monkeypatch.setattr(imp, "get_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no network")))
+    for base in ["http://door.example.test/admin/sweep", "ftp://door.example.test", "door.example.test", "", "HTTP://x.test"]:
+        msg = _fails_plainly(["--base", base, "--release", "2026-11-18.0"])
+        assert "https" in msg
+
+
+def test_main_accepts_an_upper_case_https_base(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(imp, "query_records", lambda release, cats: [record()])
+    monkeypatch.setattr(imp, "load_categories", lambda: CATEGORIES)
+
+    def fake_post(base, rows, env, timeout=60):
+        seen["base"] = base
+        return len(rows)
+
+    monkeypatch.setattr(imp, "post_batch", fake_post)
+    assert imp.main(["--base", "HTTPS://door.example.test/admin/sweep/", "--release", "2026-11-18.0"], env={}) == 0
+    assert seen["base"] == "https://door.example.test/admin/sweep"
+
+
+def test_an_unreachable_catalogue_fails_with_a_plain_message(monkeypatch):
+    import urllib.error
+
+    def boom(*a, **k):
+        raise urllib.error.URLError("no route to host")
+
+    monkeypatch.setattr(imp.urllib.request, "urlopen", boom)
+    msg = _fails_plainly(["--base", "https://door.example.test/admin/sweep"])
+    assert "Couldn't reach" in msg and "Traceback" not in msg
+
+
+def test_a_door_timeout_fails_with_a_plain_message(monkeypatch):
+    def slow(*a, **k):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(imp.urllib.request, "urlopen", slow)
+    import pytest
+
+    with pytest.raises(SystemExit) as e:
+        imp.post_batch("https://door.example.test/admin/sweep", [{"overtureId": "x"}], {})
+    assert isinstance(e.value.code, str) and "Couldn't reach" in e.value.code
+
+
+def test_a_door_url_error_fails_with_a_plain_message(monkeypatch):
+    import urllib.error
+
+    def refused(*a, **k):
+        raise urllib.error.URLError(ConnectionRefusedError("refused"))
+
+    monkeypatch.setattr(imp.urllib.request, "urlopen", refused)
+    import pytest
+
+    with pytest.raises(SystemExit) as e:
+        imp.post_batch("https://door.example.test/admin/sweep", [{"overtureId": "x"}], {})
+    assert isinstance(e.value.code, str) and "Couldn't reach" in e.value.code
