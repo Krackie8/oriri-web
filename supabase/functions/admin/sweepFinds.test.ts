@@ -317,6 +317,15 @@ describe('POST /admin/sweep/places with an intakeId', () => {
     expect(await result(await post(deps, 'places', body))).toEqual({ refused: 'invalid', problem: "That's not the venue's own website" })
   })
 
+  it('an intakeId find with a Time Out Dubai website is refused as not the venue site', async () => {
+    const { deps, fetch } = mkDeps()
+    const body = own({ website: 'https://www.timeoutdubai.com/wellness/calm', sourceUrl: 'https://www.timeoutdubai.com/wellness/calm',
+      activities: [{ slug: 'yoga', priceMinAed: 80, priceMaxAed: 120, priceSource: 'https://www.timeoutdubai.com/wellness/calm' }] })
+    expect(await result(await post(deps, 'places', body))).toEqual({ refused: 'invalid', problem: "That's not the venue's own website" })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(deps.addPlace).not.toHaveBeenCalled()
+  })
+
   it('a find the door caps puts its intake row back in the queue (R10)', async () => {
     const { deps, fetch } = mkDeps({ precheck: vi.fn(async () => pre({ stored: 30 })) })
     expect(await result(await post(deps, 'places', own()))).toBe('capped')

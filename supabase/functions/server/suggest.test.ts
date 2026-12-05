@@ -53,7 +53,8 @@ describe('suggestPlace', () => {
   it.each([
     'https://instagram.com/x', 'https://www.talabat.com/x', 'https://INSTAGRAM.com./x', 'https://m.facebook.com/x',
     'https://linktr.ee/x', 'https://www.deliveroo.ae/menu/x', 'https://noon.com/x', 'https://careemnow.com/x', 'https://tiktok.com/@x',
-    'https://wa.me/971500000000', 'https://instagram.com../x',
+    'https://wa.me/971500000000', 'https://instagram.com../x', 'https://www.timeoutdubai.com/x', 'https://www.zomato.com/dubai/x',
+    'https://www.tripadvisor.com/x', 'https://classpass.com/studios/x', 'https://guide.michelin.com/ae/en/x',
   ])('refuses %s with 400 and never calls intake_add', async (website) => {
     const d = deps()
     const r = await suggestPlace(d, user, { ...good, website })
@@ -67,6 +68,13 @@ describe('suggestPlace', () => {
     ['no website', { website: '' }],
     ['not a link', { website: 'studionine' }],
     ['credentials in link', { website: 'https://a:b@studionine.ae' }],
+    ['IPv4 host', { website: 'https://127.0.0.1/x' }],
+    ['IPv4 host in hex', { website: 'https://0x7f.1/' }],
+    ['IPv6 host', { website: 'https://[::1]/' }],
+    ['localhost', { website: 'https://localhost/' }],
+    ['localhost with a dot', { website: 'https://localhost./' }],
+    ['a .localhost name', { website: 'https://app.localhost/' }],
+    ['dotless host', { website: 'https://studionine/' }],
     ['empty name', { name: '   ' }],
     ['long name', { name: 'x'.repeat(121) }],
     ['unknown area', { area: 'Somewhere else' }],
@@ -76,6 +84,13 @@ describe('suggestPlace', () => {
     const r = await suggestPlace(d, user, { ...good, ...over })
     expect(r.status).toBe(400)
     expect(d.added).toHaveLength(0)
+  })
+
+  it('lower-cases the scheme before it reaches the database', async () => {
+    const d = deps()
+    const r = await suggestPlace(d, user, { ...good, website: 'HTTPS://StudioNine.ae/Classes' })
+    expect(r.status).toBe(200)
+    expect(d.added).toEqual([{ by: 'm1', name: 'Studio Nine', website: 'https://StudioNine.ae/Classes', area: 'Dubai Marina', pillar: 'move' }])
   })
 
   it('refuses a body that is not an object', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normaliseWebsite } from './siteLink'
+import { normaliseWebsite, usableWebsite } from './siteLink'
 import { validSuggestion } from './suggestForm'
 
 describe('normaliseWebsite (R21)', () => {
@@ -13,6 +13,10 @@ describe('normaliseWebsite (R21)', () => {
   })
   it('https is unchanged', () => {
     expect(normaliseWebsite('https://x.ae')).toBe('https://x.ae')
+  })
+  it('an upper-case https scheme is lower-cased, keeping host and path', () => {
+    expect(normaliseWebsite('HTTPS://X.ae/P')).toBe('https://X.ae/P')
+    expect(normaliseWebsite('Https://x.ae')).toBe('https://x.ae')
   })
   it('is trimmed, and empty stays empty', () => {
     expect(normaliseWebsite('  karmayoga.ae  ')).toBe('https://karmayoga.ae')
@@ -36,5 +40,26 @@ describe('the form validates the normalised link', () => {
   it('still refuses a refused host (Instagram) and garbage', () => {
     expect(validSuggestion({ ...f, website: 'instagram.com/x' })).toBe(false)
     expect(validSuggestion({ ...f, website: 'not a link' })).toBe(false)
+  })
+})
+
+describe('usableWebsite', () => {
+  it('accepts a venue site, bare or in full', () => {
+    expect(usableWebsite('karmayoga.ae')).toBe(true)
+    expect(usableWebsite('HTTPS://karmayoga.ae/classes')).toBe(true)
+  })
+  it('refuses credentials, a dotless host and a javascript: link', () => {
+    expect(usableWebsite('https://a:b@karmayoga.ae')).toBe(false)
+    expect(usableWebsite('https://karmayoga')).toBe(false)
+    expect(usableWebsite('karmayoga')).toBe(false)
+    expect(usableWebsite('javascript:alert(1)')).toBe(false)
+  })
+  it('refuses IP-literal hosts (v4 and v6) and localhost', () => {
+    for (const v of ['https://127.0.0.1/', '10.0.0.1', 'https://0x7f.1/', 'https://[::1]/', 'https://[2001:db8::1]/x',
+      'localhost', 'https://localhost./', 'https://app.localhost/']) expect(usableWebsite(v), v).toBe(false)
+  })
+  it('refuses a listing site whose terms forbid us', () => {
+    expect(usableWebsite('https://www.timeoutdubai.com/x')).toBe(false)
+    expect(usableWebsite('zomato.com/dubai/x')).toBe(false)
   })
 })

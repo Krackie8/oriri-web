@@ -59,6 +59,29 @@ describe('the routes', () => {
     }
     expect(h.intake.add).not.toHaveBeenCalled()
   })
+  it('POST intake refuses a Time Out Dubai link Ren pastes, with 400 (its terms forbid us)', async () => {
+    const h = harness()
+    for (const website of ['https://www.timeoutdubai.com/wellness/best-yoga', 'https://timeoutdubai.com/x', 'https://www.timeout.com/dubai/x']) {
+      const res = await h.call('POST', '/admin/catalogue/intake', { website, area: 'Business Bay' })
+      expect(res.status, website).toBe(400)
+    }
+    expect(h.intake.add).not.toHaveBeenCalled()
+  })
+  it('POST intake refuses IP-literal, localhost and dotless hosts with 400', async () => {
+    const h = harness()
+    for (const website of ['https://127.0.0.1/', 'https://10.0.0.1:8443/x', 'https://[::1]/', 'https://[2001:db8::1]/x', 'https://0x7f.1/',
+      'https://localhost/', 'https://localhost./x', 'https://app.localhost/', 'https://studio/', 'https://studio./x']) {
+      const res = await h.call('POST', '/admin/catalogue/intake', { website, area: 'Business Bay' })
+      expect(res.status, website).toBe(400)
+    }
+    expect(h.intake.add).not.toHaveBeenCalled()
+  })
+  it('POST intake lower-cases the scheme before it reaches the database', async () => {
+    const h = harness()
+    const res = await h.call('POST', '/admin/catalogue/intake', { website: 'HTTPS://Lotus.test/Classes', area: 'Business Bay' })
+    expect(res.status).toBe(200)
+    expect(h.intake.add).toHaveBeenCalledWith('ren-1', 'https://Lotus.test/Classes', 'Business Bay', null)
+  })
   it('POST intake does not refuse a host that only ends the same', async () => {
     const h = harness()
     const res = await h.call('POST', '/admin/catalogue/intake', { website: 'https://notinstagram.com', area: 'Business Bay' })
@@ -155,6 +178,13 @@ describe('the lists', () => {
   it('REFUSED_HOSTS has the social, delivery and listing hosts', () => {
     for (const h of ['instagram.com', 'facebook.com', 'linktr.ee', 'tiktok.com', 'talabat.com', 'deliveroo.ae', 'careemnow.com', 'noon.com',
       'thewellbeingvoice.com', 'platinumlist.net', 'happening.ae', 'fresha.com']) expect(REFUSED_HOSTS).toContain(h)
+  })
+  it('REFUSED_HOSTS has every listing site in docs/sweep/sources.md and the common aggregators', () => {
+    for (const h of ['timeoutdubai.com', 'timeout.com', 'squaremeal.ae', 'michelin.com', 'privilee.ae', 'bookretreats.com', 'beutics.com',
+      'mindbodyonline.com', 'getfitdxb.com', 'visitdubai.com', 'dubainight.com', 'zomato.com', 'bookbeauty.com', 'reshape.ae',
+      'tripadvisor.com', 'classpass.com', 'careem.com']) expect(REFUSED_HOSTS, h).toContain(h)
+    // Bodify is one gym, the venue's own site, not a listing.
+    expect(REFUSED_HOSTS).not.toContain('bodify.ae')
   })
   it('INTAKE_AREAS is the Home areas but Somewhere else, and Dubai (other)', () => {
     expect(INTAKE_AREAS).toEqual([...HOME_AREAS.filter((a) => a !== 'Somewhere else'), 'Dubai (other)'])

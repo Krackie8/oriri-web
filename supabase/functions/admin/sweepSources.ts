@@ -28,6 +28,11 @@ export const ENABLED_SOURCE_HOSTS: Record<string, string[]> = {
 export const SHARED_HOSTS: readonly string[] = [
   'instagram.com', 'facebook.com', 'linktr.ee', 'tiktok.com', 'wa.me', 'google.com', 'goo.gl', 'bit.ly',
   'fresha.com', 'booksy.com', 'treatwell.ae', 'treatwell.com',
+  // The listing sites in docs/sweep/sources.md that are not a venue's own site (every one but Bodify, a single gym),
+  // most of whose terms forbid us, and the common aggregators. Never a venue's own website.
+  'timeoutdubai.com', 'timeout.com', 'squaremeal.ae', 'michelin.com', 'privilee.ae', 'bookretreats.com', 'beutics.com',
+  'mindbodyonline.com', 'getfitdxb.com', 'visitdubai.com', 'dubainight.com', 'zomato.com', 'bookbeauty.com', 'reshape.ae',
+  'tripadvisor.com', 'classpass.com', 'careem.com',
   ...Object.values(ENABLED_SOURCE_HOSTS).flat(),
 ]
 

@@ -20,6 +20,9 @@ export const REFUSED_HOSTS: readonly string[] = [
   'talabat.com', 'deliveroo.ae', 'careemnow.com', 'noon.com',
   'wa.me', 'google.com', 'goo.gl', 'bit.ly',
   'fresha.com', 'booksy.com', 'treatwell.ae', 'treatwell.com',
+  'timeoutdubai.com', 'timeout.com', 'squaremeal.ae', 'michelin.com', 'privilee.ae', 'bookretreats.com', 'beutics.com',
+  'mindbodyonline.com', 'getfitdxb.com', 'visitdubai.com', 'dubainight.com', 'zomato.com', 'bookbeauty.com', 'reshape.ae',
+  'tripadvisor.com', 'classpass.com', 'careem.com',
   'thewellbeingvoice.com', 'platinumlist.net', 'happening.ae',
 ]
 
@@ -55,17 +58,26 @@ const bad = (error: string): SuggestResult => ({ status: 400, body: { success: f
 const hostOf = (s: string): string | null => /^https?:\/\/(?:www\.)?([^/:?#]+)/.exec(s.toLowerCase())?.[1] ?? null
 const hostIn = (host: string, hosts: readonly string[]): boolean => hosts.some((h) => host === h || host.endsWith(`.${h}`))
 
-/** The link, trimmed, when it is https with a usable host that is not refused; otherwise the reason. */
+/**
+ * True when a host (lower case, trailing dots dropped) can't be a venue's public site: empty, dotless, localhost (or a
+ * .localhost name), or an IP literal (v4 in any form the URL parser accepts, or v6 in brackets). A copy of admin's.
+ */
+const unusableHost = (host: string): boolean =>
+  host === '' || !host.includes('.') || host === 'localhost' || host.endsWith('.localhost')
+  || host.startsWith('[') || host.includes(':') || /^[\d.]+$/.test(host) || /^\d+$/.test(host.split('.').pop() ?? '')
+
+/** The link, trimmed and with its scheme in lower case, when it is https with a usable host that is not refused. */
 function checkWebsite(v: unknown): { website: string } | { error: string } {
   if (typeof v !== 'string') return { error: NEED_HTTPS }
-  const s = v.trim()
+  // The scheme in lower case (HTTPS://x.ae is https://x.ae), so the database's `like 'https://%'` check holds.
+  const s = v.trim().replace(/^[a-z][a-z0-9+.-]*:/i, (m) => m.toLowerCase())
   if (s.length === 0 || s.length > WEBSITE_MAX) return { error: NEED_HTTPS }
   let u: URL
   try { u = new URL(s) } catch { return { error: NEED_HTTPS } }
   if (u.protocol !== 'https:' || u.username || u.password) return { error: NEED_HTTPS }
   // A trailing dot is the same host (https://instagram.com./x). Both readings must be clear: the browser's and the SQL rule's.
   const hosts = [u.hostname, hostOf(s)].map((h) => (h ?? '').toLowerCase().replace(/\.+$/, '').replace(/^www\./, ''))
-  if (hosts.some((h) => h === '')) return { error: NEED_HTTPS }
+  if (hosts.some(unusableHost)) return { error: NEED_HTTPS }
   if (hosts.some((h) => hostIn(h, REFUSED_HOSTS))) return { error: REFUSED }
   return { website: s }
 }

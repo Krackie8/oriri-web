@@ -163,18 +163,31 @@ function note(v: unknown): string | null {
   return s === '' ? null : s
 }
 
-/** The link, trimmed, when it is https and its host is not refused. */
+/**
+ * True when a host (lower case, trailing dots dropped) can't be a venue's public site: empty, dotless, localhost (or a
+ * .localhost name), or an IP literal (v4 in any form the URL parser accepts, or v6 in brackets).
+ */
+export function unusableHost(host: string): boolean {
+  return host === '' || !host.includes('.') || host === 'localhost' || host.endsWith('.localhost')
+    || host.startsWith('[') || host.includes(':') || /^[\d.]+$/.test(host) || /^\d+$/.test(host.split('.').pop() ?? '')
+}
+
+/** The scheme in lower case (`HTTPS://x.ae` is `https://x.ae`), so the database's `like 'https://%'` check holds. */
+export const lowerScheme = (s: string): string => s.replace(/^[a-z][a-z0-9+.-]*:/i, (m) => m.toLowerCase())
+
+/** The link, trimmed and with its scheme in lower case, when it is https and its host is usable and not refused. */
 export function cleanWebsite(v: unknown): string {
   if (typeof v !== 'string') return refuse(NEED_HTTPS)
-  const s = v.trim()
+  const s = lowerScheme(v.trim())
   if (s.length > WEBSITE_MAX) return refuse(TOO_LONG)
   let u: URL
   try { u = new URL(s) } catch { return refuse(NEED_HTTPS) }
   if (u.protocol !== 'https:' || u.username || u.password) return refuse(NEED_HTTPS)
-  // A trailing dot is the same host (https://instagram.com./x), so it is dropped before the match.
-  const host = hostOf(s)?.replace(/\.+$/, '') ?? null
-  if (host === null || host === '') return refuse(NEED_HTTPS)
-  if (hostIn(host, REFUSED_HOSTS)) return refuse(REFUSED)
+  // A trailing dot is the same host (https://instagram.com./x), so it is dropped before the match. Both readings must
+  // be clear: the URL parser's (which turns 0x7f.1 into 127.0.0.1) and the SQL rule's (hostOf).
+  const hosts = [u.hostname, hostOf(s)].map((h) => (h ?? '').toLowerCase().replace(/\.+$/, '').replace(/^www\./, ''))
+  if (hosts.some(unusableHost)) return refuse(NEED_HTTPS)
+  if (hosts.some((h) => hostIn(h, REFUSED_HOSTS))) return refuse(REFUSED)
   return s
 }
 
