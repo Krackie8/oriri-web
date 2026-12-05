@@ -2,7 +2,7 @@
 
 Checked on 2026-11-29 for the Saturday sweep (spec: `docs/superpowers/specs/2026-11-28-saturday-sweep-design.md`). The 11 `unverified` rows were read again on 2026-11-30 in a real browser (Chrome, read-only), which got past the 403s and found the footer terms links.
 
-**The rule.** A site is `enabled` only when both its robots.txt and its terms of use were actually read, and neither forbids automated reading of the pages the sweep uses (list pages and venue pages, read-only, no login). There is one exception: a site that publishes no terms of use at all, whose robots.txt allows the pages, may be enabled when Khairul rules it in by name (so far only `happening`, 2026-11-30). Anything else is not enabled:
+**The rule.** A site is `enabled` only when both its robots.txt and its terms of use were actually read, and neither forbids automated reading of the pages the sweep uses (list pages and venue pages, read-only, no login). There is one exception: a site that publishes no terms of use at all, whose robots.txt allows the pages, may be enabled when Khairul rules it in by name (so far only `happening`, 2026-11-30). An open data release that isn't a website (so far only `overture`, 2026-12-05) is enabled on its licence instead: the licence must allow commercial use and storage, and what it owes (credits, notices) is kept. Anything else is not enabled:
 - `dropped: <reason>`: robots.txt or the terms forbid it. A clause is quoted briefly.
 - `unverified: <what couldn't be read>`: a page could not be fetched or found. Not enabled. A later check can turn it into `enabled` or `dropped`.
 
@@ -34,12 +34,13 @@ Checked on 2026-11-29 for the Saturday sweep (spec: `docs/superpowers/specs/2026
 | `happening` | Happening.ae | https://happening.ae/ (redirects to `www.happening.ae`) | `https://happening.ae/robots.txt`: `User-agent: *`, `Allow: /`, `Disallow: /admin`. Allows. | **The site publishes no terms of use.** On 2026-11-30 in Chrome, `/terms` shows the home page, and the page has no terms, legal or policy link anywhere (it says only "Made with love by Applied Labs"). Nothing forbids reading it. A small curated Dubai events site (arts, community, food, fitness, wellness). Khairul ruled it in on 2026-11-30 under the no-terms exception above. | `enabled` (host `happening.ae`; no terms exist, ruled in by Khairul 2026-11-30) |
 | `dubainight` | Dubai Night | https://dubainight.com/ | `https://dubainight.com/robots.txt`: `User-agent: *` with `Allow: /`. Allows. | On 2026-11-30 `https://dubainight.com/terms-and-conditions` was read in Chrome (the text loads in a popup): "You may not use any robot spider, scraper or other automated means to access Dubainight.com and collect content". Only search engines and non-commercial archives are exempted. Forbids. | `dropped: terms forbid robots, spiders and scrapers` |
 | `zomato` | Zomato | https://www.zomato.com/ | robots.txt disallows all (as decided 2026-11-28; not read again). | Not needed. | `dropped: robots.txt disallows all` |
+| `overture` | Overture Maps (Places) | `s3://overturemaps-us-west-2/release/<release>/theme=places/type=place/` (public, anonymous), releases listed at https://stac.overturemaps.org/catalog.json | Not a website: a public, open data release on S3 meant for download, so robots.txt doesn't apply. Read once a week (Saturdays) by `scripts/overture/import.py` with DuckDB, inside the Dubai box only. | **Licensed for this use.** Checked on 2026-12-05 against release `2026-11-18.0`: every Dubai place carries its sources' licences, CDLA-Permissive-2.0 (Overture, Meta, Microsoft and others), Apache-2.0 (Foursquare) and CC0-1.0 (AllThePlaces). All allow commercial use and storage. Owed: credit "Overture Maps Foundation" and keep the Foursquare (Apache-2.0) notice, as the Privacy page's credits line does (`src/app/wellness/pages/PrivacyPage.tsx`). It is not a listing site: it gives only a name, a position, a category and the venue's own website, and the task reads prices on that website. | `enabled` (licence; read by the import, not the task's fetches; not a host in `ENABLED_SOURCE_HOSTS`) |
 
 ## Summary
 
-As of 2026-11-30:
+As of 2026-11-30 (Overture added 2026-12-05):
 
-- **Enabled (3):** `wellbeingvoice`, `platinumlist`, `happening`.
+- **Enabled (3 listing sites, plus Overture):** `wellbeingvoice`, `platinumlist`, `happening`; and `overture` (open data, enabled on its licence).
 - **Dropped (12):** `michelin`, `privilee`, `bookretreats`, `mindbody`, `getfit`, `zomato`, `timeout`, `squaremeal`, `fresha`, `beutics`, `visitdubai`, `dubainight`.
 - **Unverified (3):** `bookbeauty` and `reshape` (the sites don't load), and `bodify` (no terms, and only one gym).
 
@@ -47,6 +48,7 @@ Khairul's list has 17 sites, and Zomato makes 18 rows. Of the 17: 3 enabled, 11 
 
 ## What this means for the run
 
+- **From 2026-12-05 the run is daily and reads no listing site at all** (spec `docs/superpowers/specs/2026-12-05-catalogue-growth-design.md`, §10). It takes venues from the intake queue (the Overture import, Ren's links and Member suggestions) and reads only each venue's own website. `wellbeingvoice`, `platinumlist` and `happening` keep their verdicts below, but the task marks them `skipped`: The Wellbeing Voice's 20 venues can be pasted by Ren. The notes below are the history of the weekly sweep.
 - **Wellness places** come from `wellbeingvoice`. **Events: none for now** (see below).
 - **2026-12-05, the first scheduled run (`5708a531`):** 0 finds. The sweep stops reading `platinumlist` and `happening` and marks them `skipped`. Their verdicts above stand, and the door still accepts their hosts, so turning them back on needs only the README:
   - Platinumlist answered the sweep's plain fetch with `403`. That is a block, and rule 1 forbids getting around it.

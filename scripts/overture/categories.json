@@ -1,0 +1,38 @@
+{
+  "about": "Overture place categories the import takes (taxonomy.primary), each with its activity-slug hints. The task still confirms the fit from the venue's own site. Spec: docs/superpowers/specs/2026-12-05-catalogue-growth-design.md, section 3.",
+  "checked": {
+    "release": "2026-11-18.0",
+    "on": "2026-12-05",
+    "column": "taxonomy.primary. The old categories column is gone: the release has taxonomy {primary, hierarchy, alternates} and basic_category.",
+    "operatingStatus": "operating_status is empty for 99.6% of Dubai places (100,104 of 100,504; 388 open, 12 closed), so the import keeps empty or open and skips only closed ones."
+  },
+  "renames": {
+    "salad_restaurant": "salad_bar (food_and_drink > restaurant > salad_bar). salad_restaurant has no place worldwide in 2026-11-18.0; every other spec name is present"
+  },
+  "added": {
+    "day_spa": "a child of spa in the new hierarchy (lifestyle_services > wellness_service > spa > day_spa)",
+    "health_spa": "a child of spa in the new hierarchy (lifestyle_services > wellness_service > spa > health_spa)"
+  },
+  "notInDubai": {
+    "fitness_studio": "valid (the parent of yoga_studio and pilates_studio; 2 places worldwide have it as primary), none in Dubai",
+    "sauna": "valid (2,468 places worldwide), none in Dubai as primary"
+  },
+  "categories": {
+    "yoga_studio": ["yoga", "hotclass"],
+    "pilates_studio": ["reformer", "hotclass"],
+    "gym": ["strength", "hotclass"],
+    "fitness_studio": ["strength", "hotclass"],
+    "swimming_pool": ["swim"],
+    "spa": ["spaday", "massage", "sauna"],
+    "day_spa": ["spaday", "massage", "sauna"],
+    "health_spa": ["spaday", "massage", "sauna"],
+    "sauna": ["sauna"],
+    "health_food_restaurant": ["bowl", "brunch", "lunch", "juice"],
+    "poke_restaurant": ["bowl", "brunch", "lunch", "juice"],
+    "vegan_restaurant": ["bowl", "brunch", "lunch", "juice"],
+    "vegetarian_restaurant": ["bowl", "brunch", "lunch", "juice"],
+    "salad_bar": ["bowl", "brunch", "lunch", "juice"],
+    "breakfast_and_brunch_restaurant": ["bowl", "brunch", "lunch", "juice"],
+    "cafe": ["bowl", "brunch", "lunch", "juice"]
+  }
+}

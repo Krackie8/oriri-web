@@ -1,0 +1,41 @@
+name: Overture import
+# The fallback for the daily task's Saturday Overture import (spec 2026-12-05-catalogue-growth-design.md, section 11):
+# used only if the cloud task can't reach PyPI or Overture's S3. It runs scripts/overture/import.py, which posts
+# Dubai's fitting places to the sweep door's POST /intake. The door upserts, so running it as well as the task is harmless.
+#
+# Off by default. To turn it on (Settings -> Secrets and variables -> Actions):
+#   - Variables: OVERTURE_VIA_ACTIONS = true, and SWEEP_BASE = the door's base URL, ending in /admin/sweep.
+#   - Secrets:   SWEEP_TOKEN = the door's token (the same one the cloud task's proxy adds).
+# Then it runs every Saturday at 04:00 Dubai, or by hand (Actions tab -> "Overture import" -> Run workflow).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0 * * 6'
+permissions:
+  contents: read
+concurrency:
+  group: overture-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: vars.OVERTURE_VIA_ACTIONS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SWEEP_BASE: ${{ vars.SWEEP_BASE }}
+      SWEEP_TOKEN: ${{ secrets.SWEEP_TOKEN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install DuckDB
+        run: python -m pip install --disable-pip-version-check duckdb==2.0.1
+      - name: Check the settings
+        run: |
+          if [ -z "$SWEEP_BASE" ] || [ -z "$SWEEP_TOKEN" ]; then
+            echo "::error::Set the SWEEP_BASE variable and the SWEEP_TOKEN secret first."
+            exit 1
+          fi
+      - name: Import Dubai's places
+        run: python -I scripts/overture/import.py --base "$SWEEP_BASE"
