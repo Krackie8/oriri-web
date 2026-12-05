@@ -10,6 +10,7 @@ import postgres from 'npm:postgres@3.4.5'
 import { choicesOf, join as joinOriri, memberOf, setChoice, type JoinStore } from './join.ts'
 import { inviteOf, resetInvite, type InviteStore } from './invites.ts'
 import { startReminders, stopReminders, type ReminderStore } from './reminders.ts'
+import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
@@ -8149,6 +8150,35 @@ app.post('/make-server-a278ea32/bestie/consents', async (c) => {
   } catch (e) {
     console.log(`bestie/consents save failed: ${e}`);
     return c.json({ success: false, error: 'Could not save your choice. Please try again.' }, 500);
+  }
+});
+
+// "Know a good spot?": a Member's suggestion goes to Ren's queue. service_role for every statement, like Join.
+const postgresSuggestDeps: SuggestDeps = {
+  async isMember(id) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select 1 from bestie.members where id = ${id}`;
+    });
+    return rows.length > 0;
+  },
+  async add(a) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select bestie.intake_add('member', ${a.by}::uuid, ${a.name}, ${a.website}, ${a.area}, ${a.pillar}, null) as answer`;
+    });
+    return (rows[0] as any).answer;
+  },
+};
+
+app.post('/make-server-a278ea32/bestie/suggest', async (c) => {
+  try {
+    const user = await socialUser(c);
+    const r = await suggestPlace(postgresSuggestDeps, user ? { id: user.id } : null, await c.req.json().catch(() => null));
+    return c.json(r.body, r.status);
+  } catch (e) {
+    console.log(`bestie/suggest failed: ${e}`);
+    return c.json({ success: false, error: 'Could not send that right now. Please try again.' }, 500);
   }
 });
 

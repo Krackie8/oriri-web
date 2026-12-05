@@ -26,6 +26,9 @@ const AdminSite = lazy(() => import('./admin/AdminSite'));
 // Dev only (fake data, no sign-in): /admin/catalogue-preview. Dead code in the production build.
 const CataloguePreview = import.meta.env.DEV ? lazy(() => import('./admin/CataloguePreview')) : null;
 
+// Dev only (fake transport, no sign-in): /plan/suggest-preview shows "Know a good spot?" and its sheet.
+const SuggestPreview = import.meta.env.DEV ? lazy(() => import('./wellness/bestie/SuggestPreview')) : null;
+
 console.log('[App] Starting App component...');
 
 // Inner component that uses all contexts
@@ -71,6 +74,14 @@ function AppContent() {
   const handleGlobalError = (error: Error, errorInfo: any) => {
     DebugUtils.error('Global error caught by boundary:', error, errorInfo);
   };
+
+  if (SuggestPreview && location.pathname.replace(/\/+$/, '') === '/plan/suggest-preview') {
+    return (
+      <Suspense fallback={<OririLoader variant="screen" />}>
+        <SuggestPreview />
+      </Suspense>
+    );
+  }
 
   if (CataloguePreview && location.pathname.replace(/\/+$/, '') === '/admin/catalogue-preview') {
     return (

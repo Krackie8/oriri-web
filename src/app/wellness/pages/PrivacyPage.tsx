@@ -43,6 +43,10 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           have joined through her link. She only ever sees a number, never your name. If either of you deletes your account, the note goes too.
         </p>
         <p>
+          <strong className="font-medium text-wb-ink">If you suggest a place</strong> from “Know a good spot?”, we keep its name, website, area and what it is for,
+          with who sent it. If you suggest a place, we use it only to add places to Oriri.
+        </p>
+        <p>
           <strong className="font-medium text-wb-ink">Your checklist progress</strong> is saved only in your own browser, not on our servers.
         </p>
         <p>
@@ -122,7 +126,10 @@ export default function PrivacyPage({ onCookieSettings }: { onCookieSettings: ()
       >
         Change cookie settings
       </button>
-      <p className="mt-8 text-[14px] text-wb-taupe">ORIRI · Dubai, United Arab Emirates</p>
+      <p className="mt-8 text-[14px] text-wb-taupe">
+        Place data © Overture Maps Foundation (CDLA-Permissive-2.0); includes data © Foursquare Labs (Apache-2.0).
+      </p>
+      <p className="mt-3 text-[14px] text-wb-taupe">ORIRI · Dubai, United Arab Emirates</p>
     </section>
   );
 }
