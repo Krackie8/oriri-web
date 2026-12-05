@@ -119,14 +119,21 @@ select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
   {"overtureId": "ov-t2-4", "name": "Twin B", "website": "https://www.twin.example.test/b", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.9},
   {"overtureId": "ov-t2-5", "name": "Low", "website": "https://low.example.test", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.4},
   {"overtureId": "ov-t2-6", "name": "Plain", "website": "http://plain.example.test", "lat": 25.08, "lng": 55.14, "category": "gym", "confidence": 0.9}
-]}$j$) = 1, 'a host already on a place or a queued row, confidence under 0.5 and a non-https site are skipped (1 of 5)');
+]}$j$) = 2, 'a host already on a place or a queued row and confidence under 0.5 are skipped; an http site is kept (2 of 5)');
+select pg_temp.check((select website = 'https://plain.example.test' from bestie.catalogue_intake where overture_id = 'ov-t2-6'),
+  'R6: an http site is stored as https');
 select pg_temp.raises($q$select bestie.intake_upsert_overture(jsonb_build_object('places',
   (select jsonb_agg(jsonb_build_object('overtureId', 'ov-many-' || g)) from generate_series(1, 501) g)))$q$, '22023', 'more than 500 places is refused');
 
 -- intake_add
 select pg_temp.check(bestie.intake_add('ren', null, null, 'https://www.karmayoga.ae/classes', 'Jumeirah', null, 'Lovely') = 'queued', 'a Ren link is queued');
 select pg_temp.check((select priority = 1 from bestie.catalogue_intake where route = 'ren' and website = 'https://www.karmayoga.ae/classes'), 'at priority 1');
-select pg_temp.check(bestie.intake_add('ren', null, null, 'https://karmayoga.ae', null, null, null) = 'duplicate', 'the same host queued again is a duplicate');
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://karmayoga.ae', null, null, 'Again') = 'queued'
+  and (select count(*) = 1 from bestie.catalogue_intake where bestie.host_of(website) = 'karmayoga.ae'), 'R7: the same host queued again joins the queued row');
+update bestie.catalogue_intake set state = 'taken', updated_at = now() where bestie.host_of(website) = 'karmayoga.ae';
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://karmayoga.ae', null, null, null) = 'duplicate', 'a host on a taken row is a duplicate');
+update bestie.catalogue_intake set state = 'done', updated_at = now() where bestie.host_of(website) = 'karmayoga.ae';
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://karmayoga.ae', null, null, null) = 'duplicate', 'a host on a done row is a duplicate');
 select pg_temp.check(bestie.intake_add('ren', null, null, 'https://knowngym.example.test/x', null, null, null) = 'duplicate', 'a host already on a place is a duplicate');
 select pg_temp.check(bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'One', 'https://m-one.example.test', 'Town Square', 'move', null) = 'queued'
   and bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'Two', 'https://m-two.example.test', 'Town Square', 'meal', null) = 'queued'
@@ -140,6 +147,32 @@ update bestie.catalogue_intake set created_at = now() - interval '1 day' where s
 select pg_temp.check(bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a01', 'Four', 'https://m-four.example.test', 'Town Square', 'move', null) = 'queued',
   'yesterday''s suggestions do not count today');
 select pg_temp.raises($q$select bestie.intake_add('overture', null, 'X', 'https://x.example.test', null, null, null)$q$, '22023', 'intake_add takes only ren and member');
+
+-- R7: one row per host, whichever route comes first.
+select bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-r7-1", "name": "Ov First", "website": "https://ovfirst.example.test", "lat": 25.21, "lng": 55.25, "category": "spa", "confidence": 0.8}
+]}$j$);
+select pg_temp.check(bestie.intake_add('ren', null, null, 'https://www.ovfirst.example.test/spa', 'Jumeirah', null, 'Ren likes it') = 'queued',
+  'R7: Ren pasting a host Overture queued answers queued');
+select pg_temp.check((select count(*) = 1 and min(priority) = 1 and min(route) = 'overture' and min(note) = 'Ren likes it'
+  from bestie.catalogue_intake where bestie.host_of(website) = 'ovfirst.example.test'), 'on the one Overture row, moved up to priority 1, with the note');
+select pg_temp.check(bestie.intake_add('member', '00000000-0000-0000-0000-0000000f2a02', 'Ov First', 'https://ovfirst.example.test', 'Jumeirah', 'move', 'Mine') = 'queued',
+  'a Member on the same host answers queued');
+select pg_temp.check((select priority = 1 and submitted_by = '00000000-0000-0000-0000-0000000f2a02' and note = 'Ren likes it'
+       from bestie.catalogue_intake where overture_id = 'ov-r7-1'), 'a Member on the same host never lowers the priority, and fills only what is empty');
+select bestie.intake_add('ren', null, null, 'https://renfirst.example.test/home', 'Jumeirah', null, null);
+select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-r7-2", "name": "Ren First", "website": "http://www.renfirst.example.test", "lat": 25.2101, "lng": 55.2501, "category": "yoga_studio", "confidence": 0.9}
+]}$j$) = 0, 'R7: an import whose host is on a queued Ren row inserts nothing');
+select pg_temp.check((select count(*) = 1 and min(overture_id) = 'ov-r7-2' and min(lat) = 25.2101 and min(lng) = 55.2501 and min(overture_category) = 'yoga_studio'
+  and min(route) = 'ren' from bestie.catalogue_intake where bestie.host_of(website) = 'renfirst.example.test'), 'and the Ren row takes Overture''s id, position and category');
+insert into bestie.places (source, source_id, name, status, website) values ('google', 'q-nopos', 'No Position Spa', 'approved', 'https://noposition.example.test');
+select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-r7-3", "name": "No Position Spa", "website": "https://noposition.example.test/", "lat": 25.11, "lng": 55.245, "category": "spa", "confidence": 0.9}
+]}$j$) = 0, 'R7: an import whose host is on a place inserts nothing');
+select pg_temp.check((select overture_id = 'ov-r7-3' and lat = 25.11 and lng = 55.245 from bestie.places where source_id = 'q-nopos'),
+  'and a place without a position takes the Overture id and position');
+select pg_temp.check(not exists (select 1 from bestie.catalogue_intake where overture_id in ('ov-r7-2', 'ov-r7-3') and route = 'overture'), 'no queue row is made for either');
 
 -- intake_take: order, then matching
 update bestie.catalogue_intake set state = 'done', updated_at = now() where state = 'queued';
@@ -190,8 +223,10 @@ select pg_temp.check((select tries = 0 and state = 'taken' and taken_by_run = '0
 
 -- intake_match_overture, through intake_take
 update bestie.catalogue_intake set state = 'done', updated_at = now() where state in ('queued', 'taken');
-insert into bestie.catalogue_intake (route, priority, name, website, lat, lng, overture_id, overture_category, overture_confidence, area) values
-  ('overture', 3, 'Karma Yoga', 'https://karmayoga.ae', 25.21, 55.25, 'ov-karma', 'yoga_studio', 0.9, 'Jumeirah');
+select pg_temp.check(bestie.intake_upsert_overture($j${"places": [
+  {"overtureId": "ov-karma", "name": "Karma Yoga", "website": "http://karmayoga.ae", "lat": 25.21, "lng": 55.25, "category": "yoga_studio", "confidence": 0.9}
+]}$j$) = 1, 'an Overture place at http://karmayoga.ae is queued');
+select pg_temp.check((select website = 'https://karmayoga.ae' from bestie.catalogue_intake where overture_id = 'ov-karma'), 'stored as https://karmayoga.ae');
 insert into bestie.catalogue_intake (route, priority, name, website, area) values
   ('ren', 1, null, 'https://www.karmayoga.ae/classes', 'Jumeirah');
 create temp table took2 as select * from bestie.intake_take('00000000-0000-0000-0000-0000000f2c01', 1);

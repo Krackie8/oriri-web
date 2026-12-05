@@ -162,9 +162,13 @@ create index catalogue_intake_host_idx on bestie.catalogue_intake (bestie.host_o
 create index places_host_idx on bestie.places (bestie.host_of(website));
 
 -- The monthly Overture import. p = { places: [{ overtureId, name, website, lat, lng, category, confidence }] }, at
--- most 500. Upserts by overture_id; a row that is no longer queued is never touched. A place is skipped when its
--- host is already on a place or on another queued row, or when it lacks what the queue needs (an id, a name, an
--- https site, a position, confidence of at least 0.5). Answers how many rows were inserted.
+-- most 500. An http site is stored as https (R6). Upserts by overture_id; a row that is no longer queued is never
+-- touched. A place whose host is already known is not queued again (R7):
+--   - a queued or taken Ren or Member row with that host and no Overture id takes Overture's id, position and category;
+--   - a place with that host and no Overture id takes the id, and the position when it has none;
+--   - any other place or queued row with that host is left as it is.
+-- Skipped too: anything without an id, a name, a site, a position or confidence of at least 0.5.
+-- Answers how many rows were inserted (a match is not an insert).
 create function bestie.intake_upsert_overture(p jsonb) returns int
   language plpgsql security invoker set search_path = '' as $$
 declare
@@ -178,6 +182,7 @@ declare
   v_lng numeric;
   v_conf numeric;
   v_state text;
+  v_row uuid;
   v_n int;
   v_inserted int := 0;
 begin
@@ -185,9 +190,11 @@ begin
   if jsonb_array_length(v_places) > 500 then raise exception 'at most 500 places a call' using errcode = '22023'; end if;
 
   for e in select value from jsonb_array_elements(v_places) loop
+    v_state := null;
+    v_row := null;
     v_id := nullif(e ->> 'overtureId', '');
     v_name := nullif(e ->> 'name', '');
-    v_site := e ->> 'website';
+    v_site := regexp_replace(e ->> 'website', '^http://', 'https://', 'i');
     v_host := bestie.host_of(v_site);
     v_lat := (e ->> 'lat')::numeric;
     v_lng := (e ->> 'lng')::numeric;
@@ -199,6 +206,35 @@ begin
 
     select state into v_state from bestie.catalogue_intake where route = 'overture' and overture_id = v_id for update;
     if found and v_state <> 'queued' then continue; end if;
+
+    if v_state is null then
+      -- Ren or Member got there first: their row takes Overture's id and position.
+      select q.id into v_row from bestie.catalogue_intake q
+        where q.route in ('ren', 'member') and q.state in ('queued', 'taken') and q.overture_id is null
+          and bestie.host_of(q.website) = v_host
+        order by q.priority, q.created_at, q.id limit 1 for update;
+      if v_row is not null then
+        update bestie.catalogue_intake
+          set overture_id = v_id, lat = v_lat, lng = v_lng, overture_category = e ->> 'category', updated_at = now()
+          where id = v_row;
+        continue;
+      end if;
+      -- A place already stored without an Overture id takes it (and the position, when it has none), unless another
+      -- place holds that id.
+      select pl.id into v_row from bestie.places pl
+        where pl.overture_id is null and bestie.host_of(pl.website) = v_host
+          and not exists (select 1 from bestie.places o where o.overture_id = v_id)
+        order by pl.created_at, pl.id limit 1 for update;
+      if v_row is not null then
+        update bestie.places
+          set overture_id = v_id,
+              lat = case when lat is null then v_lat else lat end,
+              lng = case when lat is null then v_lng else lng end,
+              updated_at = now()
+          where id = v_row;
+        continue;
+      end if;
+    end if;
 
     if exists (select 1 from bestie.places pl where bestie.host_of(pl.website) = v_host)
        or exists (select 1 from bestie.catalogue_intake q
@@ -220,18 +256,22 @@ begin
       get diagnostics v_n = row_count;
       v_inserted := v_inserted + v_n;
     end if;
-    v_state := null;
   end loop;
   return v_inserted;
 end $$;
 
--- Ren's link (priority 1) or a Member's suggestion (priority 2). Answers queued, duplicate (the site's host is
--- already on a queued row or a place) or tooMany (a Member's fourth on one Dubai day).
+-- Ren's link (priority 1) or a Member's suggestion (priority 2). Answers:
+--   - tooMany: a Member's fourth on one Dubai day (checked first);
+--   - duplicate: the site's host is already on a place, or on a taken or done row;
+--   - queued: a new row, or (R7) a queued row with that host, which is moved up to this route's priority and takes the
+--     submitter and note when it has none.
 create function bestie.intake_add(p_route text, p_by uuid, p_name text, p_website text, p_area text, p_pillar text,
     p_note text) returns text
   language plpgsql security invoker set search_path = '' as $$
 declare
   v_host text := bestie.host_of(p_website);
+  v_priority smallint := case p_route when 'ren' then 1 else 2 end;
+  v_row uuid;
 begin
   if p_route is null or p_route not in ('ren', 'member') then
     raise exception 'route must be ren or member' using errcode = '22023';
@@ -247,12 +287,24 @@ begin
       return 'tooMany';
     end if;
   end if;
-  if exists (select 1 from bestie.places pl where bestie.host_of(pl.website) = v_host)
-     or exists (select 1 from bestie.catalogue_intake q where q.state = 'queued' and bestie.host_of(q.website) = v_host) then
+  if exists (select 1 from bestie.places pl where bestie.host_of(pl.website) = v_host) then return 'duplicate'; end if;
+
+  select q.id into v_row from bestie.catalogue_intake q
+    where q.state = 'queued' and bestie.host_of(q.website) = v_host
+    order by q.priority, q.created_at, q.id limit 1 for update;
+  if v_row is not null then
+    update bestie.catalogue_intake
+      set priority = least(priority, v_priority), submitted_by = coalesce(submitted_by, p_by), note = coalesce(note, p_note),
+          updated_at = now()
+      where id = v_row;
+    return 'queued';
+  end if;
+
+  if exists (select 1 from bestie.catalogue_intake q where q.state in ('taken', 'done') and bestie.host_of(q.website) = v_host) then
     return 'duplicate';
   end if;
   insert into bestie.catalogue_intake (route, priority, name, website, area, pillar, submitted_by, note)
-    values (p_route, case p_route when 'ren' then 1 else 2 end, p_name, p_website, p_area, p_pillar, p_by, p_note);
+    values (p_route, v_priority, p_name, p_website, p_area, p_pillar, p_by, p_note);
   return 'queued';
 end $$;
 
