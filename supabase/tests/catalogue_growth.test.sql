@@ -279,4 +279,205 @@ select pg_temp.check(not exists (
     or not has_function_privilege('service_role', f.sig, 'execute')), 'only service_role can call the queue functions');
 rollback;
 
+
+-- ===== Task 3: finds v2 (trusted lane, sources, undo, remove, Google compliance) =====
+-- One transaction, rolled back like Task 2's.
+begin;
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000f3a01', 'ren3@example.test');
+set role service_role;
+update bestie.catalogue_intake set state = 'done', updated_at = now() where state in ('queued', 'taken');
+insert into bestie.catalogue_runs (id, model) values
+  ('00000000-0000-0000-0000-0000000f3c01', 'test-model'), ('00000000-0000-0000-0000-0000000f3c02', 'test-model'),
+  ('00000000-0000-0000-0000-0000000f3c03', 'test-model'), ('00000000-0000-0000-0000-0000000f3c04', 'test-model'),
+  ('00000000-0000-0000-0000-0000000f3c05', 'test-model'), ('00000000-0000-0000-0000-0000000f3c06', 'test-model');
+
+-- A find as the door sends it. Google's lat and lng are always in it (1.5, 1.5): they must never be stored.
+create or replace function pg_temp.find3(p_run text, p_place text, p_slugs text[], p_extra jsonb default '{}') returns jsonb
+  language sql as $$
+  select jsonb_build_object('runId', p_run, 'placeId', p_place, 'name', 'Find ' || p_place, 'area', 'Dubai Marina',
+    'website', 'https://' || p_place || '.example.test/', 'sourceUrl', 'https://' || p_place || '.example.test/',
+    'lat', 1.5, 'lng', 1.5, 'openingHours', jsonb_build_object('mon', '07-21'),
+    'activities', (select jsonb_agg(jsonb_build_object('slug', s, 'priceMinAed', 80, 'priceMaxAed', 120, 'durationMin', 60,
+      'priceSource', 'https://' || p_place || '.example.test/prices')) from unnest(p_slugs) s)) || p_extra
+$$;
+
+-- The trusted lane: a brand-new place
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c01', 't3-new', '{yoga}', '{"trusted": true}')) = 'trusted',
+  'a brand-new place with trusted: true answers trusted');
+select pg_temp.check((select status = 'approved' and approved_at is not null and approved_by is null and run_id = '00000000-0000-0000-0000-0000000f3c01'
+  from bestie.places where source_id = 't3-new'), 'it is approved, with approved_at and no approver');
+select pg_temp.check((select count(*) = 1 and bool_and(pa.status = 'approved') from bestie.place_activities pa join bestie.places p on p.id = pa.place_id
+  where p.source_id = 't3-new'), 'its activity is approved');
+select pg_temp.check((select count(*) = 1 from bestie.catalogue_reviews r join bestie.places p on p.id = r.place_id where p.source_id = 't3-new')
+  and (select count(*) = 1 from bestie.catalogue_reviews r join bestie.places p on p.id = r.place_id where p.source_id = 't3-new'
+       and r.target = 'place' and r.decision = 'approved' and r.decided_by is null and r.note = 'trusted lane'
+       and r.run_id = '00000000-0000-0000-0000-0000000f3c01'), 'and one review row: place, approved, by nobody, note trusted lane, with the run');
+select pg_temp.check(bestie.sweep_run_trusted('00000000-0000-0000-0000-0000000f3c01') = 1 and bestie.sweep_run_finds('00000000-0000-0000-0000-0000000f3c01') = 1,
+  'it counts as one trusted find');
+select pg_temp.check((select lat is null and lng is null and source = 'google' from bestie.places where source_id = 't3-new'),
+  'with no intakeId, the lat and lng in p are not stored');
+
+-- trusted on an existing pending place is not honoured
+insert into bestie.places (id, source, source_id, name, status, area, website)
+  values ('00000000-0000-0000-0000-0000000f3e01', 'google', 't3-pend', 'Pending Place', 'pending', 'Dubai Marina', 'https://t3-pend.example.test/');
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, status)
+  select '00000000-0000-0000-0000-0000000f3e01', id, 80, 120, 'pending' from bestie.catalogue_items where slug = 'yoga';
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c01', 't3-pend', '{yoga,sauna}', '{"trusted": true}')) = 'added',
+  'trusted: true on a pending place with a new activity answers added');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c01', 't3-pend', '{yoga}', '{"trusted": true}')) = 'known',
+  'and with nothing new answers known');
+select pg_temp.check((select status = 'pending' from bestie.places where id = '00000000-0000-0000-0000-0000000f3e01')
+  and not exists (select 1 from bestie.place_activities where place_id = '00000000-0000-0000-0000-0000000f3e01' and status <> 'pending')
+  and not exists (select 1 from bestie.catalogue_reviews where place_id = '00000000-0000-0000-0000-0000000f3e01'), 'it stays pending, unreviewed');
+
+-- The position comes only from the intake row
+insert into bestie.catalogue_intake (id, route, priority, name, website, lat, lng, overture_id, overture_confidence, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d01', 'overture', 3, 'Lat Studio', 'https://t3-lat.example.test', 25.08, 55.14, 'ov-t3-lat', 0.9, 'taken', '00000000-0000-0000-0000-0000000f3c01');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c01', 't3-lat', '{yoga}',
+  '{"intakeId": "00000000-0000-0000-0000-0000000f3d01", "lat": 25.5, "lng": 55.5}')) = 'added', 'a find with an intakeId is added');
+select pg_temp.check((select lat = 25.08 and lng = 55.14 and overture_id = 'ov-t3-lat' from bestie.places where source_id = 't3-lat'),
+  'it stores the intake row''s lat and lng (not p''s) and its overture_id');
+select pg_temp.check((select state = 'done' and outcome = 'added' and place_id = (select id from bestie.places where source_id = 't3-lat')
+  from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f3d01'), 'the intake row is done, added, and points at the place (R2)');
+
+-- Sources: overture and manual
+insert into bestie.catalogue_intake (id, route, priority, name, website, lat, lng, overture_id, overture_confidence, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d02', 'overture', 3, 'Focus One', 'https://rf1.example.test', 25.2, 55.26, 'ov-rf1', 0.9, 'taken', '00000000-0000-0000-0000-0000000f3c02');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 'rf1', '{yoga}',
+  '{"intakeId": "00000000-0000-0000-0000-0000000f3d02", "source": "overture", "sourceId": "ov-rf1"}')) = 'added', 'an Overture-sourced find is added');
+select pg_temp.check((select source = 'overture' and source_id = 'ov-rf1' and overture_id = 'ov-rf1' and lat = 25.2 from bestie.places where source_id = 'ov-rf1'),
+  'stored with source overture and the Overture id');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 't3-man', '{yoga}',
+  '{"source": "manual", "sourceId": "t3-man.example.test"}')) = 'added', 'a manual find is added');
+select pg_temp.check((select source = 'manual' and lat is null from bestie.places where source_id = 't3-man.example.test'), 'stored with the host as source_id');
+select pg_temp.raises($q$select bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c02', 't3-bad', '{yoga}', '{"source": "osm"}'))$q$,
+  '22023', 'an unknown source is refused');
+
+-- Review Focus 1: the same venue twice (Overture, then Ren pastes its site, held by another run so not merged at take)
+insert into bestie.catalogue_intake (id, route, priority, name, website, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d03', 'ren', 1, null, 'https://www.rf1.example.test/book', 'taken', '00000000-0000-0000-0000-0000000f3c03');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c03', 'g-rf1', '{yoga}',
+  '{"intakeId": "00000000-0000-0000-0000-0000000f3d03", "website": "https://www.rf1.example.test/book", "trusted": true}')) = 'known',
+  'Focus 1: a Ren find on the host of an Overture place answers known');
+select pg_temp.check((select count(*) = 1 from bestie.places where bestie.host_of(website) = 'rf1.example.test')
+  and not exists (select 1 from bestie.places where source_id = 'g-rf1'), 'and there is one place, not two');
+select pg_temp.check((select state = 'done' and outcome = 'known' and place_id = (select id from bestie.places where source_id = 'ov-rf1')
+  from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f3d03'), 'its intake row is known and points at the Overture place');
+insert into bestie.catalogue_intake (id, route, priority, name, website, overture_id, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d04', 'member', 2, null, 'https://rf1-other.example.test', 'ov-rf1', 'taken', '00000000-0000-0000-0000-0000000f3c03');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c03', 'g-rf1b', '{yoga}',
+  '{"intakeId": "00000000-0000-0000-0000-0000000f3d04"}')) = 'known'
+  and not exists (select 1 from bestie.places where source_id = 'g-rf1b'), 'a find whose intake row carries the same overture_id is known too');
+
+-- Review Focus 2: a find for an approved place
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area, website, approved_at, approved_by)
+  values ('00000000-0000-0000-0000-0000000f3e02', 'google', 't3-appr', 'Approved Place', 25.2, 55.27, 'approved', 'Dubai Marina',
+    'https://t3-appr.example.test/', now(), '00000000-0000-0000-0000-0000000f3a01');
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, status)
+  select '00000000-0000-0000-0000-0000000f3e02', id, 80, 120, 'approved' from bestie.catalogue_items where slug = 'yoga';
+insert into bestie.catalogue_reviews (target, place_id, decision, decided_by)
+  values ('place', '00000000-0000-0000-0000-0000000f3e02', 'approved', '00000000-0000-0000-0000-0000000f3a01');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c03', 't3-appr', '{yoga}', '{"trusted": true}')) = 'known',
+  'Focus 2: a find for an approved place answers known');
+select pg_temp.check((select status = 'approved' and approved_by = '00000000-0000-0000-0000-0000000f3a01' from bestie.places where id = '00000000-0000-0000-0000-0000000f3e02')
+  and (select count(*) = 1 from bestie.catalogue_reviews where place_id = '00000000-0000-0000-0000-0000000f3e02'), 'it stays approved and nothing is re-reviewed');
+
+-- remove_trusted_place
+select pg_temp.check(bestie.remove_trusted_place('00000000-0000-0000-0000-0000000f3a01', '00000000-0000-0000-0000-0000000f3e02', 'not_a_fit', null) = 'notTrusted',
+  'removing a place Ren approved answers notTrusted');
+select pg_temp.check(bestie.remove_trusted_place('00000000-0000-0000-0000-0000000f3a01', '00000000-0000-0000-0000-0000000f3e01', 'not_a_fit', null) = 'notApproved',
+  'removing a pending place answers notApproved');
+select pg_temp.check((select status = 'approved' from bestie.places where id = '00000000-0000-0000-0000-0000000f3e02'), 'and neither changed');
+select pg_temp.check(bestie.remove_trusted_place('00000000-0000-0000-0000-0000000f3a01', (select id from bestie.places where source_id = 't3-new'),
+  'doesnt_feel_right', 'Not for us') = 'removed', 'removing a trusted place answers removed');
+select pg_temp.check((select status = 'rejected' and reviewed_by = '00000000-0000-0000-0000-0000000f3a01' from bestie.places where source_id = 't3-new')
+  and not exists (select 1 from bestie.place_activities pa join bestie.places p on p.id = pa.place_id where p.source_id = 't3-new' and pa.status <> 'rejected'),
+  'the place and its activities are rejected');
+select pg_temp.check((select count(*) = 1 from bestie.catalogue_reviews r join bestie.places p on p.id = r.place_id where p.source_id = 't3-new'
+  and r.target = 'place' and r.decision = 'rejected' and r.reason = 'doesnt_feel_right' and r.note = 'Not for us'
+  and r.decided_by = '00000000-0000-0000-0000-0000000f3a01' and r.run_id = '00000000-0000-0000-0000-0000000f3c01'), 'with a rejected review row like decide_place''s');
+select pg_temp.check(bestie.remove_trusted_place('00000000-0000-0000-0000-0000000f3a01', (select id from bestie.places where source_id = 't3-new'), 'other', null) = 'notApproved',
+  'removing it again answers notApproved');
+select pg_temp.raises($q$select bestie.remove_trusted_place('00000000-0000-0000-0000-0000000f3a01', '00000000-0000-0000-0000-0000000f3e02', 'bad_run', null)$q$,
+  'P0001', 'bad_run is written only by undo');
+
+-- Review Focus 3: a trusted approval undone, then found again
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c04', 't3-undo', '{yoga}', '{"trusted": true}')) = 'trusted',
+  'a trusted add in a run');
+update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-0000000f3c04';
+select bestie.undo_catalogue_run('00000000-0000-0000-0000-0000000f3a01', '00000000-0000-0000-0000-0000000f3c04') as undo3 \gset
+select pg_temp.check((:'undo3'::jsonb ->> 'result') = 'undone' and (:'undo3'::jsonb ->> 'rejected')::int = 2,
+  'Focus 3: undo answers undone and counts the trusted place and its activity as rejected (2)');
+select pg_temp.check((select status = 'rejected' from bestie.places where source_id = 't3-undo')
+  and (select reason = 'bad_run' and decided_by = '00000000-0000-0000-0000-0000000f3a01' from bestie.catalogue_reviews r join bestie.places p on p.id = r.place_id
+       where p.source_id = 't3-undo' and r.target = 'place' order by r.decided_at desc, r.id desc limit 1)
+  and not exists (select 1 from bestie.place_activities pa join bestie.places p on p.id = pa.place_id where p.source_id = 't3-undo' and pa.status <> 'rejected'),
+  'the trusted place and its activity are rejected as bad_run');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c05', 't3-undo', '{yoga}', '{"trusted": true}')) = 'added',
+  'found again with trusted: true, it answers added, not trusted');
+select pg_temp.check((select status = 'pending' and run_id = '00000000-0000-0000-0000-0000000f3c05' from bestie.places where source_id = 't3-undo'),
+  'and it is back in Ren''s list as pending');
+
+-- Review Focus 4: the caps (20 trusted, then pending up to 10, then capped)
+select pg_temp.check((select bool_and(r = 'trusted') and count(*) = 20 from (
+  select bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c06', 'cap3-' || g, '{yoga}', '{"trusted": true}')) as r
+  from generate_series(1, 20) g) s), '20 trusted adds in one run answer trusted');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c06', 'cap3-21', '{yoga}', '{"trusted": true}')) = 'added',
+  'Focus 4: the 21st trusted find answers added');
+select pg_temp.check((select status = 'pending' from bestie.places where source_id = 'cap3-21'), 'and goes in pending');
+select pg_temp.check((select bool_and(r = 'added') and count(*) = 9 from (
+  select bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c06', 'cap3-p' || g, '{yoga}')) as r
+  from generate_series(1, 9) g) s), 'nine more pending finds fill the pending room (10)');
+select pg_temp.check(bestie.sweep_run_trusted('00000000-0000-0000-0000-0000000f3c06') = 20 and bestie.sweep_run_finds('00000000-0000-0000-0000-0000000f3c06') = 30,
+  '20 trusted of 30 finds');
+insert into bestie.catalogue_intake (id, route, priority, name, website, state, taken_by_run) values
+  ('00000000-0000-0000-0000-0000000f3d05', 'ren', 1, null, 'https://cap3-x.example.test', 'taken', '00000000-0000-0000-0000-0000000f3c06');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c06', 'cap3-x', '{yoga}',
+  '{"trusted": true, "intakeId": "00000000-0000-0000-0000-0000000f3d05"}')) = 'capped' and not exists (select 1 from bestie.places where source_id = 'cap3-x'),
+  'then the next answers capped and stores nothing');
+select pg_temp.check((select state = 'queued' and taken_by_run is null and outcome = 'capped' from bestie.catalogue_intake where id = '00000000-0000-0000-0000-0000000f3d05'),
+  'a capped intake row goes back to the queue for the next day');
+-- Pending full but trusted room left: a pending find is capped, a trusted one is not.
+insert into bestie.catalogue_runs (id, model) values ('00000000-0000-0000-0000-0000000f3c07', 'test-model');
+select count(*) from (select bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c07', 'cap4-p' || g, '{yoga}')) from generate_series(1, 10) g) s;
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c07', 'cap4-x', '{yoga}')) = 'capped',
+  'with 10 pending, a pending find is capped');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c07', 'cap4-t', '{yoga}', '{"trusted": true}')) = 'trusted',
+  'but a trusted find still goes in');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find3('00000000-0000-0000-0000-0000000f3c07', 't3-pend', '{swim}')) = 'capped',
+  'and a new activity on a place of another run is capped too');
+
+-- sweep_daily leaves an Overture position
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area, fetched_at, overture_id) values
+  ('00000000-0000-0000-0000-0000000f3e03', 'google', 't3-daily', 'Overture Position', 25.1, 55.2, 'approved', 'Dubai Marina', now() - interval '40 days', 'ov-t3-daily'),
+  ('00000000-0000-0000-0000-0000000f3e04', 'google', 't3-daily-g', 'Google Position', 25.1, 55.2, 'approved', 'Dubai Marina', now() - interval '40 days', null);
+select bestie.sweep_daily();
+select pg_temp.check((select lat = 25.1 and lng = 55.2 from bestie.places where id = '00000000-0000-0000-0000-0000000f3e03'), 'sweep_daily leaves a place with an overture_id its position');
+select pg_temp.check((select lat is null and lng is null from bestie.places where id = '00000000-0000-0000-0000-0000000f3e04'), 'and still clears an old Google one');
+
+-- sweep_refresh_place takes nothing from Google but closed
+insert into bestie.catalogue_runs (id, model) values ('00000000-0000-0000-0000-0000000f3c08', 'test-model');
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area, opening_hours) values
+  ('00000000-0000-0000-0000-0000000f3e05', 'google', 't3-ref', 'Refresh Place', 25.2, 55.27, 'approved', 'Dubai Marina', '{"mon": "07-21"}');
+select pg_temp.check((bestie.sweep_refresh_place(jsonb_build_object('runId', '00000000-0000-0000-0000-0000000f3c08', 'placeId', '00000000-0000-0000-0000-0000000f3e05',
+  'lat', 25.9, 'lng', 55.9, 'openingHours', jsonb_build_object('mon', '01-02'), 'closed', false)) ->> 'changed')::int = 0,
+  'a refresh with Google''s lat, lng and hours changes nothing');
+select pg_temp.check((select lat = 25.2 and lng = 55.27 and opening_hours = '{"mon": "07-21"}'::jsonb from bestie.places where id = '00000000-0000-0000-0000-0000000f3e05'),
+  'the position and hours are untouched');
+select pg_temp.check((bestie.sweep_refresh_place(jsonb_build_object('runId', '00000000-0000-0000-0000-0000000f3c08', 'placeId', '00000000-0000-0000-0000-0000000f3e05',
+  'siteHours', jsonb_build_object('mon', '08-22'), 'closed', false)) ->> 'changed')::int = 1, 'siteHours answers changed 1');
+select pg_temp.check((select opening_hours = '{"mon": "08-22"}'::jsonb from bestie.places where id = '00000000-0000-0000-0000-0000000f3e05'), 'hours come from siteHours');
+select pg_temp.check((bestie.sweep_refresh_place(jsonb_build_object('runId', '00000000-0000-0000-0000-0000000f3c08', 'placeId', '00000000-0000-0000-0000-0000000f3e05',
+  'closed', true)) ->> 'closed')::boolean, 'closed answers closed true');
+select pg_temp.check((select status = 'closed' from bestie.places where id = '00000000-0000-0000-0000-0000000f3e05'), 'closed is still applied');
+
+-- Locks
+select pg_temp.check(not exists (
+  select 1 from (values ('bestie.sweep_run_trusted(uuid)'), ('bestie.remove_trusted_place(uuid, uuid, text, text)'), ('bestie.sweep_add_place(jsonb)'),
+    ('bestie.undo_catalogue_run(uuid, uuid)'), ('bestie.sweep_daily()'), ('bestie.sweep_refresh_place(jsonb)')) f(sig)
+  where has_function_privilege('anon', f.sig, 'execute') or has_function_privilege('authenticated', f.sig, 'execute')
+    or not has_function_privilege('service_role', f.sig, 'execute')), 'only service_role can call the find functions');
+rollback;
+
 do $$ begin raise notice 'CATALOGUE GROWTH TESTS PASSED'; end $$;
