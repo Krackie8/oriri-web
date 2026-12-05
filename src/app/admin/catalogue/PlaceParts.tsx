@@ -65,7 +65,7 @@ export function PlaceHead({ card, live, listing, onRetry }: { card: PlaceCard; l
   return (
     <>
       <div className="mt-4">
-        <PhotoStrip state={live} listing={listing} onRetry={onRetry} />
+        <PhotoStrip state={live} listing={listing} onRetry={onRetry} website={card.website} />
       </div>
       <h1 className="mt-5 text-2xl sm:text-3xl text-wb-ink break-words">{card.name}</h1>
       <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base text-wb-soft">

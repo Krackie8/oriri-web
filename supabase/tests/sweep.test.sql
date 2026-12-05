@@ -107,10 +107,11 @@ insert into bestie.catalogue_runs (id, model) values
   ('00000000-0000-0000-0000-00000000e3c3', 'test-model');
 update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e3c3';
 
+-- Each find has its own website host: since the growth spec a place is also matched by its site's host.
 create or replace function pg_temp.find(p_place text, p_slugs text[], p_run text default '00000000-0000-0000-0000-00000000e3c1') returns jsonb
   language sql as $$
   select jsonb_build_object('runId', p_run, 'placeId', p_place, 'name', 'Find ' || p_place, 'area', 'Marina',
-    'website', 'https://example.test/' || p_place, 'sourceUrl', 'https://listing.example.test/' || p_place,
+    'website', 'https://' || p_place || '.example.test/', 'sourceUrl', 'https://listing.example.test/' || p_place,
     'lat', 25.08, 'lng', 55.14, 'openingHours', jsonb_build_object('mon', '07-21'),
     'activities', (select jsonb_agg(jsonb_build_object('slug', s, 'priceMinAed', 80, 'priceMaxAed', 120, 'durationMin', 60,
       'priceSource', 'https://example.test/prices')) from unnest(p_slugs) s),
@@ -119,9 +120,9 @@ $$;
 
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-new', '{yoga,sauna}')) = 'added', 'a new place find is added');
 select pg_temp.check((select source = 'google' and status = 'pending' and run_id = '00000000-0000-0000-0000-00000000e3c1'
-    and last_run_id = run_id and lat = 25.08 and area = 'Marina' and website = 'https://example.test/g-new'
+    and last_run_id = run_id and lat is null and lng is null and area = 'Marina' and website = 'https://g-new.example.test/'
     and opening_hours = '{"mon": "07-21"}'::jsonb and fetched_at > now() - interval '1 minute'
-  from bestie.places where source_id = 'g-new'), 'the place is stored pending with the run, position, hours and fetch time');
+  from bestie.places where source_id = 'g-new'), 'the place is stored pending with the run, hours and fetch time, and never Google''s position (growth spec 7)');
 select pg_temp.check((select count(*) = 2 and bool_and(pa.status = 'pending' and pa.run_id = '00000000-0000-0000-0000-00000000e3c1'
     and pa.evidence_url = 'https://example.test/prices' and pa.price_min_aed = 80 and pa.duration_min = 60)
   from bestie.place_activities pa join bestie.places p on p.id = pa.place_id where p.source_id = 'g-new'), 'its two activities are pending and tagged');
@@ -176,7 +177,7 @@ insert into bestie.catalogue_reviews (target, place_id, decision, reason, decide
 insert into bestie.place_signals (place_id, kind, text, evidence_url) values
   ('00000000-0000-0000-0000-00000000e3e2', 'ambience', 'Calm room', 'https://example.test/old');
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-badrun', '{yoga}')) = 'added', 'a place rejected as bad_run comes back');
-select pg_temp.check((select name = 'Find g-badrun' and website = 'https://example.test/g-badrun' and source_url = 'https://listing.example.test/g-badrun'
+select pg_temp.check((select name = 'Find g-badrun' and website = 'https://g-badrun.example.test/' and source_url = 'https://listing.example.test/g-badrun'
     and opening_hours = '{"mon": "07-21"}'::jsonb from bestie.places where source_id = 'g-badrun'), 'a revived place takes the find''s name, website, links and hours');
 select pg_temp.check((select count(*) = 1 from bestie.place_signals where place_id = '00000000-0000-0000-0000-00000000e3e2'), 'a signal it already has is not added twice');
 select pg_temp.check((select status = 'pending' and run_id = '00000000-0000-0000-0000-00000000e3c1' and last_run_id = run_id and reviewed_at is null
@@ -217,9 +218,15 @@ insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed,
   select '00000000-0000-0000-0000-00000000e5e2', id, 80, 120, 'pending', '00000000-0000-0000-0000-00000000e3c3' from bestie.catalogue_items where slug = 'yoga';
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-nopos', '{yoga}', '00000000-0000-0000-0000-00000000e5c1')) = 'known',
   'a pending place with no position and nothing new is known');
-select pg_temp.check((select lat = 25.08 and lng = 55.14 and fetched_at > now() - interval '1 minute' and status = 'pending'
+select pg_temp.check((select lat is null and lng is null from bestie.places where id = '00000000-0000-0000-0000-00000000e5e2'),
+  'without an intake row it takes no position (Google''s is never stored, growth spec 7)');
+insert into bestie.catalogue_intake (id, route, priority, name, website, lat, lng, overture_id, state, taken_by_run) values
+  ('00000000-0000-0000-0000-00000000e5d1', 'ren', 1, null, 'https://g-nopos.example.test/', 25.08, 55.14, 'ov-g-nopos', 'taken', '00000000-0000-0000-0000-00000000e5c1');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-nopos', '{yoga}', '00000000-0000-0000-0000-00000000e5c1')
+  || '{"intakeId": "00000000-0000-0000-0000-00000000e5d1"}') = 'known', 'with an intake row that has a position it is still known');
+select pg_temp.check((select lat = 25.08 and lng = 55.14 and overture_id = 'ov-g-nopos' and fetched_at > now() - interval '1 minute' and status = 'pending'
     and run_id = '00000000-0000-0000-0000-00000000e3c3' and name = 'Lost Position Studio'
-  from bestie.places where id = '00000000-0000-0000-0000-00000000e5e2'), 'it takes the match''s position and fetch time, and keeps its run and name');
+  from bestie.places where id = '00000000-0000-0000-0000-00000000e5e2'), 'it takes the intake row''s position, Overture id and fetch time, and keeps its run and name');
 select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e5c1') = 0, 'getting its position back is not a find');
 update bestie.places set lat = 24.9, lng = 55.0, fetched_at = now() - interval '2 days' where id = '00000000-0000-0000-0000-00000000e5e2';
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('g-nopos', '{yoga}', '00000000-0000-0000-0000-00000000e5c1')) = 'known'
@@ -244,11 +251,16 @@ select pg_temp.check((select status = 'rejected' from bestie.places where id = '
 select pg_temp.check((bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e5c3') ->> 'result') = 'undone',
   'a failed run that read no source (no error) is undone too');
 
--- The cap: 30 stored finds, then capped.
+-- The cap: 30 stored finds (20 trusted, 10 pending since the growth spec), then capped.
 insert into bestie.catalogue_runs (id, model) values ('00000000-0000-0000-0000-00000000e3c4', 'test-model');
 insert into bestie.places (source, source_id, name, lat, lng, status, run_id)
-  select 'google', 'cap-' || i, 'Cap ' || i, 25.1, 55.2, 'pending', '00000000-0000-0000-0000-00000000e3c4' from generate_series(1, 29) i;
-select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e3c4') = 29, 'twenty-nine finds stored');
+  select 'google', 'cap-' || i, 'Cap ' || i, 25.1, 55.2, case when i <= 20 then 'approved' else 'pending' end,
+    '00000000-0000-0000-0000-00000000e3c4' from generate_series(1, 29) i;
+insert into bestie.catalogue_reviews (target, place_id, decision, note, run_id, decided_by)
+  select 'place', id, 'approved', 'trusted lane', '00000000-0000-0000-0000-00000000e3c4', null from bestie.places
+  where run_id = '00000000-0000-0000-0000-00000000e3c4' and status = 'approved';
+select pg_temp.check(bestie.sweep_run_finds('00000000-0000-0000-0000-00000000e3c4') = 29
+  and bestie.sweep_run_trusted('00000000-0000-0000-0000-00000000e3c4') = 20, 'twenty-nine finds stored, twenty of them trusted');
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('cap-30', '{yoga}', '00000000-0000-0000-0000-00000000e3c4')) = 'added', 'the 30th is added');
 select pg_temp.check(bestie.sweep_add_place(pg_temp.find('cap-31', '{yoga}', '00000000-0000-0000-0000-00000000e3c4')) = 'capped', 'the 31st is capped');
 select pg_temp.check(not exists (select 1 from bestie.places where source_id = 'cap-31'), 'and not stored');
@@ -314,11 +326,13 @@ insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed,
   select '00000000-0000-0000-0000-00000000e4e1', id, v.mn, v.mx, v.d, v.s
   from (values ('yoga', 100, 150, 60, 'approved'), ('sauna', 50, 80, 45, 'approved'), ('bowl', 10, 20, 30, 'pending')) v(slug, mn, mx, d, s)
   join bestie.catalogue_items ci on ci.slug = v.slug;
+-- Since the growth spec (section 7) hours come from siteHours (the venue's site); Google's lat, lng and openingHours
+-- are still sent here, to show they are ignored.
 create or replace function pg_temp.refresh(p_run text, p_place text, p_closed boolean default false, p_hours jsonb default '{"mon": "07-21"}',
     p_prices jsonb default '[]', p_lat numeric default 25.2, p_lng numeric default 55.27) returns jsonb
   language sql as $$
   select bestie.sweep_refresh_place(jsonb_build_object('runId', p_run, 'placeId', p_place, 'lat', p_lat, 'lng', p_lng,
-    'openingHours', p_hours, 'closed', p_closed, 'prices', p_prices))
+    'openingHours', '{"sun": "google"}'::jsonb, 'siteHours', p_hours, 'closed', p_closed, 'prices', p_prices))
 $$;
 
 -- A new price is logged with its old and new value, and undo puts it back.
@@ -331,8 +345,8 @@ select pg_temp.check((select count(*) = 1 from bestie.catalogue_changes where ru
 select pg_temp.check((select field = 'price_min_aed' and old_value = '100'::jsonb and new_value = '120'::jsonb
     and place_id = '00000000-0000-0000-0000-00000000e4e1' and catalogue_item_id = (select id from bestie.catalogue_items where slug = 'yoga')
   from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c1'), 'it names the field, the activity, the old and the new value');
-select pg_temp.check((select lat = 25.3 and lng = 55.3 and fetched_at > now() - interval '1 minute' and last_run_id = '00000000-0000-0000-0000-00000000e4c1'
-  from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'position and fetch time are updated, last_run_id is the run');
+select pg_temp.check((select lat = 25.2 and lng = 55.27 and fetched_at > now() - interval '1 minute' and last_run_id = '00000000-0000-0000-0000-00000000e4c1'
+  from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the fetch time is updated, last_run_id is the run, and Google''s position is not taken');
 select pg_temp.check((select status = 'approved' and run_id is null from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the place stays approved and keeps its own run');
 update bestie.catalogue_runs set status = 'done', finished_at = now() where id = '00000000-0000-0000-0000-00000000e4c1';
 select bestie.undo_catalogue_run('00000000-0000-0000-0000-00000000e2a1', '00000000-0000-0000-0000-00000000e4c1') as undo_r \gset
@@ -359,9 +373,10 @@ select pg_temp.check((select old_value = '{"mon": "07-21"}'::jsonb and new_value
 select pg_temp.check((select old_value = '150'::jsonb and new_value = '170'::jsonb from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c5' and field = 'price_max_aed')
   and (select old_value = '60'::jsonb and new_value = '75'::jsonb from bestie.catalogue_changes where run_id = '00000000-0000-0000-0000-00000000e4c5' and field = 'duration_min'),
   'the price bound and minutes log old and new');
-select pg_temp.check((select lat = 25.4 and lng = 55.4 and last_run_id = '00000000-0000-0000-0000-00000000e4c5' from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'), 'the position is stored all the same');
+select pg_temp.check((select lat = 25.2 and lng = 55.27 and last_run_id = '00000000-0000-0000-0000-00000000e4c5' from bestie.places where id = '00000000-0000-0000-0000-00000000e4e1'),
+  'Google''s position (25.4, 55.4) is never stored');
 
--- No hours from Google keeps the hours we have; a slug the place has no approved activity for is ignored (nothing added, pending left alone).
+-- No hours from the site keeps the hours we have; a slug the place has no approved activity for is ignored (nothing added, pending left alone).
 select pg_temp.check((pg_temp.refresh('00000000-0000-0000-0000-00000000e4c5', '00000000-0000-0000-0000-00000000e4e1', false, 'null',
   '[{"slug": "nosuchthing", "priceMinAed": 1, "priceMaxAed": 2}, {"slug": "bowl", "priceMinAed": 1, "priceMaxAed": 2}, {"slug": "mindfulness-walk", "priceMinAed": 1, "priceMaxAed": 2}]', 25.4, 55.4) ->> 'changed')::int = 0,
   'null hours, an unknown slug and a pending activity change nothing');

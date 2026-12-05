@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ListActivity, ListContent, ListEvent, ListPlace } from '../../wellness/functionClient/admin'
 import { findsOf, keyOf, nextFind, positionOf } from './finds'
 
-const place = (id: string): ListPlace => ({ id, name: id, areaText: null, short: null, km: null, activities: [], foundAt: '', runId: null })
+const place = (id: string): ListPlace => ({ id, name: id, areaText: null, short: null, km: null, activities: [], foundAt: '', runId: null, suggestedByMember: false })
 const act = (itemId: string): ListActivity => ({ placeId: 'p', itemId, placeName: 'P', title: itemId, priceMinAed: 1, priceMaxAed: 2, durationMin: null, foundAt: '', runId: null })
 const ev = (id: string): ListEvent => ({ id, title: id, timeNote: null, endsOn: null, sourceUrl: null, placeId: null, placeName: null, foundAt: '', runId: null })
 const content = (id: string): ListContent => ({ id, title: id, kind: 'Video', url: '', heldBecause: null, foundAt: '' })

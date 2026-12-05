@@ -10,6 +10,12 @@
  *   places of earlier runs that got a new pending activity from this run. `known` never counts.
  * - An event is written without Google: it links to a place when its venue name matches one place's
  *   normalised name (the one normaliser in sweepRuns.ts).
+ * - A find from the intake queue carries `intakeId`. Its sourceUrl may be the venue's own site, and every price must
+ *   be read off that site. One SQL read gets the row (it must be taken by this run) and the trusted slugs; the door
+ *   then decides the trusted lane (trustedLane.ts) and sends `trusted`. With no Google match it is still written,
+ *   pending, as an `overture` place (the row's Overture id) or a `manual` one (the row's id, R13): never noGoogleMatch.
+ * - Nothing from Google but the place ID is written: the position comes from the intake row in SQL, and the hours
+ *   only from the venue's own site (the find's openingHours).
  */
 
 import type { Context } from 'hono'
@@ -18,10 +24,13 @@ import { matchPlace } from './googleMatch.ts'
 import { dubaiDate } from './overview.ts'
 import { isUuid } from './members.ts'
 import { normaliseName } from './sweepRuns.ts'
-import { sourceEnabled } from './sweepSources.ts'
+import { isSharedHost, sourceEnabled } from './sweepSources.ts'
+import { hostOf, trustedEligible } from './trustedLane.ts'
 
 export type PlaceFind = {
   runId: string
+  /** The intake row this find is for, when it came from the queue. */
+  intakeId?: string
   name: string
   area: string
   website?: string
@@ -48,18 +57,39 @@ export type EventFind = {
   costAed: number
 }
 export type Refusal = 'invalid' | 'noGoogleMatch' | 'mealTooDear' | 'noPrice' | 'unknownActivity' | 'paused' | 'runNotOpen'
-export type FindResult = 'added' | 'known' | 'capped' | { refused: Refusal; problem?: string }
+export type FindResult = 'trusted' | 'added' | 'known' | 'capped' | { refused: Refusal; problem?: string }
 
 /** What the cheap SQL pre-check says: is the run open, how many finds it holds, and the pillars of the slugs it knows. */
 export type Precheck = { open: boolean; stored: number; activities: { slug: string; pillars: string[] }[] }
-export type WriteResult = 'added' | 'known' | 'capped' | 'runNotOpen' | 'unknownActivity'
+export type WriteResult = 'trusted' | 'added' | 'known' | 'capped' | 'runNotOpen' | 'unknownActivity'
+/**
+ * The intake row a find is for (null when this run does not hold it), and the slugs switched on for the trusted lane.
+ * `host` is the row's own website host (bestie.host_of), as Ren, the Member or Overture gave it; null when it has none.
+ */
+export type IntakeForFind = {
+  intake: { route: 'overture' | 'ren' | 'member'; overtureId: string | null; overtureConfidence: number | null; host: string | null } | null
+  trustedSlugs: string[]
+}
 
-export type PlaceWrite = PlaceFind & { placeId: string; lat: number; lng: number }
+/**
+ * What bestie.sweep_add_place is sent. Never a position: SQL takes it from the intake row. `placeId` is Google's,
+ * present when Google matched; `source` and `sourceId` only for an unmatched intake find (overture or manual).
+ */
+export type PlaceWrite = PlaceFind & {
+  placeId?: string
+  trusted: boolean
+  source?: 'google' | 'overture' | 'manual'
+  sourceId?: string
+}
 export type EventWrite = EventFind & { placeId: string | null }
 
 export interface SweepFindsDeps {
   precheck(runId: string, slugs: string[]): Promise<Precheck>
   addPlace(w: PlaceWrite): Promise<WriteResult>
+  /** One read: the intake row, if this run holds it, and the trusted slugs that are on. */
+  intakeForFind(intakeId: string, runId: string): Promise<IntakeForFind>
+  /** Puts an intake row this run holds back in the queue, as capped (R10): the door capped it before SQL saw it. */
+  requeueCapped(intakeId: string, runId: string): Promise<void>
   /** Places an event's venue may be linked to: approved or pending. */
   venues(): Promise<{ id: string; name: string }[]>
   addEvent(w: EventWrite): Promise<WriteResult>
@@ -93,6 +123,17 @@ export const PRECHECK_SQL = `select json_build_object(
 // $1 is JSON text. `::text::jsonb`, not `::jsonb`: postgres.js would encode a string given as jsonb a second time, into a JSON string.
 export const ADD_PLACE_SQL = 'select bestie.sweep_add_place($1::text::jsonb) as result'
 export const ADD_EVENT_SQL = 'select bestie.sweep_add_event($1::text::jsonb) as result'
+/** $1 intake row, $2 run. One row with a `result` json column; `intake` is null unless the run holds the row. */
+export const INTAKE_FOR_FIND_SQL = `select json_build_object(
+  'intake', (select json_build_object('route', q.route, 'overtureId', q.overture_id, 'overtureConfidence', q.overture_confidence,
+      'host', bestie.host_of(q.website))
+    from bestie.catalogue_intake q where q.id = $1::uuid and q.state = 'taken' and q.taken_by_run = $2::uuid),
+  'trustedSlugs', coalesce((select json_agg(t.slug order by t.slug) from bestie.trusted_slugs t where t."on"), '[]'::json)
+) as result`
+/** $1 intake row, $2 run. The door's capped answer puts the row back for the next day, as sweep_add_place does (R10). */
+export const REQUEUE_CAPPED_SQL = `update bestie.catalogue_intake
+  set state = 'queued', taken_by_run = null, outcome = 'capped', updated_at = now()
+  where id = $1::uuid and state = 'taken' and taken_by_run = $2::uuid`
 export const VENUES_SQL = `select id, name from bestie.places where status in ('approved', 'pending')`
 
 export function precheckFrom(row: unknown): Precheck {
@@ -108,7 +149,25 @@ export function precheckFrom(row: unknown): Precheck {
   }
 }
 
-const WRITE_WORDS: readonly string[] = ['added', 'known', 'capped', 'runNotOpen', 'unknownActivity']
+export function intakeForFindFrom(row: unknown): IntakeForFind {
+  const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>
+  const q = r.intake && typeof r.intake === 'object' ? (r.intake as Record<string, unknown>) : null
+  const route = q && (q.route === 'overture' || q.route === 'ren' || q.route === 'member') ? q.route : null
+  const conf = q && q.overtureConfidence !== null && q.overtureConfidence !== undefined ? Number(q.overtureConfidence) : NaN
+  return {
+    intake: q && route
+      ? {
+        route,
+        overtureId: typeof q.overtureId === 'string' && q.overtureId ? q.overtureId : null,
+        overtureConfidence: Number.isFinite(conf) ? conf : null,
+        host: typeof q.host === 'string' && q.host ? q.host : null,
+      }
+      : null,
+    trustedSlugs: Array.isArray(r.trustedSlugs) ? r.trustedSlugs.map(String) : [],
+  }
+}
+
+const WRITE_WORDS: readonly string[] = ['trusted', 'added', 'known', 'capped', 'runNotOpen', 'unknownActivity']
 export function writeResultFrom(v: unknown): WriteResult {
   if (typeof v === 'string' && WRITE_WORDS.includes(v)) return v as WriteResult
   throw new Error('the find write gave no result')
@@ -163,7 +222,7 @@ export function runId(v: unknown): string {
 
 /**
  * Opening hours have one shape everywhere: { weekdayDescriptions: string[] }, 1 to 7 lines of 1 to 80 characters
- * (a refresh later adds Google's periods). Any other shape is dropped, and the find is still accepted.
+ * (a refresh reads them again from the venue's site, never from Google). Any other shape is dropped, and the find is still accepted.
  */
 export function cleanHours(v: unknown): { weekdayDescriptions: string[] } | null {
   const d = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>).weekdayDescriptions : undefined
@@ -182,6 +241,10 @@ export function parsePlaceFind(body: unknown): PlaceFind | string {
       area: text(b.area, 'area', 200),
       sourceUrl: https(b.sourceUrl, 'sourceUrl'),
       activities: [],
+    }
+    if (given(b.intakeId) && b.intakeId !== '') {
+      if (typeof b.intakeId !== 'string' || !isUuid(b.intakeId)) bad('intakeId must be the id of an intake row')
+      out.intakeId = b.intakeId as string
     }
     if (given(b.website) && b.website !== '') out.website = https(b.website, 'website')
     if (!Array.isArray(b.activities) || b.activities.length === 0) bad('activities needs at least one activity')
@@ -282,15 +345,33 @@ const failed = (c: Context, what: string, err: unknown) => {
   return c.json({ error: 'Could not store the find' }, 500)
 }
 
+/**
+ * Without an intakeId the sourceUrl must be an enabled listing. With one, the venue's own site will do too, and
+ * every price must have been read off that site. That site is never a shared host (a listing, booking or social
+ * page: SHARED_HOSTS), which says nothing about which venue it is. Null when the find passes, else the problem.
+ */
+function sourceProblem(find: PlaceFind): string | null {
+  if (!find.intakeId) return sourceEnabled(find.sourceUrl) ? null : NOT_ENABLED
+  const site = hostOf(find.website)
+  if (site === null) return 'website is needed with an intakeId'
+  if (isSharedHost(site)) return "That's not the venue's own website"
+  if (find.activities.some((a) => hostOf(a.priceSource) !== site)) return "Every priceSource must be on the venue's own site"
+  return sourceEnabled(find.sourceUrl) || hostOf(find.sourceUrl) === site ? null : NOT_ENABLED
+}
+
 export async function postPlaceFind(c: Context, deps: SweepFindsDeps): Promise<Response> {
   const find = parsePlaceFind(await readJson(c))
   if (typeof find === 'string') return c.json(refused('invalid', find))
-  if (!sourceEnabled(find.sourceUrl)) return c.json(refused('invalid', NOT_ENABLED))
+  const problem = sourceProblem(find)
+  if (problem) return c.json(refused('invalid', problem))
   try {
     const slugs = find.activities.map((a) => a.slug)
     const pre = await deps.precheck(find.runId, slugs)
     if (!pre.open) return c.json(refused('runNotOpen'))
-    if (pre.stored >= MAX_FINDS) return c.json({ result: 'capped' satisfies FindResult })
+    if (pre.stored >= MAX_FINDS) {
+      if (find.intakeId) await deps.requeueCapped(find.intakeId, find.runId)
+      return c.json({ result: 'capped' satisfies FindResult })
+    }
     const known = new Map(pre.activities.map((a) => [a.slug, a.pillars]))
     const unknown = slugs.find((s) => !known.has(s))
     if (unknown) return c.json(refused('unknownActivity', `${unknown} is not one of the activities`))
@@ -298,15 +379,38 @@ export async function postPlaceFind(c: Context, deps: SweepFindsDeps): Promise<R
     if (toEat && !(find.mealCheapestFitAed !== undefined && find.mealCheapestFitAed <= MEAL_CAP_AED)) {
       return c.json(refused('mealTooDear', `A place to eat needs a dish at AED ${MEAL_CAP_AED} or less per person`))
     }
+    let lane: IntakeForFind | null = null
+    if (find.intakeId) {
+      lane = await deps.intakeForFind(find.intakeId, find.runId)
+      if (!lane.intake) return c.json(refused('invalid', 'That intake row is not taken by this run'))
+    }
 
     const { key } = deps.google
     if (!key) return c.json({ error: 'Google is not connected' }, 502)
     const match = await matchPlace({ name: find.name, area: find.area }, key, deps.google.fetch, deps.google.reserve)
     if (match === 'paused') return c.json(refused('paused', 'The Google search allowance for this month is used up'))
     if (match === 'unavailable') return c.json({ error: 'Google could not be reached' }, 502)
-    if (match === 'noMatch') return c.json(refused('noGoogleMatch', 'No Dubai place on Google matches that name'))
+    const intake = lane?.intake ?? null
+    if (match === 'noMatch' && !intake) return c.json(refused('noGoogleMatch', 'No Dubai place on Google matches that name'))
 
-    const written = await deps.addPlace({ ...find, placeId: match.placeId, lat: match.lat, lng: match.lng })
+    // The website the prices were checked against must be the row's own (when it has one), not one the task chose.
+    const ownSite = intake !== null && (intake.host === null || hostOf(find.website) === intake.host)
+    const trusted = intake !== null && ownSite && trustedEligible({
+      route: intake.route,
+      overtureConfidence: intake.overtureConfidence,
+      slugs,
+      trustedSlugs: new Set(lane?.trustedSlugs ?? []),
+      activities: find.activities,
+      website: find.website,
+      googleMatched: match !== 'noMatch',
+    })
+    // Only Google's place ID is kept from the match: never its position or hours.
+    const write: PlaceWrite = match !== 'noMatch'
+      ? { ...find, placeId: match.placeId, trusted }
+      : intake?.overtureId
+        ? { ...find, trusted, source: 'overture', sourceId: intake.overtureId }
+        : { ...find, trusted, source: 'manual', sourceId: find.intakeId as string }
+    const written = await deps.addPlace(write)
     if (written === 'runNotOpen') return c.json(refused('runNotOpen'))
     if (written === 'unknownActivity') return c.json(refused('unknownActivity'))
     return c.json({ result: written satisfies FindResult })

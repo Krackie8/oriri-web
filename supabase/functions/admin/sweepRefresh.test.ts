@@ -49,7 +49,7 @@ describe('POST /admin/sweep/refresh', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('reads Google, writes what it found and the prices, and answers changed and closed', async () => {
+  it("reads Google for closed only, writes it with the prices, and answers changed and closed: no Google position or hours", async () => {
     const { deps, fetch, reserve } = mkDeps()
     const res = await post(deps, body())
     expect(res.status).toBe(200)
@@ -58,9 +58,23 @@ describe('POST /admin/sweep/refresh', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(deps.precheck).toHaveBeenCalledWith(RUN, PLACE)
     expect(deps.apply).toHaveBeenCalledWith({
-      runId: RUN, placeId: PLACE, lat: 25.08, lng: 55.14, openingHours: { weekdayDescriptions: ['Mon'] }, closed: false,
+      runId: RUN, placeId: PLACE, closed: false,
       prices: [{ slug: 'yoga', priceMinAed: 90, priceMaxAed: 130, durationMin: 60 }],
     })
+    const w = (deps.apply as ReturnType<typeof vi.fn>).mock.calls[0][0]
+    expect(w).not.toHaveProperty('lat')
+    expect(w).not.toHaveProperty('lng')
+    expect(w).not.toHaveProperty('openingHours')
+  })
+
+  it("the venue site's hours from the body are written as siteHours, cleaned", async () => {
+    const { deps } = mkDeps()
+    const week = ['Monday: 7 AM - 9 PM']
+    await post(deps, body({ openingHours: { weekdayDescriptions: week, openNow: true } }))
+    expect(deps.apply).toHaveBeenCalledWith(expect.objectContaining({ siteHours: { weekdayDescriptions: week } }))
+    const other = mkDeps()
+    await post(other.deps, body({ openingHours: { mon: '7-9' } }))
+    expect((other.deps.apply as ReturnType<typeof vi.fn>).mock.calls[0][0]).not.toHaveProperty('siteHours')
   })
 
   it('prices are optional: a refresh of Google facts alone', async () => {
@@ -96,10 +110,27 @@ describe('POST /admin/sweep/refresh', () => {
     expect(deps.apply).not.toHaveBeenCalled()
   })
 
-  it('an approved place that is not from Google has nothing to refresh', async () => {
-    const { deps, fetch } = mkDeps({ precheck: vi.fn(async () => pre({ place: { status: 'approved', source: 'manual', sourceId: 'm1' } })) })
-    expect(await result(await post(deps, body()))).toMatchObject({ refused: 'invalid' })
+  it.each(['manual', 'overture'])('an approved %s place is refreshed with no Google fetch, no reservation and no key: prices and siteHours, closed false (R16)', async (source) => {
+    const { deps, fetch, reserve } = mkDeps({ precheck: vi.fn(async () => pre({ place: { status: 'approved', source, sourceId: 'm1' } })) })
+    deps.google.key = null
+    const week = ['Monday: 7 AM - 9 PM']
+    const res = await post(deps, body({ openingHours: { weekdayDescriptions: week } }))
+    expect(res.status).toBe(200)
+    expect(await result(res)).toEqual({ changed: 2, closed: false })
     expect(fetch).not.toHaveBeenCalled()
+    expect(reserve).not.toHaveBeenCalled()
+    expect(deps.apply).toHaveBeenCalledWith({
+      runId: RUN, placeId: PLACE, closed: false, siteHours: { weekdayDescriptions: week },
+      prices: [{ slug: 'yoga', priceMinAed: 90, priceMaxAed: 130, durationMin: 60 }],
+    })
+  })
+
+  it('a Google place still calls Google with the mask businessStatus', async () => {
+    const { deps, fetch, reserve } = mkDeps()
+    await post(deps, body())
+    expect(reserve).toHaveBeenCalledWith('refresh', 1, 800)
+    const init = (fetch.mock.calls[0] as unknown as [string, RequestInit & { headers: Record<string, string> }])[1]
+    expect(init.headers['X-Goog-FieldMask']).toBe('businessStatus')
   })
 
   it.each(['', '   '])('an empty source id (%j) is invalid before the key check and any reservation', async (sourceId) => {
@@ -112,11 +143,10 @@ describe('POST /admin/sweep/refresh', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('a position outside Dubai is invalid and nothing is stored', async () => {
-    const { deps, reserve } = mkDeps({}, async () => detailsOk({ location: { latitude: 24.45, longitude: 54.38 } }))
-    expect(await result(await post(deps, body()))).toMatchObject({ refused: 'invalid' })
-    expect(reserve).toHaveBeenCalledTimes(1)
-    expect(deps.apply).not.toHaveBeenCalled()
+  it("Google's position is never looked at: a place Google puts outside Dubai is still refreshed", async () => {
+    const { deps } = mkDeps({}, async () => detailsOk({ location: { latitude: 24.45, longitude: 54.38 } }))
+    expect(await result(await post(deps, body()))).toEqual({ changed: 2, closed: false })
+    expect(deps.apply).toHaveBeenCalledTimes(1)
   })
 
   it('a price for an activity the place does not have approved is refused (unknownActivity), before Google', async () => {

@@ -104,13 +104,13 @@ export type RejectReason = 'not_women_friendly' | 'doesnt_feel_right' | 'too_far
 export type Decision = 'approved' | 'edited_approved' | 'rejected'
 
 export type ReviewRun = { id: string; startedAt: string }
-export type ListPlace = { id: string; name: string; areaText: string | null; short: string | null; km: number | null; activities: string[]; foundAt: string; runId: string | null }
+export type ListPlace = { id: string; name: string; areaText: string | null; short: string | null; km: number | null; activities: string[]; foundAt: string; runId: string | null; suggestedByMember: boolean }
 export type ListActivity = { placeId: string; itemId: string; placeName: string; title: string; priceMinAed: number; priceMaxAed: number; durationMin: number | null; foundAt: string; runId: string | null }
 export type ListEvent = { id: string; title: string; timeNote: string | null; endsOn: string | null; sourceUrl: string | null; placeId: string | null; placeName: string | null; foundAt: string; runId: string | null }
 export type ListContent = { id: string; title: string; kind: 'Video' | 'Podcast' | 'Recipe' | 'Other'; url: string; heldBecause: string | null; foundAt: string }
 export type ReviewList = { total: number; places: ListPlace[]; activities: ListActivity[]; events: ListEvent[]; content: ListContent[]; runs: ReviewRun[] }
 export type CardActivity = { itemId: string; title: string; status: 'pending' | 'approved' | 'rejected'; priceMinAed: number; priceMaxAed: number; durationMin: number | null; priceSource: string | null }
-export type PlaceCard = { id: string; name: string; status: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
+export type PlaceCard = { id: string; name: string; status: string; source: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
 /** `stoppedByError`: the run recorded an error. A failed run without one finished but read no source. */
 export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; sources: unknown; waitingNow: number; changesNow: number; undoneAt: string | null; stoppedByError?: boolean }
 
@@ -134,6 +134,15 @@ export interface UndoResult { result: 'undone' | 'alreadyUndone' | 'stillRunning
   rejected: number; restored: number; skipped: { changeId: number; field: string }[]; held?: number }
 export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
 export interface UndoIds { placeId?: string; itemId?: string; contentId?: string }
+
+/* -- Ren's intake and the trusted lane: mirrors of supabase/functions/admin catalogueIntake.ts -- */
+export type IntakeAnswer = 'queued' | 'duplicate'
+export type RemoveAnswer = 'removed' | 'notApproved' | 'notTrusted'
+export type TrustedPlace = { placeId: string; name: string; area: string | null; slug: string; priceMinAed: number; priceMaxAed: number; approvedAt: string }
+export type IntakeCount = { route: string; state: string; n: number }
+export type IntakeRecent = { intakeId: string; route: string; name: string | null; website: string | null; state: string; outcome: string | null; createdAt: string }
+export type IntakeQueue = { counts: IntakeCount[]; recent: IntakeRecent[] }
+export type SlugSwitch = { slug: string; title: string | null; on: boolean; removed30d: number; trusted30d: number }
 
 /** The server's own words for a failed catalogue call ({ problem }); null when there were none. */
 export function catalogueProblem(e: FunctionError): string | null {
@@ -273,6 +282,39 @@ export function createAdmin(core: Core) {
         : target === 'event' ? `/catalogue/events/${e(ids.itemId ?? '')}/undo`
         : `/catalogue/content/${e(ids.contentId ?? '')}/undo`
       const r = await core.request('POST', path)
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    /** Ren pastes a venue's website; it is looked up the next morning. */
+    async addIntake(body: { website: string; area: string; note: string }): Promise<Result<IntakeAnswer>> {
+      const r = await core.request<{ result: IntakeAnswer }>('POST', '/catalogue/intake', { body })
+      return r.ok ? { ok: true, data: r.data.result } : r
+    },
+
+    /** Places that went in without review in the last `days` days, newest first. */
+    async trustedPlaces(days: number): Promise<Result<TrustedPlace[]>> {
+      const r = await core.request<{ places: TrustedPlace[] }>('GET', `/catalogue/trusted?days=${encodeURIComponent(String(days))}`)
+      return r.ok ? { ok: true, data: r.data.places } : r
+    },
+
+    /** Takes a trusted place out again, for one of the reject reasons. */
+    async removeTrusted(placeId: string, reason: RejectReason, note: string): Promise<Result<RemoveAnswer>> {
+      const r = await core.request<{ result: RemoveAnswer }>('POST', `/catalogue/places/${encodeURIComponent(placeId)}/remove`, { body: { reason, note } })
+      return r.ok ? { ok: true, data: r.data.result } : r
+    },
+
+    async intakeQueue(): Promise<Result<IntakeQueue>> {
+      const r = await core.request<IntakeQueue>('GET', '/catalogue/intake')
+      return r.ok ? { ok: true, data: { counts: r.data.counts, recent: r.data.recent } } : r
+    },
+
+    async trustedSlugs(): Promise<Result<SlugSwitch[]>> {
+      const r = await core.request<{ slugs: SlugSwitch[] }>('GET', '/catalogue/trusted-slugs')
+      return r.ok ? { ok: true, data: r.data.slugs } : r
+    },
+
+    async setTrustedSlug(slug: string, on: boolean): Promise<Result<void>> {
+      const r = await core.request('POST', `/catalogue/trusted-slugs/${encodeURIComponent(slug)}`, { body: { on } })
       return r.ok ? { ok: true, data: undefined } : r
     },
 

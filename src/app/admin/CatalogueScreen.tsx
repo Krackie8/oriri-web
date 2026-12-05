@@ -1,5 +1,5 @@
 /**
- * Catalogue review: Ren's list of what the Saturday sweep found, a card per find, and the latest run.
+ * Catalogue review: Ren's list of what the daily sweep found, a card per find, and the latest run.
  * - After a decision the next find opens (same group, then the next group); with nothing left, the list.
  * - The list is asked for again after every decision and every undo, so the count is always the server's.
  * - A dark message confirms each decision for 8 seconds, with Undo.
@@ -14,9 +14,11 @@ import { keptLive } from './catalogue/liveKept'
 import ActivityCardView from './catalogue/ActivityCardView'
 import ContentCardView from './catalogue/ContentCardView'
 import EventCardView from './catalogue/EventCardView'
+import IntakeView from './catalogue/IntakeView'
 import ListView from './catalogue/ListView'
 import PlaceCardView from './catalogue/PlaceCardView'
 import RunView from './catalogue/RunView'
+import TrustedView from './catalogue/TrustedView'
 import { findsOf, groupOf, keyOf, nextFind, positionOf, type Find } from './catalogue/finds'
 import { BLUSH, FOCUS, PILL, TRY_AGAIN, type CardContext, type UndoOf } from './catalogue/shared'
 
@@ -31,7 +33,7 @@ interface Props {
 }
 
 type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; list: ReviewList }
-type View = { kind: 'list' } | { kind: 'find'; find: Find; opened: number } | { kind: 'run'; run: LatestRun }
+type View = { kind: 'list' } | { kind: 'find'; find: Find; opened: number } | { kind: 'run'; run: LatestRun } | { kind: 'intake' } | { kind: 'trusted' }
 type Message = { text: string; undo: { of: UndoOf; find: Find } | null; id: number }
 
 function undoArgs(u: UndoOf): [UndoTarget, UndoIds] {
@@ -233,6 +235,10 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
         </button>
       </div>
     )
+  } else if (view.kind === 'intake') {
+    body = <IntakeView ctx={ctx} onBack={() => open(null)} />
+  } else if (view.kind === 'trusted') {
+    body = <TrustedView ctx={ctx} onBack={() => open(null)} />
   } else if (view.kind === 'run') {
     body = (
       <RunView
@@ -256,7 +262,7 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
       : f.kind === 'event' ? <EventCardView key={key} row={f.row} {...props} />
       : <ContentCardView key={key} row={f.row} {...props} />
   } else {
-    body = <ListView list={load.list} showRun={run !== null} onOpen={open} onRun={() => run && setView({ kind: 'run', run })} />
+    body = <ListView list={load.list} showRun={run !== null} onOpen={open} onRun={() => run && setView({ kind: 'run', run })} onAdd={() => setView({ kind: 'intake' })} onTrusted={() => setView({ kind: 'trusted' })} />
   }
 
   return (

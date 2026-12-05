@@ -4,6 +4,7 @@ import type { ListPlace, PlaceCard } from '../../wellness/functionClient/admin'
 import { REJECT_CHIPS, approveLabel, doneMessage } from '../catalogueView'
 import { pendingOf, placeApproveBody, rejectBody } from './edit'
 import { PlaceEditForm } from './EditForms'
+import { liveMode } from './intake'
 import { MapPart, listingOf, useLive } from './LiveParts'
 import { ActivityPrice, CardError, CardLoading, HowItFeels, PlaceHead, usePlaceCard } from './PlaceParts'
 import RejectSheet from './RejectSheet'
@@ -16,13 +17,13 @@ export default function PlaceCardView({ ctx, row, back, position, onBack }: Prop
   return (
     <div>
       <CardTop back={back} onBack={onBack} position={position} />
-      {load.kind === 'loading' ? <CardLoading /> : load.kind === 'error' ? <CardError problem={load.problem} onRetry={reload} /> : <Ready ctx={ctx} card={load.card} />}
+      {load.kind === 'loading' ? <CardLoading /> : load.kind === 'error' ? <CardError problem={load.problem} onRetry={reload} /> : <Ready ctx={ctx} card={load.card} row={row} />}
     </div>
   )
 }
 
-function Ready({ ctx, card }: { ctx: CardContext; card: PlaceCard }) {
-  const live = useLive(ctx, card.id)
+function Ready({ ctx, card, row }: { ctx: CardContext; card: PlaceCard; row: ListPlace }) {
+  const live = useLive(ctx, card.id, liveMode(card))
   const listing = listingOf(card, live.state)
   const pending = pendingOf(card)
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(pending.map((a) => a.itemId)))
@@ -69,6 +70,11 @@ function Ready({ ctx, card }: { ctx: CardContext; card: PlaceCard }) {
   return (
     <>
       <PlaceHead card={card} live={live.state} listing={listing} onRetry={live.retry} />
+      {row.suggestedByMember && (
+        <p className="mt-3">
+          <span className="rounded-full border border-wb-sand px-2.5 text-sm text-wb-taupe">Suggested by a Member</span>
+        </p>
+      )}
 
       {pending.length > 0 && (
         <section className="mt-8">

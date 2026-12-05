@@ -28,6 +28,7 @@ import { ctaClick, track } from '../analytics/track';
 import { withUtm } from '../analytics/utm';
 import { MEETUPS_PATH } from './meetupLinks';
 import { useAdmin } from '../../hooks/useAdmin';
+import { SuggestSpot } from './SuggestSheet';
 
 export default function DayScreen() {
   const viewer = useViewer();
@@ -344,6 +345,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
           />
         ))}
       </ul>
+
+      {/* "Know a good spot?": only for signed-in Members, quiet, under the plan. */}
+      {isMember && <SuggestSpot />}
 
       {isMember && moment && <StatusMoment moment={moment} onClose={() => setMoment(null)} />}
 

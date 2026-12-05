@@ -15,13 +15,15 @@ import { nearestCentre } from '../server/areas.ts'
 import { isUuid } from './members.ts'
 
 export type Run = { id: string; startedAt: string }
-export type ListPlace = { id: string; name: string; areaText: string | null; short: string | null; km: number | null; activities: string[]; foundAt: string; runId: string | null }
+/** `suggestedByMember`: a Member's suggestion brought this place in (a bestie.catalogue_intake row with route 'member' is linked to it). */
+export type ListPlace = { id: string; name: string; areaText: string | null; short: string | null; km: number | null; activities: string[]; foundAt: string; runId: string | null; suggestedByMember: boolean }
 export type ListActivity = { placeId: string; itemId: string; placeName: string; title: string; priceMinAed: number; priceMaxAed: number; durationMin: number | null; foundAt: string; runId: string | null }
 export type ListEvent = { id: string; title: string; timeNote: string | null; endsOn: string | null; sourceUrl: string | null; placeId: string | null; placeName: string | null; foundAt: string; runId: string | null }
 export type ListContent = { id: string; title: string; kind: 'Video' | 'Podcast' | 'Recipe' | 'Other'; url: string; heldBecause: string | null; foundAt: string }
 export type ReviewList = { total: number; places: ListPlace[]; activities: ListActivity[]; events: ListEvent[]; content: ListContent[]; runs: Run[] }
 export type CardActivity = { itemId: string; title: string; status: 'pending' | 'approved' | 'rejected'; priceMinAed: number; priceMaxAed: number; durationMin: number | null; priceSource: string | null }
-export type PlaceCard = { id: string; name: string; status: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
+/** `source`: where the place came from ('google', 'overture', 'manual', ...); only a Google place has a live Google answer. */
+export type PlaceCard = { id: string; name: string; status: string; source: string; areaText: string | null; website: string | null; listingUrl: string | null; openingHours: unknown; position: { lat: number; lng: number } | null; nearest: { area: string; short: string; km: number } | null; activities: CardActivity[]; signals: { id: string; kind: string; text: string; evidenceUrl: string }[] }
 /** `stoppedByError`: the run recorded an error (never the error's text). A failed run without one read no source. */
 export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'undone'; startedAt: string; finishedAt: string | null; counts: unknown; sources: unknown; waitingNow: number; changesNow: number; undoneAt: string | null; stoppedByError: boolean }
 
@@ -30,6 +32,7 @@ export type LatestRun = { id: string; status: 'running' | 'done' | 'failed' | 'u
 /** What is waiting for Ren: places, activities of approved places, events, held content; oldest first. */
 export const REVIEW_SQL = `with p as (
   select pl.id, pl.name, pl.area, pl.lat, pl.lng, pl.created_at, pl.run_id,
+    exists (select 1 from bestie.catalogue_intake ik where ik.place_id = pl.id and ik.route = 'member') as suggested_by_member,
     coalesce((select json_agg(ci.title order by ci.title)
       from bestie.place_activities pa join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
       where pa.place_id = pl.id and pa.status = 'pending'), '[]'::json) as activities
@@ -58,7 +61,8 @@ export const REVIEW_SQL = `with p as (
 select json_build_object(
   'places', coalesce((select json_agg(json_build_object(
       'id', p.id, 'name', p.name, 'areaText', p.area, 'lat', p.lat, 'lng', p.lng,
-      'activities', p.activities, 'foundAt', p.created_at, 'runId', p.run_id) order by p.created_at, p.id) from p), '[]'::json),
+      'activities', p.activities, 'foundAt', p.created_at, 'runId', p.run_id,
+      'suggestedByMember', p.suggested_by_member) order by p.created_at, p.id) from p), '[]'::json),
   'activities', coalesce((select json_agg(json_build_object(
       'placeId', a.place_id, 'itemId', a.catalogue_item_id, 'placeName', a.place_name, 'title', a.title,
       'priceMinAed', a.price_min_aed, 'priceMaxAed', a.price_max_aed, 'durationMin', a.duration_min,
@@ -74,7 +78,7 @@ select json_build_object(
 
 /** One place with all its activities and signals. $1::uuid = the place. No row when there is no such place. */
 export const PLACE_CARD_SQL = `select json_build_object(
-  'id', pl.id, 'name', pl.name, 'status', pl.status, 'areaText', pl.area, 'website', pl.website,
+  'id', pl.id, 'name', pl.name, 'status', pl.status, 'source', pl.source, 'areaText', pl.area, 'website', pl.website,
   'listingUrl', pl.source_url, 'openingHours', pl.opening_hours, 'lat', pl.lat, 'lng', pl.lng,
   'activities', coalesce((select json_agg(json_build_object(
       'itemId', pa.catalogue_item_id, 'title', ci.title, 'status', pa.status, 'priceMinAed', pa.price_min_aed,
@@ -141,6 +145,7 @@ export function reviewFrom(json: unknown): ReviewList {
     return {
       id: String(p.id), name: String(p.name), areaText: text(p.areaText), short: n?.short ?? null, km: n?.km ?? null,
       activities: Array.isArray(p.activities) ? p.activities.map(String) : [], foundAt: String(p.foundAt), runId: text(p.runId),
+      suggestedByMember: p.suggestedByMember === true,
     }
   })
   const activities: ListActivity[] = list(j.activities).map((a) => ({
@@ -167,7 +172,7 @@ export function placeCardFrom(json: unknown): PlaceCard | null {
   const lng = numOrNull(j.lng)
   const position = lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng) ? null : { lat, lng }
   return {
-    id: String(j.id), name: String(j.name), status: String(j.status), areaText: text(j.areaText), website: text(j.website),
+    id: String(j.id), name: String(j.name), status: String(j.status), source: text(j.source) ?? 'google', areaText: text(j.areaText), website: text(j.website),
     listingUrl: text(j.listingUrl), openingHours: j.openingHours ?? null, position, nearest: position ? nearestCentre(position) : null,
     activities: list(j.activities).map((a) => ({
       itemId: String(a.itemId), title: String(a.title), status: a.status as CardActivity['status'],

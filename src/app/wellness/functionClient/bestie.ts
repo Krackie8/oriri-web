@@ -139,6 +139,15 @@ export interface JournalEntry {
 }
 export type JournalOutcome = { outcome: 'entries'; entries: JournalEntry[] } | { outcome: 'signedOut' }
 
+/** What she sends from "Know a good spot?": the place's own website, its area and what it is for. */
+export interface SuggestInput { name: string; website: string; area: string; pillar: Pillar }
+/** `thanks` covers a new place and one Ren may already have, so she never learns what is queued. */
+export type SuggestOutcome =
+  | { outcome: 'thanks' }
+  | { outcome: 'tooMany'; message: string }
+  | { outcome: 'invalid'; message: string }
+  | { outcome: 'signedOut' }
+
 export type TodayOutcome = { outcome: 'planned'; plan: DayPlan } | { outcome: 'none' } | { outcome: 'signedOut' }
 
 export function createBestie(core: Core) {
@@ -227,6 +236,16 @@ export function createBestie(core: Core) {
       if (r.ok) return { ok: true, data: { outcome: 'morning', card: r.data.card } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 409) return { ok: true, data: { outcome: 'notJoined' } }
+      return r
+    },
+
+    /** "Know a good spot?": a place for Ren's queue. Three a day. */
+    async suggest(input: SuggestInput): Promise<Result<SuggestOutcome>> {
+      const r = await core.request('POST', '/bestie/suggest', { body: input })
+      if (r.ok) return { ok: true, data: { outcome: 'thanks' } }
+      if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
+      if (r.error.status === 429) return { ok: true, data: { outcome: 'tooMany', message: r.error.message } }
+      if (r.error.status === 400) return { ok: true, data: { outcome: 'invalid', message: r.error.message } }
       return r
     },
 

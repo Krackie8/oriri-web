@@ -105,7 +105,7 @@ describe('refreshFromGoogle', () => {
   const detailsFetch = (body: unknown, ok = true) =>
     vi.fn(async (_url: unknown, _init?: unknown) => ({ ok, status: ok ? 200 : 404, json: async () => body }) as unknown as Response)
 
-  it('reserves one refresh first, then reads Place Details with the field mask and the key in a header', async () => {
+  it('reserves one refresh first, then reads Place Details with the field mask businessStatus only and the key in a header', async () => {
     const order: string[] = []
     const reserve = vi.fn(async () => { order.push('reserve'); return true })
     const f = vi.fn(async (_url: unknown, _init?: unknown) => { order.push('fetch'); return { ok: true, status: 200, json: async () => details() } as unknown as Response })
@@ -115,31 +115,22 @@ describe('refreshFromGoogle', () => {
     const [url, init] = f.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }]
     expect(url).toBe('https://places.googleapis.com/v1/places/ChIJabc%2F12')
     expect(init.method).toBe('GET')
-    expect(init.headers['X-Goog-FieldMask']).toBe('location,regularOpeningHours,businessStatus')
+    expect(init.headers['X-Goog-FieldMask']).toBe('businessStatus')
     expect(init.headers['X-Goog-Api-Key']).toBe('KEY')
     expect(url).not.toContain('KEY')
-    expect(r).toEqual({ lat: 25.081, lng: 55.141, openingHours: { weekdayDescriptions: ['Monday: 7:00 AM - 9:00 PM'] }, closed: false })
+    // Nothing but closed comes back, even when Google sends a position and hours.
+    expect(r).toEqual({ closed: false })
   })
 
   it('CLOSED_PERMANENTLY is closed; temporarily closed is not', async () => {
     const perm = await refreshFromGoogle('g', 'K', detailsFetch(details({ businessStatus: 'CLOSED_PERMANENTLY' })) as unknown as typeof fetch, yes)
-    expect(perm).toMatchObject({ closed: true })
+    expect(perm).toEqual({ closed: true })
     const temp = await refreshFromGoogle('g', 'K', detailsFetch(details({ businessStatus: 'CLOSED_TEMPORARILY' })) as unknown as typeof fetch, yes)
-    expect(temp).toMatchObject({ closed: false })
+    expect(temp).toEqual({ closed: false })
   })
 
-  it('keeps only periods and weekdayDescriptions, so two replies that differ in openNow give equal hours', async () => {
-    const periods = [{ open: { day: 1, hour: 7, minute: 0 }, close: { day: 1, hour: 21, minute: 0 } }]
-    const a = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: { periods, weekdayDescriptions: ['Mon'], openNow: true, nextCloseTime: '2026-11-29T17:00:00Z' } })) as unknown as typeof fetch, yes)
-    const b = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: { periods, weekdayDescriptions: ['Mon'], openNow: false, nextOpenTime: '2026-11-30T03:00:00Z' } })) as unknown as typeof fetch, yes)
-    expect(a).toEqual(b)
-    expect(a).toMatchObject({ openingHours: { periods, weekdayDescriptions: ['Mon'] } })
-    expect(JSON.stringify(a)).not.toContain('openNow')
-  })
-
-  it('no opening hours given is null, not a failure', async () => {
-    const r = await refreshFromGoogle('g', 'K', detailsFetch(details({ regularOpeningHours: undefined })) as unknown as typeof fetch, yes)
-    expect(r).toMatchObject({ openingHours: null })
+  it('a reply with no businessStatus is not closed', async () => {
+    expect(await refreshFromGoogle('g', 'K', detailsFetch({}) as unknown as typeof fetch, yes)).toEqual({ closed: false })
   })
 
   it('a refused reservation is paused and nothing is fetched', async () => {
@@ -148,11 +139,10 @@ describe('refreshFromGoogle', () => {
     expect(f).not.toHaveBeenCalled()
   })
 
-  it('a failed call, a throw or a reply with no position is unavailable', async () => {
+  it('a failed call or a throw is unavailable', async () => {
     expect(await refreshFromGoogle('g', 'K', detailsFetch({}, false) as unknown as typeof fetch, yes)).toBe('unavailable')
     const boom = vi.fn(async () => { throw new Error('network') })
     expect(await refreshFromGoogle('g', 'K', boom as unknown as typeof fetch, yes)).toBe('unavailable')
-    expect(await refreshFromGoogle('g', 'K', detailsFetch(details({ location: undefined })) as unknown as typeof fetch, yes)).toBe('unavailable')
   })
 
   it('gives up after 6 seconds, even when the body never arrives', async () => {

@@ -15,10 +15,12 @@ import { decidePlaceHandler, decideActivityHandler, decideEventHandler, decideCo
   undoPlaceHandler, undoActivityHandler, undoEventHandler, undoContentHandler, type CatalogueDeps } from './catalogue.ts'
 import { getReview, getPlaceCard, getLatestRun, type CatalogueReadDeps } from './catalogueRead.ts'
 import { getPlaceLive, type LiveDeps } from './placesLive.ts'
+import { postIntakeAdd, getTrusted, postRemove, getIntake, getSlugs, postSlug, type CatalogueIntakeDeps } from './catalogueIntake.ts'
 import { sweepAuth } from './sweepAuth.ts'
 import { postPlaceFind, postEventFind, type SweepFindsDeps } from './sweepFinds.ts'
 import { postRefresh, type SweepRefreshDeps } from './sweepRefresh.ts'
 import { getCandidates, postContent, type SweepContentDeps } from './sweepContent.ts'
+import { postIntake, getIntakeNext, dropIntake, type SweepIntakeDeps } from './sweepIntake.ts'
 import { openSweepRun, finishSweepRun, getAreas, sweepKnown, getDue, type SweepRunsDeps } from './sweepRuns.ts'
 import { getEvents, createEvent, updateEvent, deleteEvent, getBookings, removeBooking, uploadPhoto, type EventsDeps } from './events.ts'
 
@@ -34,7 +36,7 @@ export type { TeamDeps }
 
 export type { EventsDeps }
 
-export type { CatalogueDeps, CatalogueReadDeps, LiveDeps }
+export type { CatalogueDeps, CatalogueReadDeps, CatalogueIntakeDeps, LiveDeps }
 
 /** The sweep door: the shared secret (null when unset) and what the sweep routes call. */
 export interface SweepDeps {
@@ -43,6 +45,7 @@ export interface SweepDeps {
   finds: SweepFindsDeps
   refresh: SweepRefreshDeps
   content: SweepContentDeps
+  intake: SweepIntakeDeps
 }
 
 export interface AdminUser {
@@ -62,6 +65,7 @@ export interface AdminDeps {
   events: EventsDeps
   catalogue: CatalogueDeps
   catalogueRead: CatalogueReadDeps
+  catalogueIntake: CatalogueIntakeDeps
   placesLive: LiveDeps
   sweep: SweepDeps
 }
@@ -218,6 +222,13 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/catalogue/events/:itemId/undo', admin((c, user) => undoEventHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/content/:contentId/undo', admin((c, user) => undoContentHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/runs/:runId/undo', admin((c, user) => undoRunHandler(c, deps.catalogue, user)))
+  // Ren's intake: her links, what went in without her, taking one out, the queue, and the trusted-slug switches (catalogueIntake.ts).
+  app.post('/admin/catalogue/intake', admin((c, user) => postIntakeAdd(c, deps.catalogueIntake, user)))
+  app.get('/admin/catalogue/intake', admin((c) => getIntake(c, deps.catalogueIntake)))
+  app.get('/admin/catalogue/trusted', admin((c) => getTrusted(c, deps.catalogueIntake)))
+  app.post('/admin/catalogue/places/:placeId/remove', admin((c, user) => postRemove(c, deps.catalogueIntake, user)))
+  app.get('/admin/catalogue/trusted-slugs', admin((c) => getSlugs(c, deps.catalogueIntake)))
+  app.post('/admin/catalogue/trusted-slugs/:slug', admin((c) => postSlug(c, deps.catalogueIntake)))
   // The Saturday sweep: SWEEP_TOKEN only (sweepAuth), never an admin JWT, so none of these use admin(...).
   const sweep = (handle: (c: Context) => Promise<Response> | Response) => async (c: Context) =>
     sweepAuth(c, deps.sweep.token) ?? handle(c)
@@ -229,6 +240,10 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/sweep/places', sweep((c) => postPlaceFind(c, deps.sweep.finds)))
   app.post('/admin/sweep/events', sweep((c) => postEventFind(c, deps.sweep.finds)))
   app.post('/admin/sweep/refresh', sweep((c) => postRefresh(c, deps.sweep.refresh)))
+  // The intake queue: the Overture import, the next rows for a run, and dropping a row (sweepIntake.ts).
+  app.post('/admin/sweep/intake', sweep((c) => postIntake(c, deps.sweep.intake)))
+  app.get('/admin/sweep/intake/next', sweep((c) => getIntakeNext(c, deps.sweep.intake)))
+  app.post('/admin/sweep/intake/:id/drop', sweep((c) => dropIntake(c, deps.sweep.intake)))
   // sweepAuth has passed, so the token is set; the content tickets are keyed from it.
   app.get('/admin/sweep/content/candidates', sweep((c) => getCandidates(c, deps.sweep.content, deps.sweep.token as string)))
   app.post('/admin/sweep/content', sweep((c) => postContent(c, deps.sweep.content, deps.sweep.token as string)))

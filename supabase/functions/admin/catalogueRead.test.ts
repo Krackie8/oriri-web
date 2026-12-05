@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
-import { LATEST_RUN_SQL, getLatestRun, getPlaceCard, getReview, latestRunFrom, placeCardFrom, reviewFrom, type CatalogueReadDeps } from './catalogueRead'
+import { LATEST_RUN_SQL, PLACE_CARD_SQL, REVIEW_SQL, getLatestRun, getPlaceCard, getReview, latestRunFrom, placeCardFrom, reviewFrom, type CatalogueReadDeps } from './catalogueRead'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const empty = { places: [], activities: [], events: [], content: [], runs: [] }
@@ -128,5 +128,25 @@ describe('handlers', () => {
     expect((await appWith(deps({ review: boom })).request('/review')).status).toBe(500)
     expect((await appWith(deps({ latestRun: boom })).request('/run')).status).toBe(500)
     spy.mockRestore()
+  })
+})
+
+describe('suggestedByMember and source (Ruling R3)', () => {
+  it('review rows carry suggestedByMember, false unless true', () => {
+    const base = { id: ID, name: 'A', areaText: null, lat: null, lng: null, activities: [], foundAt: 't', runId: null }
+    const r = reviewFrom({ ...empty, places: [{ ...base, suggestedByMember: true }, base] })
+    expect(r.places.map((p) => p.suggestedByMember)).toEqual([true, false])
+  })
+  it('REVIEW_SQL reads it from a member intake row linked by place_id', () => {
+    expect(REVIEW_SQL).toContain('bestie.catalogue_intake')
+    expect(REVIEW_SQL).toContain("route = 'member'")
+    expect(REVIEW_SQL).toContain('.place_id = pl.id')
+    expect(REVIEW_SQL).toContain("'suggestedByMember'")
+  })
+  it('the place card carries source, google when missing', () => {
+    expect(PLACE_CARD_SQL).toContain("'source', pl.source")
+    const c = { id: ID, name: 'A', status: 'pending', activities: [], signals: [] }
+    expect(placeCardFrom({ ...c, source: 'manual' })!.source).toBe('manual')
+    expect(placeCardFrom(c)!.source).toBe('google')
   })
 })

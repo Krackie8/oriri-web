@@ -28,3 +28,7 @@ public/data/
 
 # Supabase CLI local state (linked project, CLI version); never committed.
 supabase/.temp/
+
+# Python bytecode and test caches (scripts/overture).
+__pycache__/
+.pytest_cache/

@@ -171,3 +171,23 @@ describe('bestie Levels, Status and the Profile (#73)', () => {
     expect((await client({ 'GET /bestie/profile': reply(500, {}) }).fc.bestie.profile()).ok).toBe(false)
   })
 })
+
+describe('bestie.suggest', () => {
+  const input = { name: 'Studio Nine', website: 'https://studionine.ae', area: 'Dubai Marina', pillar: 'move' as const }
+  it('sends the suggestion with her own token, and thanks is an outcome', async () => {
+    const { fc, fake } = client({ 'POST /bestie/suggest': reply(200, { success: true, result: 'thanks' }) })
+    expect(await fc.bestie.suggest(input)).toEqual({ ok: true, data: { outcome: 'thanks' } })
+    expect(fake.calls).toEqual([{ method: 'POST', path: '/bestie/suggest', body: input, form: undefined, token: 'user-token' }])
+  })
+  it('tooMany (429) and invalid (400) carry the server message; signedOut is an outcome', async () => {
+    expect(await client({ 'POST /bestie/suggest': reply(429, { success: false, error: "That's 3 for today. Thank you! Send more tomorrow." }) }).fc.bestie.suggest(input))
+      .toEqual({ ok: true, data: { outcome: 'tooMany', message: "That's 3 for today. Thank you! Send more tomorrow." } })
+    expect(await client({ 'POST /bestie/suggest': reply(400, { success: false, error: 'Use the place\'s own website.' }) }).fc.bestie.suggest(input))
+      .toEqual({ ok: true, data: { outcome: 'invalid', message: 'Use the place\'s own website.' } })
+    expect(await client({ 'POST /bestie/suggest': reply(401, { success: false, error: 'Unauthorized' }) }).fc.bestie.suggest(input))
+      .toEqual({ ok: true, data: { outcome: 'signedOut' } })
+  })
+  it('a server failure stays an error', async () => {
+    expect((await client({ 'POST /bestie/suggest': reply(500, { success: false, error: 'boom' }) }).fc.bestie.suggest(input)).ok).toBe(false)
+  })
+})
