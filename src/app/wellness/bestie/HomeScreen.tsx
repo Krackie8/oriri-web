@@ -1,4 +1,4 @@
-/** 1 · Homepage, check-in first: hero, Ren's note, how it works, her favourites, upcoming meetups, then a closing call to plan your day. */
+/** 1 · Homepage, check-in first: hero, why Bestie, how it works, Ren's note, her favourites, upcoming meetups, then a closing call to plan your day. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
@@ -27,9 +27,10 @@ export default function HomeScreen() {
   return (
     <>
       <Hero />
+      <WhyBestie />
+      <HowItWorks />
       <RenNote />
       <Directory sources={sources} />
-      <HowItWorks />
       <Stepsisters rows={upcoming} />
       <PlumBand />
       <StickyPlanBar />
@@ -46,12 +47,13 @@ function Hero() {
   return (
     <section id="hero" className="mt-16">
       <Screen className="pt-4">
-        <div className="h-[300px] overflow-hidden rounded-[24px] bg-wb-stone">
+        {/* Short enough that the headline, line and button sit above the tab bar on a small phone (320 x 640, 375 x 667). */}
+        <div className="h-[160px] min-[375px]:h-[200px] overflow-hidden rounded-[24px] bg-wb-stone">
           <img src={HERO_PHOTO} alt="" fetchPriority="high" className="h-full w-full object-cover object-center" />
         </div>
         <div className="wb-rise mt-5">
-          <Eyebrow>Wellness Bestie by Oriri</Eyebrow>
-          <h1 className="mt-2 text-[27px] leading-[1.12] text-wb-ink min-[390px]:text-[28px] min-[430px]:text-[30px]">Your day, curated by Bestie</h1>
+          <Eyebrow>Your free wellness planner</Eyebrow>
+          <h1 className="mt-2 text-[27px] leading-[1.12] text-wb-ink min-[390px]:text-[28px] min-[430px]:text-[30px]">With Bestie, there’s always time for wellness</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
           <Link to={withUtm('/plan/inputs')} onClick={() => ctaClick('Plan my day, free', 'hero')} className={cx(btnClass('plum', 'lg'), 'mt-6 w-full')}>
             Plan my day, free
@@ -60,7 +62,7 @@ function Hero() {
           <a
             href="#guide"
             onClick={() => ctaClick('Browse favourites', 'hero')}
-            className="mx-auto mt-3 block w-fit rounded-sm text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper"
+            className="mx-auto mt-1 block w-fit rounded-sm py-2.5 text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper"
           >
             Or browse Ren’s favourite places
           </a>
@@ -70,10 +72,44 @@ function Hero() {
   );
 }
 
+const WHY_POINTS = [
+  { title: 'No more deciding.', body: 'One plan with four picks, ready in two minutes.' },
+  { title: 'Made for the day you have.', body: 'Tired, busy or watching your spending, there’s still a plan.' },
+  { title: 'It gets easier.', body: 'Every tick teaches Bestie what works for you.' },
+];
+
+/** The why: the problem she already feels (fitting wellness in), then what Bestie takes off her plate. */
+function WhyBestie() {
+  return (
+    <section id="why" className="pt-12">
+      <Screen>
+        <Eyebrow>Why Bestie</Eyebrow>
+        <h2 className="mt-2 text-[26px] leading-[1.15] text-wb-ink">Wellness shouldn’t feel like another job</h2>
+        <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">
+          You already know what’s good for you: move a little, eat well, make room for your mind and your friends. The hard part is fitting it in. Deciding what, where and when, on a day that’s already full.
+        </p>
+        <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">
+          Bestie does that part for you. She takes your energy, your time and your budget, and turns them into a day you can actually do. Even 15 minutes counts.
+        </p>
+        <ul className="mt-5 space-y-3">
+          {WHY_POINTS.map((p) => (
+            <li key={p.title} className="flex items-start gap-3">
+              <span aria-hidden className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-wb-plum" />
+              <span className="text-[15px] leading-relaxed text-wb-soft">
+                <span className="font-medium text-wb-ink">{p.title}</span> {p.body}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Screen>
+    </section>
+  );
+}
+
 /** A short note from Ren, so the page has a person behind it. */
 function RenNote() {
   return (
-    <section className="pt-8">
+    <section className="pt-12">
       <Screen>
         <Card className="flex items-start gap-3.5 p-[18px]">
           <img src={renPhoto} alt="Ren" width={52} height={52} loading="lazy" decoding="async" className="h-[52px] w-[52px] shrink-0 rounded-full object-cover" />
