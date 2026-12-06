@@ -1,7 +1,7 @@
 /** 1 · Homepage, check-in first: hero, why Bestie, how it works, Ren's note, her favourites, upcoming meetups, then a closing call to plan your day. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, ChevronDown, Share2, MapPin, Pin, Sparkles } from 'lucide-react';
+import { ArrowUpRight, CalendarCheck, Check, ChevronDown, Clock, Share2, MapPin, Pin, Sparkles, Sprout } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
 import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Screen, aboveTabBar, btnClass, cx } from './kit';
@@ -9,11 +9,12 @@ import { PILLARS } from './picks';
 import { links } from './config';
 import type { PillarKey } from './picks';
 import renPhoto from '../../../assets/ren.jpg';
+import heroPhoto from '../../../assets/home-hero.jpg';
 import { cardClick, ctaClick } from '../analytics/track';
 import { countPlaceClick } from '../analytics/firstParty';
 import { sourceLabel, withUtm } from '../analytics/utm';
 import { checkEmail } from '../../utils/emailCheck';
-import { InstagramLink, unsplash } from '../components/ui';
+import { InstagramLink } from '../components/ui';
 import { INSTAGRAM_URL } from '../analytics/config';
 import { MEETUPS_PATH, eventSharePath } from './meetupLinks';
 import { eventDateLabel, meetupSummaries, type MeetupSummary } from './meetupList';
@@ -41,7 +42,6 @@ export default function HomeScreen() {
 const PILLAR_PHOTO = Object.fromEntries(PILLARS.map((p) => [p.key, p.image])) as Record<PillarKey, string>;
 const WALK_PHOTO = PILLARS.find((p) => p.key === 'meetup')!.picks.find((k) => k.title === 'Stepsisters sunset walk')!.image;
 
-const HERO_PHOTO = unsplash('1747239685045-fcbcf98985db', 1200, 1500);
 
 function Hero() {
   return (
@@ -49,7 +49,7 @@ function Hero() {
       <Screen className="pt-4">
         {/* Short enough that the headline, line and button sit above the tab bar on a small phone (320 x 640, 375 x 667). */}
         <div className="h-[160px] min-[375px]:h-[200px] overflow-hidden rounded-[24px] bg-wb-stone">
-          <img src={HERO_PHOTO} alt="" fetchPriority="high" className="h-full w-full object-cover object-center" />
+          <img src={heroPhoto} alt="" fetchPriority="high" className="h-full w-full object-cover object-[70%_50%]" />
         </div>
         <div className="wb-rise mt-5">
           <Eyebrow>Your free wellness planner</Eyebrow>
@@ -72,32 +72,68 @@ function Hero() {
   );
 }
 
+const ON_YOUR_OWN = ['Which class?', 'What’s for lunch?', 'When, though?', 'Maybe tomorrow…'];
+const WITH_BESTIE = [
+  { pillar: 'Move', pick: 'Pilates' },
+  { pillar: 'Meal', pick: 'Matcha & oats' },
+  { pillar: 'Mindset', pick: 'Journal' },
+  { pillar: 'Meet up', pick: 'Sunset walk' },
+];
 const WHY_POINTS = [
-  { title: 'No more deciding.', body: 'One plan with four picks, ready in two minutes.' },
-  { title: 'Made for the day you have.', body: 'Tired, busy or watching your spending, there’s still a plan.' },
-  { title: 'It gets easier.', body: 'Every tick teaches Bestie what works for you.' },
+  { Icon: CalendarCheck, label: 'No more deciding' },
+  { Icon: Clock, label: 'Fits the day you have' },
+  { Icon: Sprout, label: 'Learns what works for you' },
 ];
 
-/** The why: the problem she already feels (fitting wellness in), then what Bestie takes off her plate. */
+/** The why, shown more than told: the questions she juggles on her own, next to the day Bestie plans for her. */
 function WhyBestie() {
   return (
     <section id="why" className="pt-12">
       <Screen>
         <Eyebrow>Why Bestie</Eyebrow>
         <h2 className="mt-2 text-[26px] leading-[1.15] text-wb-ink">Wellness shouldn’t feel like another job</h2>
-        <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">
-          You already know what’s good for you: move a little, eat well, make room for your mind and your friends. The hard part is fitting it in. Deciding what, where and when, on a day that’s already full.
+        <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">You know what’s good for you. Fitting it into a full day is the hard part.</p>
+
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <div className="rounded-[18px] bg-wb-stone px-3.5 py-4">
+            <p className="text-[12px] uppercase tracking-[0.14em] text-wb-soft">On your own</p>
+            <ul className="mt-3 space-y-2.5">
+              {ON_YOUR_OWN.map((q) => (
+                <li key={q} className="font-wb-serif text-[16px] leading-snug text-wb-soft">
+                  {q}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-[18px] border border-wb-plum bg-wb-shell px-3.5 py-4">
+            <p className="text-[12px] uppercase tracking-[0.14em] text-wb-plum">With Bestie</p>
+            <ul className="mt-3 space-y-2">
+              {WITH_BESTIE.map((r) => (
+                <li key={r.pillar} className="flex items-start gap-2">
+                  <span aria-hidden className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-wb-plum">
+                    <Check className="h-3 w-3 text-wb-shell" strokeWidth={2.5} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[11px] uppercase leading-tight tracking-[0.12em] text-wb-soft">{r.pillar}</span>
+                    <span className="block text-[15px] leading-snug text-wb-ink">{r.pick}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <p className="mt-5 text-[16px] leading-relaxed text-wb-soft">
+          Tell Bestie how you feel, the time you have and what you’d like to spend. She plans a day you can actually do. Even 15 minutes counts.
         </p>
-        <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">
-          Bestie does that part for you. She takes your energy, your time and your budget, and turns them into a day you can actually do. Even 15 minutes counts.
-        </p>
-        <ul className="mt-5 space-y-3">
-          {WHY_POINTS.map((p) => (
-            <li key={p.title} className="flex items-start gap-3">
-              <span aria-hidden className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-wb-plum" />
-              <span className="text-[15px] leading-relaxed text-wb-soft">
-                <span className="font-medium text-wb-ink">{p.title}</span> {p.body}
+
+        <ul className="mt-5 grid grid-cols-3 gap-2">
+          {WHY_POINTS.map(({ Icon, label }) => (
+            <li key={label} className="flex flex-col items-center text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full border border-wb-plum text-wb-plum">
+                <Icon className="h-5 w-5" strokeWidth={1.6} aria-hidden />
               </span>
+              <span className="mt-2 text-[14px] leading-snug text-wb-ink">{label}</span>
             </li>
           ))}
         </ul>
