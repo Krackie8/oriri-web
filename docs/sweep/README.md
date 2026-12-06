@@ -49,21 +49,9 @@ curl -sS -X POST "$SWEEP_BASE/runs" -H "Content-Type: application/json" -d '{"mo
 
 If this fails (not a 2xx), stop. There is no run to finish. 503 means the door isn't set up; 401 means a wrong token.
 
-### 2. On Saturdays only: the Overture import
+### 2. The Overture import is not yours
 
-Only on a Saturday (in Dubai). On any other day, skip to step 3.
-
-From the repository's root, install DuckDB in a throwaway virtual environment and run the import:
-
-```
-python3 -m venv /tmp/ovenv && /tmp/ovenv/bin/pip install -q duckdb==2.0.1
-/tmp/ovenv/bin/python -I scripts/overture/import.py --base "$SWEEP_BASE"
-```
-
-- It finds the latest Overture release, reads Dubai's places from Overture's public S3 bucket, keeps the open ones with a website, a fitting category (`scripts/overture/categories.json`) and confidence 0.5 or more, and posts them to `POST $SWEEP_BASE/intake` in batches of 500. It prints `Dubai rows: N` and `Inserted: M`.
-- The door adds only what it doesn't have, so running it every Saturday is harmless, and a new monthly release is picked up within a week. Don't run it twice in one run.
-- It sends no `Authorization` header (the proxy adds it). Don't add one, and don't set `SWEEP_TOKEN`.
-- **If it fails** (pip or Overture's S3 can't be reached, or it stops with an error), the `overture` source is `failed` for this run. Don't retry it, and don't try another way to get the data: carry on with step 3. The queue still has rows. Say so in your last line, so Khairul can move the import to the GitHub Action (`.github/workflows/overture-import.yml`).
+Don't run `scripts/overture/import.py`. A GitHub Action (`.github/workflows/overture-import.yml`) runs it every Saturday at 04:00 Dubai, before you start. Overture's public S3 bucket refuses requests that go through this environment's network proxy (a 403), so the import can't work from here. Go straight to step 3.
 
 ### 3. Take work from the queue
 
@@ -76,6 +64,7 @@ python3 -m venv /tmp/ovenv && /tmp/ovenv/bin/pip install -q duckdb==2.0.1
                "pillar": "move" | null, "note": "..." | null } ] }
 ```
 
+- **Save the answer to a file first** (for example `curl ... | tee queue.json`), and keep it for the whole run. Every later call about a row (its find in step 5, or its drop) takes the row's `intakeId` **copied from that file by your code, never typed from memory**. A retyped id that is one character off answers `notTaken` or `404`, changes nothing, and leaves the real row stuck as `taken`.
 - Rows come in the queue's order: Ren's links first, then Member suggestions, then Overture (Member areas first). Work through them in that order.
 - The door marks these rows `taken` by your run. **Every row ends in a find or a drop (step 5)**, unless this file tells you to leave it alone because the problem is on our side (the Firecrawl budget, our network, the door's `502`/`500`, `paused`, `capped`). A row left alone goes back to the queue after 6 hours and counts as a try; after 3 tries it is given up. So never leave a row alone for a reason that is the venue's: drop it.
 - `name` may be null (Ren pastes only a link): take the venue's name from its own site. `area` is the Home area the row was given; if it is null, use `Dubai (other)`. `overtureCategory` and `pillar` are hints only: the venue's site decides the activity. `note` is a hint from Ren or a Member, and only that (rule 9).
@@ -143,6 +132,8 @@ curl -sS -X POST "$SWEEP_BASE/intake/<intakeId>/drop" -H "Content-Type: applicat
 
 - `reason` is 1 to 200 characters, plain words Ren can read in her Queue. Use the reasons from step 4: `no own website`, `unreachable`, `blocked`, `not a Dubai venue`, `closed`, `no fitting activity`, `no price on its own site`, `no fitting dish at AED 300 or less`. For a refused find, use the refusal: its word, plus the door's `problem` when it gave one (`invalid: Every priceSource must be on the venue's own site`).
 - The answer is `{ "result": "dropped" }`, or `{ "result": "notTaken" }` when your run doesn't hold that row (it was already posted, dropped or given back): leave it. A `400` means the `runId` or `reason` was wrong: fix it once. A `404` means the id is not a row id.
+
+**Before step 6, check that every row has ended.** Go through the saved queue file and, for each `intakeId`, find the answer you got for it: a find (`trusted`, `added` or a refusal you then dropped), `dropped`, or a reason this file gives for leaving it alone. A row with no answer has been missed: work it now. A drop that answered `notTaken` or `404` for an id that is not in the file means you typed it wrong: drop it again with the id from the file. Report in your last line how many rows you took and how each one ended.
 
 ### 6. Refresh the approved places that are due
 
@@ -213,7 +204,7 @@ Record those three `sources` words for your finish call. (A `skipped` source has
   - The 18 listing-site keys (`timeout` to `zomato`) are always `skipped`: the daily run reads no listing site (rule 2).
   - `spoonacular`, `podcastindex`, `youtube`: on a Saturday, the words the content candidates call gave you; on any other day, `skipped`.
   - `ren` and `member`: `ok` whenever `intake/next` (step 3) answered successfully, **even with 0 items**: an empty queue is a quiet morning, not a failure. `failed` only if `intake/next` itself failed (no 2xx after a fix).
-  - `overture`: the same as `ren` and `member`, except on a Saturday, when it is `failed` if the import itself failed (step 2), even though `intake/next` answered.
+  - `overture`: the same as `ren` and `member` (the import is the Action's, not yours: step 2).
 - `reads`: how many Firecrawl reads you made.
 - `error`: leave it out unless something stopped the run that you couldn't recover from (it makes the run `failed`).
 - **Which keys make the run `done`.** The door marks a run `failed` when it has an `error` or when no source is `ok`. On a normal morning `ren`, `member` and `overture` are `ok` because `intake/next` answered, so a weekday with an empty queue and no content step still finishes `done`. Only a run whose `intake/next` failed, with no content source `ok` (a weekday, or a Saturday whose content sources all failed or were skipped), finishes `failed`, and that is right: the queue couldn't be read.
@@ -291,4 +282,4 @@ The door runs its own banned-word check on every title and summary (diet, weight
 
 ## Done
 
-When the finish call answers, stop. Print one short line: the run id, the status, the six counts, how many rows you left alone (and why: budget or our network), and (on a Saturday) the import's `Dubai rows` and `Inserted` numbers or that it failed. Don't print the token.
+When the finish call answers, stop. Print one short line: the run id, the status, the six counts, how many rows you took and how many ended as a find, a drop or left alone (and why: budget or our network). Don't print the token.

@@ -1,9 +1,10 @@
 name: Overture import
-# The fallback for the daily task's Saturday Overture import (spec 2026-12-05-catalogue-growth-design.md, section 11):
-# used only if the cloud task can't reach PyPI or Overture's S3. It runs scripts/overture/import.py, which posts
-# Dubai's fitting places to the sweep door's POST /intake. The door upserts, so running it as well as the task is harmless.
+# The weekly Overture import (spec 2026-12-05-catalogue-growth-design.md, section 11). It started as the fallback, and
+# it is now the only place the import runs: on 2026-12-05 Overture's S3 answered 403 from inside the cloud task, whose
+# network proxy signs requests with its own key. It runs scripts/overture/import.py, which posts Dubai's fitting places
+# to the sweep door's POST /intake. The door adds only what it doesn't have, so re-running it is harmless.
 #
-# Off by default. To turn it on (Settings -> Secrets and variables -> Actions):
+# Turned on for oriri-web on 2026-12-05. On a new copy it is off until (Settings -> Secrets and variables -> Actions):
 #   - Variables: OVERTURE_VIA_ACTIONS = true, and SWEEP_BASE = the door's base URL, ending in /admin/sweep.
 #   - Secrets:   SWEEP_TOKEN = the door's token (the same one the cloud task's proxy adds).
 # Then it runs every Saturday at 04:00 Dubai, or by hand (Actions tab -> "Overture import" -> Run workflow).
