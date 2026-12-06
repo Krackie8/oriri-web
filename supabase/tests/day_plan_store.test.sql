@@ -11,7 +11,7 @@ insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1
 insert into bestie.members (id, home_area, adult_confirmed_at) values ('00000000-0000-0000-0000-0000000000a1', 'Dubai Marina', now());
 
 -- 0. The seed: every Pillar has a light fallback, and slugs are unique.
-select pg_temp.check((select count(*) from bestie.catalogue_items where slug is not null) = 29, 'the seed has 29 Catalogue items');
+select pg_temp.check((select count(*) from bestie.catalogue_items where slug is not null) = 35, 'the seed has 35 Catalogue items: 29 first, 6 quick (DEC-049)');
 select pg_temp.check((select count(distinct p) from bestie.catalogue_items, unnest(pillars) p where is_light and is_fallback and cost_aed = 0) = 4,
   'every Pillar has a free light fallback');
 

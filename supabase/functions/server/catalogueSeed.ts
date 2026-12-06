@@ -75,17 +75,34 @@ const RAW_SEED: SeedItem[] = [
 const NEEDS_PLACE = new Set('hotclass reformer strength swim yoga sauna soundbath massage spaday bowl brunch lunch juice'.split(' '))
 const INTENSITY: Record<string, 2 | 3> = { hotclass: 3, strength: 3, runclub: 3, matpilates: 2, reformer: 2, swim: 2 }
 
-/** The seed with its activity fields: which items need a place, and how hard each one is. */
-export const CATALOGUE_SEED: SeedItem[] = RAW_SEED.map((i) => ({
+/** The first seed with its activity fields: which items need a place, and how hard each one is. */
+export const FIRST_SEED: SeedItem[] = RAW_SEED.map((i) => ({
   ...i, needsPlace: NEEDS_PLACE.has(i.slug), intensity: INTENSITY[i.slug] ?? 1,
 }))
+
+/**
+ * Quick pick-me-ups (DEC-049): free, 5 to 10 minutes, any energy. Light but never a fallback, so a
+ * full day (30 minutes or more) never picks them and its plans are unchanged; only a quick
+ * pick-me-up reaches for them. Added by their own migration; a test checks it is `quickSeedSql()`.
+ */
+const quick = { light: true, fallback: false }
+export const QUICK_SEED: SeedItem[] = [
+  item('quickwalk', '10-minute walk around the block', ['move'], 'gentle', 0, 10, ALL, ['recharge', 'unwind', 'focus'], { outdoor: true, ...quick }),
+  item('coffeebreak', 'Coffee or tea, sitting down, phone away', ['meal'], 'snack', 0, 10, ALL, ['unwind', 'recharge'], quick),
+  item('waterfruit', 'A glass of water and a piece of fruit', ['meal'], 'snack', 0, 5, ALL, ['recharge', 'glow', 'focus'], quick),
+  item('teafortwoclip', 'Ten minutes of a Tea for Two episode', ['mindset'], 'mindset', 0, 10, ALL, ['unwind', 'connect', 'recharge'], quick),
+  item('daylight', 'Step outside for five minutes of daylight', ['mindset'], 'mindset', 0, 5, ALL, ['recharge', 'focus', 'unwind'], { outdoor: true, ...quick }),
+  item('callfriend', 'Call or voice-note a friend', ['meet_up'], 'reach_out', 0, 10, ALL, ['connect', 'recharge', 'unwind'], quick),
+]
+
+/** Every Catalogue item the code seeds: the first seed, then the quick pick-me-ups. */
+export const CATALOGUE_SEED: SeedItem[] = [...FIRST_SEED, ...QUICK_SEED]
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`
 const arr = (xs: string[], type: string) => `${q(`{${xs.join(',')}}`)}::bestie.${type}[]`
 
-/** The insert the seed migration runs, generated from CATALOGUE_SEED. */
-export function catalogueSeedSql(): string {
-  const rows = CATALOGUE_SEED.map((i) =>
+const insertSql = (seed: SeedItem[]): string => {
+  const rows = seed.map((i) =>
     `  (${[q(i.slug), q(i.title), arr(i.pillars, 'pillar'), q(i.kind), i.costAed, i.durationMin, arr(i.energyFit, 'energy'),
       arr(i.goals, 'goal'), i.outdoor, i.light, i.fallback].join(', ')})`)
   return `insert into bestie.catalogue_items
@@ -95,19 +112,25 @@ ${rows.join(',\n')};
 `
 }
 
-/** The shape migration's updates: each seed item's activity fields, in seed order, then a drift guard. */
+/** The insert the seed migration runs, generated from FIRST_SEED. */
+export const catalogueSeedSql = (): string => insertSql(FIRST_SEED)
+
+/** The insert the quick-items migration runs, generated from QUICK_SEED. */
+export const quickSeedSql = (): string => insertSql(QUICK_SEED)
+
+/** The shape migration's updates: each first-seed item's activity fields, in seed order, then a drift guard. */
 export function catalogueShapeSql(): string {
-  const updates = CATALOGUE_SEED.map((i) =>
+  const updates = FIRST_SEED.map((i) =>
     `update bestie.catalogue_items set needs_place = ${i.needsPlace}, intensity = ${i.intensity} where slug = ${q(i.slug)};
 `).join('')
-  const slugs = `array[${CATALOGUE_SEED.map((i) => q(i.slug)).join(', ')}]`
-  const needing = CATALOGUE_SEED.filter((i) => i.needsPlace).length
+  const slugs = `array[${FIRST_SEED.map((i) => q(i.slug)).join(', ')}]`
+  const needing = FIRST_SEED.filter((i) => i.needsPlace).length
   return `${updates}
 -- Abort (and roll the whole migration back) if the table has drifted from the seed.
 do $$
 begin
-  if (select count(*) from bestie.catalogue_items where slug = any(${slugs})) <> ${CATALOGUE_SEED.length} then
-    raise exception 'catalogue shape: expected ${CATALOGUE_SEED.length} seed items, found a different number';
+  if (select count(*) from bestie.catalogue_items where slug = any(${slugs})) <> ${FIRST_SEED.length} then
+    raise exception 'catalogue shape: expected ${FIRST_SEED.length} seed items, found a different number';
   end if;
   if (select count(*) from bestie.catalogue_items where needs_place) <> ${needing} then
     raise exception 'catalogue shape: expected ${needing} items needing a place, found a different number';

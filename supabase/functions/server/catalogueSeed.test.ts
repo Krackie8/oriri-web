@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE_SEED, catalogueSeedSql, catalogueShapeSql } from './catalogueSeed'
+import { CATALOGUE_SEED, QUICK_SEED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
 import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, PILLARS } from './bestie'
 import { OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
 
@@ -44,10 +44,24 @@ describe('the Catalogue seed', () => {
     expect(migration()).toContain(catalogueSeedSql())
   })
 
-  it("keys every seeded option by the engine's slug, plus the light Meet up reach-out", () => {
+  it('the quick-items migration inserts exactly the quick rows', () => {
+    const f = readdirSync('supabase/migrations').find((n) => n.endsWith('_bestie_quick_items.sql'))
+    if (!f) throw new Error('no quick items migration')
+    expect(readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')).toContain(quickSeedSql())
+  })
+
+  it('quick items are free, 10 minutes at most, any energy, light and never a fallback', () => {
+    expect(QUICK_SEED).toHaveLength(6)
+    for (const i of QUICK_SEED) {
+      expect([i.slug, i.costAed, i.light, i.fallback, i.needsPlace, i.energyFit.length]).toEqual([i.slug, 0, true, false, false, 3])
+      expect(i.durationMin, i.slug).toBeLessThanOrEqual(10)
+    }
+  })
+
+  it("keys every seeded option by the engine's slug, plus the light Meet up reach-out and the quick items", () => {
     const slugs = CATALOGUE_SEED.map((i) => i.slug)
     expect(new Set(slugs).size).toBe(slugs.length)
-    expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual(['reachout'])
+    expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual(['reachout', ...QUICK_SEED.map((i) => i.slug)])
     // Treats are not a Pillar: left out, except the walk-and-talk.
     expect(OPTION_KEYS.filter((k) => !slugs.includes(k)).sort()).toEqual(['bookshop', 'manipedi'])
   })

@@ -12,6 +12,7 @@ export type Goal = 'Recharge' | 'Focus' | 'Glow' | 'Connect' | 'Unwind';
 export const ENERGIES: Energy[] = ['Low', 'Steady', 'High'];
 export const GOALS: Goal[] = ['Recharge', 'Focus', 'Glow', 'Connect', 'Unwind'];
 export const TIME_CHIPS: { label: string; minutes: number }[] = [
+  { label: '15 min', minutes: 15 },
   { label: '30 min', minutes: 30 },
   { label: '1 hr', minutes: 60 },
   { label: '2 hrs', minutes: 120 },
@@ -267,8 +268,11 @@ function present(o: Option, area: string): { venue: string; links: PlanLink[]; r
  * The place, links, steps and price label for an option by its key (a Catalogue slug), or null
  * when the key has no option in code (an item Ren added in Admin).
  */
+/** Server-only quick items (DEC-049) that borrow an option's links: ten minutes of Tea for Two opens its episodes. */
+const PRESENT_AS: Record<string, string> = { teafortwoclip: 'teafortwo' };
+
 export function presentOption(key: string, area: string): { venue: string; links: PlanLink[]; steps?: string[]; priceLabel: string } | null {
-  const o = OPTIONS.find((x) => x.key === key);
+  const o = OPTIONS.find((x) => x.key === (PRESENT_AS[key] ?? key));
   if (!o) return null;
   const { venue, links: l } = present(o, area);
   return { venue, links: l, steps: o.steps, priceLabel: rangeLabel(o.range) };

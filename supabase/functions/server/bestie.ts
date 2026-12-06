@@ -492,12 +492,16 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
 export const isQuick = (catalogue: CatalogueItem[], input: Input) =>
   PILLARS.reduce((t, p) => t + (lightFor(catalogue, p, input.energy)?.durationMin ?? Infinity), 0) > input.minutes
 
-/** In a pick-me-up: what she likes, then her goal, then a fuller pick over a light one, then the quickest and cheapest. */
+/**
+ * In a pick-me-up: what she likes, then her goal, then anything over a fallback (the light versions a
+ * full day falls back on; the quick items are made for this), then the quickest and cheapest, so a
+ * few small things fit.
+ */
 const quickRank = (i: CatalogueItem, ctx: Ctx) => [
   ctx.hot && i.outdoor ? 0 : 1,
   ctx.weight(i),
   ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0,
-  i.light ? 0 : 1,
+  i.fallback ? 0 : 1,
   -i.durationMin,
   -i.costAed,
 ]
@@ -510,7 +514,8 @@ const quickBetter = (ctx: Ctx) => (a: CatalogueItem, b: CatalogueItem) => {
 /**
  * A quick pick-me-up, for less time than a light version of every Pillar needs: the plan fits her,
  * not the other way round. One pick a Pillar for as many Pillars as her time and budget allow, and
- * never nothing. Light versions are allowed even if done yesterday, as in a full day.
+ * never nothing. Light items (the light versions and the quick items, DEC-049) are allowed even if
+ * done yesterday, as in a full day.
  */
 function quickFit(catalogue: CatalogueItem[], ctx: Ctx): CatalogueItem[] {
   const { input } = ctx
@@ -572,7 +577,7 @@ const GOAL_LINE: Record<Goal, string> = {
 export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false): string {
   const parts: string[] = []
   if (fresh) parts.push('New for you.')
-  if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.${i.light ? ' It still counts.' : ''}`)
+  if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.`)
   else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : 'A light version for today. It still counts.')
   else if (i.pillars.length > 1) parts.push(`Counts for ${i.pillars.map((p) => PILLAR_NAME[p]).join(' + ')}, and it saves time.`)
   else if (input.energy === 'low') parts.push('You said low energy, so this one is gentle.')

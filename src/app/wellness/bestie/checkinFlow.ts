@@ -28,6 +28,7 @@ export const GOAL_SUB: Record<Goal, string> = {
 
 /** The line under each time tile, keyed by its minutes (TIME_CHIPS). */
 export const TIME_SUB: Record<number, string> = {
+  15: 'A pick-me-up',
   30: 'A quick reset',
   60: 'A little room',
   120: 'A proper window',
