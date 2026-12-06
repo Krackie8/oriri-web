@@ -19,6 +19,15 @@ export const WENT_IN = {
 /** A trusted-slug switch's label: the activity's name ("Hot class"), or its slug when it has none. */
 export const slugName = (s: { slug: string; title: string | null }): string => s.title?.trim() || s.slug
 
+/** A went-in place's activity, named from the switches on the same screen; its slug until they load. */
+export const placeSlugName = (slug: string, switches: { slug: string; title: string | null }[] | null): string => {
+  const s = switches?.find((x) => x.slug === slug)
+  return s ? slugName(s) : slug
+}
+
+/** The Catalogue list with nothing waiting: the intake runs every morning at 05:00 Dubai. */
+export const EMPTY_REVIEW = 'Nothing to review. Bestie looks for new places every morning.'
+
 export const NOT_ON_GOOGLE = "Not on Google: check the venue's own site"
 
 /** "removed 2 of the last 10": how many of the places a slug let in she then took out. */

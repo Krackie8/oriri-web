@@ -3,6 +3,7 @@ import React from 'react'
 import type { ReviewList } from '../../wellness/functionClient/admin'
 import { activityRowLine, contentRowLine, eventRowLine, foundLine, groupHeading, placeRowLine, toReviewLine, type GroupKey } from '../catalogueView'
 import { findsOf, groupOf, keyOf, nameOf, type Find } from './finds'
+import { EMPTY_REVIEW } from './intake'
 import { FOCUS, QUIET } from './shared'
 
 const GROUP_LABELS: Record<GroupKey, string> = {
@@ -28,7 +29,7 @@ export default function ListView({ list, showRun, onOpen, onRun, onAdd, onTruste
       {finds.length === 0 ? (
         <>
           <h1 className="text-2xl sm:text-3xl text-wb-ink">Catalogue</h1>
-          <p className="mt-6 text-base text-wb-soft">Nothing to review. The next sweep runs on Saturday.</p>
+          <p className="mt-6 text-base text-wb-soft">{EMPTY_REVIEW}</p>
         </>
       ) : (
         <>

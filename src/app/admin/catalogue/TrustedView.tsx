@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { catalogueProblem, type RejectReason, type SlugSwitch, type TrustedPlace } from '../../wellness/functionClient/admin'
 import { priceLine } from '../catalogueView'
-import { WENT_IN, removedLine, slugName } from './intake'
+import { WENT_IN, placeSlugName, removedLine, slugName } from './intake'
 import RejectSheet from './RejectSheet'
 import { BLUSH, BackLink, FOCUS, PILL, QUIET, TRY_AGAIN, type CardContext } from './shared'
 
@@ -86,7 +86,7 @@ export default function TrustedView({ ctx, onBack }: Props) {
               <span className="min-w-0 flex-1">
                 <span className="block text-base text-wb-ink break-words">{p.name}</span>
                 <span className="block text-sm text-wb-soft break-words">
-                  {[p.area, p.slug, priceLine({ priceMinAed: p.priceMinAed, priceMaxAed: p.priceMaxAed, durationMin: null })].filter(Boolean).join(' · ')}
+                  {[p.area, placeSlugName(p.slug, slugs.kind === 'ready' ? slugs.data : null), priceLine({ priceMinAed: p.priceMinAed, priceMaxAed: p.priceMaxAed, durationMin: null })].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <button type="button" onClick={() => setRemoving(p)} className={QUIET}>
