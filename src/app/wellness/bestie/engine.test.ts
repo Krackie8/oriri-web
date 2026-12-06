@@ -71,9 +71,13 @@ describe('buildPlan: time', () => {
       }
   })
 
-  it('stretches anything shorter than 30 minutes to a 30-minute plan', () => {
-    expect(plan({ minutes: 10 }).minutes).toBe(30)
-    expect(plan({ minutes: 0 }).minutes).toBe(30)
+  it('fits a short pick-me-up into the time she has, instead of stretching it to 30 minutes', () => {
+    for (const energy of ENERGIES)
+      for (const minutes of [5, 10, 15, 20, 25]) {
+        const p = plan({ energy, minutes })
+        expect(p.items.filter((x) => x.id !== 'rest').length, `${energy}/${minutes}`).toBeGreaterThan(0)
+        expect(p.items.reduce((s, x) => s + x.minutes, 0), `${energy}/${minutes}`).toBe(minutes)
+      }
   })
 
   it('keeps a short (30 min) day to Move, Meal and Mindset, with no paid picks', () => {

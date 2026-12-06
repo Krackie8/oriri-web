@@ -316,7 +316,8 @@ export interface Plan {
 
 export function buildPlan(i: PlanInputs, now = new Date()): Plan {
   NOW = now;
-  const M = Math.max(30, i.minutes);
+  // Short times get a quick pick-me-up: whatever fits, not a 30-minute plan she does not have time for
+  const M = Math.max(5, i.minutes);
   const budget = Math.max(0, i.budget);
   const slots = slotsFor(i, M);
   const chosen: { o: Option; dur: number }[] = [];

@@ -65,6 +65,45 @@ describe('Only 30 minutes (Low, 30 min, free)', () => {
   })
 })
 
+describe('A quick pick-me-up (under 30 minutes)', () => {
+  it('plans what fits her time instead of refusing her', async () => {
+    for (const energy of ['low', 'steady', 'high'])
+      for (const minutes of [5, 10, 15, 20, 25, 29])
+        for (const budgetAed of [0, 100]) {
+          const p = await plan(setup(), { energy, minutes, budgetAed })
+          const label = `${energy}/${minutes}/${budgetAed}`
+          expect(p.suggestions.length, label).toBeGreaterThan(0)
+          expect(fullMinutes(p), label).toBeLessThanOrEqual(minutes)
+          expect(totalCost(p), label).toBeLessThanOrEqual(budgetAed)
+          expect(new Set(pillarsOf(p)).size, label).toBe(pillarsOf(p).length) // one pick a Pillar at most
+          for (const s of p.suggestions) expect(s.why.length, label).toBeGreaterThan(10)
+        }
+  })
+
+  it('gives five minutes one quick thing', async () => {
+    const p = await plan(setup(), { energy: 'low', minutes: 5, budgetAed: 0 })
+    expect(p.suggestions).toHaveLength(1)
+    expect(p.suggestions[0].minutes).toBe(5)
+    expect(p.checkIn.minutes).toBe(5)
+  })
+
+  it('does not hold time back for every Pillar, so a fuller pick can fill it', async () => {
+    const p = await plan(setup(), { energy: 'steady', minutes: 20, budgetAed: 0 })
+    expect(p.suggestions.some((s) => !s.light)).toBe(true)
+  })
+
+  it('leads with a friend when she picked Connect', async () => {
+    const p = await plan(setup(), { energy: 'low', minutes: 10, budgetAed: 0, goal: 'connect' })
+    expect(p.suggestions.map((s) => s.slug)).toContain('reachout')
+  })
+
+  it('says it is a quick pick-me-up, not that she is short on time', async () => {
+    const p = await plan(setup(), { energy: 'low', minutes: 15, budgetAed: 0 })
+    for (const s of p.suggestions) expect(s.why).not.toMatch(/short on time/i)
+    expect(p.suggestions.some((s) => /pick-me-up/i.test(s.why))).toBe(true)
+  })
+})
+
 describe('fitting across energy x time x budget', () => {
   const energies = ['low', 'steady', 'high']
   const times = [30, 60, 120, 240]
@@ -152,7 +191,7 @@ describe('the Check-in itself', () => {
       {},
       { energy: 'tired', minutes: 30, budgetAed: 0 },
       { energy: 'low', minutes: 0, budgetAed: 0 },
-      { energy: 'low', minutes: 25, budgetAed: 0 }, // under 30 minutes, not every Pillar fits
+      { energy: 'low', minutes: 4, budgetAed: 0 }, // under 5 minutes, nothing in the Catalogue fits
       { energy: 'low', minutes: 30.5, budgetAed: 0 },
       { energy: 'low', minutes: 30, budgetAed: -1 },
       { energy: 'low', minutes: 30, budgetAed: 0, goal: 'win' },

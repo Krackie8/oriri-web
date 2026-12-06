@@ -197,7 +197,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
               <input
                 type="number"
                 inputMode="numeric"
-                min={10}
+                min={5}
                 max={720}
                 placeholder="e.g. 45"
                 value={customMin}
@@ -205,15 +205,17 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
                   const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
                   setCustomMin(raw);
                   const n = Number(raw);
-                  // Under 10 minutes is not a time yet, so Continue waits
-                  set({ minutes: n >= 10 ? Math.min(720, n) : 0 });
+                  // Under 5 minutes is not a time yet, so Continue waits
+                  set({ minutes: n >= 5 ? Math.min(720, n) : 0 });
                 }}
                 className={cx(fieldCls, 'mt-2')}
               />
             </label>
             {v.minutes > 0 && (
               <p className="mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
-                Bestie fits your Move, Meal, Mindset and Meet up picks into {describeTime(v.minutes)}.
+                {v.minutes < 30
+                  ? `Bestie picks a quick pick-me-up that fits ${describeTime(v.minutes)}.`
+                  : `Bestie fits your Move, Meal, Mindset and Meet up picks into ${describeTime(v.minutes)}.`}
               </p>
             )}
           </>

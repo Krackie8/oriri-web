@@ -341,8 +341,11 @@ const dubai = (now: Date) => new Date(now.getTime() + DUBAI_OFFSET_MS)
 const dubaiDate = (now: Date) => dubai(now).toISOString().slice(0, 10)
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS)
 const addDays = (date: string, n: number) => new Date((dayNumber(date) + n) * DAY_MS).toISOString().slice(0, 10)
-/** The shortest Check-in: enough for a light version in every Pillar, which count against her time too. */
-export const MIN_MINUTES = 30
+/**
+ * The shortest Check-in: the quickest things in the Catalogue. Below the time a light version of every
+ * Pillar needs, Bestie plans a quick pick-me-up instead of turning her away (see `quickFit`).
+ */
+export const MIN_MINUTES = 5
 
 interface Input {
   energy: Energy
@@ -356,7 +359,7 @@ function parse(raw: unknown, homeArea: string | null): Input | string {
   const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (!ENERGIES.includes(b.energy as Energy)) return 'Please pick your energy.'
   const minutes = b.minutes
-  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < MIN_MINUTES || minutes > 720) return `Bestie needs at least ${MIN_MINUTES} minutes to fit something from every Pillar.`
+  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < MIN_MINUTES || minutes > 720) return `Bestie needs at least ${MIN_MINUTES} minutes to find you something.`
   const budget = b.budgetAed
   if (typeof budget !== 'number' || !Number.isFinite(budget) || budget < 0 || budget > 10000) return 'Please pick a budget.'
   const goal = b.goal ?? null
@@ -485,6 +488,57 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   return { items: picked.sort((a, b) => PILLARS.indexOf(a.pillars[0]) - PILLARS.indexOf(b.pillars[0])), shortOnTime }
 }
 
+/** Whether her time holds a light version of every Pillar. When it does not, her day is a quick pick-me-up. */
+export const isQuick = (catalogue: CatalogueItem[], input: Input) =>
+  PILLARS.reduce((t, p) => t + (lightFor(catalogue, p, input.energy)?.durationMin ?? Infinity), 0) > input.minutes
+
+/** In a pick-me-up: what she likes, then her goal, then a fuller pick over a light one, then the quickest and cheapest. */
+const quickRank = (i: CatalogueItem, ctx: Ctx) => [
+  ctx.hot && i.outdoor ? 0 : 1,
+  ctx.weight(i),
+  ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0,
+  i.light ? 0 : 1,
+  -i.durationMin,
+  -i.costAed,
+]
+const quickBetter = (ctx: Ctx) => (a: CatalogueItem, b: CatalogueItem) => {
+  const ra = quickRank(a, ctx), rb = quickRank(b, ctx)
+  for (let k = 0; k < ra.length; k++) if (ra[k] !== rb[k]) return rb[k] - ra[k]
+  return a.slug < b.slug ? -1 : 1
+}
+
+/**
+ * A quick pick-me-up, for less time than a light version of every Pillar needs: the plan fits her,
+ * not the other way round. One pick a Pillar for as many Pillars as her time and budget allow, and
+ * never nothing. Light versions are allowed even if done yesterday, as in a full day.
+ */
+function quickFit(catalogue: CatalogueItem[], ctx: Ctx): CatalogueItem[] {
+  const { input } = ctx
+  let timeLeft = input.minutes
+  let moneyLeft = input.budgetAed
+  const filled = new Set<Pillar>()
+  const picked: CatalogueItem[] = []
+  const order: Pillar[] = input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
+  const allowed = (i: CatalogueItem) => (i.light ? i.energyFit.includes(input.energy) : !ctx.banned.has(i.id) && offered(i, input))
+  for (const p of order) {
+    if (filled.has(p)) continue
+    const pick = catalogue
+      .filter((i) => allowed(i) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q)) && i.durationMin <= timeLeft && i.costAed <= moneyLeft)
+      .sort(quickBetter(ctx))[0]
+    if (!pick) continue
+    picked.push(pick)
+    pick.pillars.forEach((q) => filled.add(q))
+    timeLeft -= pick.durationMin
+    moneyLeft -= pick.costAed
+  }
+  if (!picked.length) {
+    const quickest = catalogue.filter((i) => i.light && i.durationMin <= input.minutes).sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+    if (!quickest) throw new Error(`catalogue has nothing that fits ${input.minutes} minutes`)
+    picked.push(quickest)
+  }
+  return picked.sort((a, b) => PILLARS.indexOf(a.pillars[0]) - PILLARS.indexOf(b.pillars[0]))
+}
+
 /**
  * The new-for-you slot: a pick she has never been shown, or else one swapped in for a pick covering
  * the same Pillars that still fits. Tried in Pillar order, her weakest Pillar first on a leaning day.
@@ -515,10 +569,11 @@ const GOAL_LINE: Record<Goal, string> = {
   connect: 'Easy to do with a friend.', unwind: 'It helps you unwind.',
 }
 
-export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false): string {
+export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false): string {
   const parts: string[] = []
   if (fresh) parts.push('New for you.')
-  if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : 'A light version for today. It still counts.')
+  if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.${i.light ? ' It still counts.' : ''}`)
+  else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : 'A light version for today. It still counts.')
   else if (i.pillars.length > 1) parts.push(`Counts for ${i.pillars.map((p) => PILLAR_NAME[p]).join(' + ')}, and it saves time.`)
   else if (input.energy === 'low') parts.push('You said low energy, so this one is gentle.')
   else if (input.goal && i.goals.includes(input.goal)) parts.push(GOAL_LINE[input.goal])
@@ -566,7 +621,8 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
 
   const today = dubaiDate(now)
   const { catalogue, learnFrom, ever, ctx } = await context(store, member.id, input, today)
-  const fitted = fit(catalogue, ctx)
+  const quick = isQuick(catalogue, input)
+  const fitted = quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
   const lean = leaningPillar(learnFrom, today)
   const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean)
   const stored = await store.recordPlan({
@@ -576,7 +632,7 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
     checkIn: { energy: input.energy, time_min: input.minutes, budget_aed: input.budgetAed, goal: input.goal, city: 'dubai', area: input.area },
     suggestions: items.map((i) => ({
       catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: i.id === fresh,
-      reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh), engine_version: BESTIE_ENGINE_VERSION,
+      reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick), engine_version: BESTIE_ENGINE_VERSION,
     })),
   })
   return { outcome: 'planned', plan: view(stored, new Map(catalogue.map((i) => [i.id, i]))) }
@@ -612,7 +668,8 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const { catalogue, history, ctx } = await context(store, o.memberId, input, o.today)
   const byId = new Map(catalogue.map((i) => [i.id, i]))
   const old = byId.get(o.target.catalogue_item_id)
-  if (!old) return { options: [] as CatalogueItem[], input, byId }
+  const quick = isQuick(catalogue, input)
+  if (!old) return { options: [] as CatalogueItem[], input, byId, quick }
   const others = o.stored.suggestions.filter((s) => s.id !== o.target.id && IN_PLAN.includes(s.outcome)).map((s) => byId.get(s.catalogue_item_id)).filter(Boolean) as CatalogueItem[]
   const timeLeft = input.minutes - others.reduce((t, i) => t + i.durationMin, 0)
   const moneyLeft = input.budgetAed - others.reduce((t, i) => t + i.costAed, 0)
@@ -624,20 +681,20 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
     .filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i))
     .sort(better(ctx))
     .slice(0, 3 - withLight.length)
-  return { options: [...fuller, ...withLight], input, byId }
+  return { options: [...fuller, ...withLight], input, byId, quick }
 }
 
 /** Up to three things she could do instead. Looking records nothing. */
 export async function swapOptions(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<SwapOptionsOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input } = await alternatives(store, o)
+  const { options, input, quick } = await alternatives(store, o)
   const today = dubaiDate(now)
   return {
     outcome: 'options',
     options: options.map((i) => ({
       catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: i.durationMin, costAed: i.costAed,
-      light: i.light, outdoor: i.outdoor, why: why(i, input, today, false),
+      light: i.light, outdoor: i.outdoor, why: why(i, input, today, false, false, quick),
     })),
   }
 }
@@ -646,13 +703,13 @@ export async function swapOptions(store: BestieStore, user: { id: string }, sugg
 export async function swapSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, catalogueItemId: string, now: Date): Promise<ChangeOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, byId } = await alternatives(store, o)
+  const { options, input, byId, quick } = await alternatives(store, o)
   const pick = options.find((i) => i.id === catalogueItemId)
   if (!pick) return { outcome: 'notOffered' }
   const today = dubaiDate(now)
   const row = (i: CatalogueItem): NewSuggestion => ({
     catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: false,
-    reason: why(i, input, today, false), engine_version: BESTIE_ENGINE_VERSION,
+    reason: why(i, input, today, false, false, quick), engine_version: BESTIE_ENGINE_VERSION,
   })
   const stored = await store.recordSwap({
     memberId: o.memberId, planId: o.stored.plan.id, oldId: o.target.id, at: now.toISOString(),

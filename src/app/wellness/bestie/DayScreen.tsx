@@ -261,7 +261,7 @@ function DayView({ server }: { server?: ServerDayPlan }) {
           step={2}
           total={2}
           title="Almost there."
-          sub={`${plan.items.length} picks · ${describeTime(plan.minutes)}`}
+          sub={`${plan.items.length} ${plan.items.length === 1 ? 'pick' : 'picks'} · ${describeTime(plan.minutes)}`}
         />
         {chipRow(true)}
         <JoinGate />
