@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DUBAI_AREAS } from '../../wellness/content'
-import { ADD_COPY, areaOptions, intakeAnswer, liveMode, removedLine, routeWord, slugName, stateWord } from './intake'
+import { ADD_COPY, EMPTY_REVIEW, areaOptions, intakeAnswer, liveMode, placeSlugName, removedLine, routeWord, slugName, stateWord } from './intake'
 
 describe('removedLine', () => {
   it('says how many of the trusted places she took out', () => {
@@ -50,5 +50,24 @@ describe('words for the queue', () => {
     expect(routeWord('ren')).toBe('You')
     expect(routeWord('member')).toBe('A Member')
     expect(stateWord('queued')).toBe('Waiting for tomorrow morning')
+  })
+})
+
+describe('placeSlugName', () => {
+  const switches = [{ slug: 'massage', title: '60-minute massage' }, { slug: 'swim', title: null }]
+  it("names a went-in place's activity by its title, not its slug", () => {
+    expect(placeSlugName('massage', switches)).toBe('60-minute massage')
+  })
+  it('falls back to the slug when the switches have no title or are not loaded', () => {
+    expect(placeSlugName('swim', switches)).toBe('swim')
+    expect(placeSlugName('massage', null)).toBe('massage')
+    expect(placeSlugName('sauna', switches)).toBe('sauna')
+  })
+})
+
+describe('EMPTY_REVIEW', () => {
+  it('says the intake runs every morning, not on Saturday', () => {
+    expect(EMPTY_REVIEW).toBe('Nothing to review. Bestie looks for new places every morning.')
+    expect(EMPTY_REVIEW).not.toMatch(/saturday/i)
   })
 })
