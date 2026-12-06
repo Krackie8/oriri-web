@@ -1,3 +1,4 @@
+import { TIME_CHIPS } from './engine'
 import { describe, expect, it } from 'vitest'
 import { LOCALE } from './config'
 import {
@@ -118,8 +119,10 @@ describe('copy', () => {
       Unwind: 'An easy evening',
     })
   })
-  it('has a line under each time tile', () => {
-    expect(TIME_SUB).toEqual({ 30: 'A quick reset', 60: 'A little room', 120: 'A proper window', 240: 'Time for all four' })
+  it('has a line under each time tile, starting with a 15-minute pick-me-up', () => {
+    expect(TIME_SUB).toEqual({ 15: 'A pick-me-up', 30: 'A quick reset', 60: 'A little room', 120: 'A proper window', 240: 'Time for all four' })
+    expect(TIME_CHIPS.map((c) => c.label)).toEqual(['15 min', '30 min', '1 hr', '2 hrs', 'Half day'])
+    for (const c of TIME_CHIPS) expect(TIME_SUB[c.minutes], c.label).toBeTruthy()
   })
   it('dates the first step in Dubai time', () => {
     // 22:30 UTC on 1 Dec is already 2 Dec in Dubai

@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { Chip, Eyebrow, FooterBar, PillButton, ProgressBars, Screen, Tile, cx } from './kit';
+import { Chip, Eyebrow, FooterBar, PillButton, ProgressBars, Screen, Tile, cx, selectedClass } from './kit';
 import { ENERGIES, GOALS, TIME_CHIPS, describeTime, type Goal, type PlanInputs } from './engine';
 import { loadInputs, saveInputs } from './state';
 import { LOCALE, money } from './config';
@@ -34,6 +34,9 @@ const fieldCls =
   'h-14 w-full rounded-[16px] border border-wb-tile bg-wb-shell px-4 text-[16px] text-wb-ink outline-none transition-colors placeholder:text-wb-soft focus:border-wb-plum focus-visible:ring-2 focus-visible:ring-wb-plum';
 
 const labelCls = 'block text-[14px] text-wb-taupe';
+
+/** The time tiles sit three across, so they are a little tighter than the other tiles. */
+const timeTileCls = 'min-h-[88px] px-3! py-3.5! [&>span:first-child]:text-[15px]! [&>span+span]:text-[13px]! [&>span+span]:leading-snug';
 
 const backCls =
   '-ml-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
@@ -178,39 +181,51 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
 
         {step === 2 && (
           <>
-            <div className="mt-6 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Time">
+            {/* 3 x 2: five time tiles, and the sixth is her exact minutes, the same size as the rest. */}
+            <div className="mt-6 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Time">
               {TIME_CHIPS.map((c) => (
                 <Tile
                   key={c.label}
                   title={c.label}
                   sub={TIME_SUB[c.minutes]}
                   selected={!customMin && v.minutes === c.minutes}
+                  className={timeTileCls}
                   onClick={() => {
                     setCustomMin('');
                     set({ minutes: c.minutes });
                   }}
                 />
               ))}
+              <label
+                className={cx(
+                  'flex cursor-text flex-col rounded-[20px] border transition-all duration-300 focus-within:ring-2 focus-within:ring-wb-plum',
+                  timeTileCls,
+                  customMin ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
+                )}
+              >
+                <span className="block text-[15px] font-medium text-wb-ink">Your time</span>
+                <span className="mt-0.5 flex items-baseline gap-1 text-[13px] text-wb-soft">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={5}
+                    max={720}
+                    placeholder="Tap to type"
+                    aria-label="Exact minutes"
+                    value={customMin}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      setCustomMin(raw);
+                      const n = Number(raw);
+                      // Under 5 minutes is not a time yet, so Continue waits
+                      set({ minutes: n >= 5 ? Math.min(720, n) : 0 });
+                    }}
+                    className={cx(customMin ? "w-[3.2ch]" : "w-full", "min-w-0 appearance-none bg-transparent text-[15px] text-wb-ink outline-none placeholder:text-[13px] placeholder:text-wb-soft [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+                  />
+                  {customMin && <span aria-hidden>min</span>}
+                </span>
+              </label>
             </div>
-            <label className="mt-5 block">
-              <span className={labelCls}>Or exact minutes</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={5}
-                max={720}
-                placeholder="e.g. 45"
-                value={customMin}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
-                  setCustomMin(raw);
-                  const n = Number(raw);
-                  // Under 5 minutes is not a time yet, so Continue waits
-                  set({ minutes: n >= 5 ? Math.min(720, n) : 0 });
-                }}
-                className={cx(fieldCls, 'mt-2')}
-              />
-            </label>
             {v.minutes > 0 && (
               <p className="mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
                 {v.minutes < 30

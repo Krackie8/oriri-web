@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkIn, todayPlan, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan } from './bestie'
 import { sunsetAt } from './morning'
+import { QUICK_SEED } from './catalogueSeed'
 
 const MEMBER = { id: 'm1' }
 const NOV = new Date('2026-11-16T05:00:00Z') // 09:00 in Dubai, cool season
@@ -87,19 +88,32 @@ describe('A quick pick-me-up (under 30 minutes)', () => {
     expect(p.checkIn.minutes).toBe(5)
   })
 
-  it('does not hold time back for every Pillar, so a fuller pick can fill it', async () => {
+  it('fits a couple of quick things into 20 minutes, rather than one long one', async () => {
     const p = await plan(setup(), { energy: 'steady', minutes: 20, budgetAed: 0 })
-    expect(p.suggestions.some((s) => !s.light)).toBe(true)
+    expect(p.suggestions.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('leads with a friend when she picked Connect', async () => {
-    const p = await plan(setup(), { energy: 'low', minutes: 10, budgetAed: 0, goal: 'connect' })
-    expect(p.suggestions.map((s) => s.slug)).toContain('reachout')
+  it('reaches for the quick items: a short walk, a coffee, a call', async () => {
+    const quick = new Set(QUICK_SEED.map((i) => i.slug))
+    const p = await plan(setup(), { energy: 'low', minutes: 20, budgetAed: 0 })
+    expect(p.suggestions.some((s) => quick.has(s.slug))).toBe(true)
+    const connect = await plan(setup(), { energy: 'low', minutes: 10, budgetAed: 0, goal: 'connect' })
+    expect(connect.suggestions.map((s) => s.slug)).toContain('callfriend')
+  })
+
+  it('keeps the quick items out of plans of 30 minutes or more', async () => {
+    const quick = new Set(QUICK_SEED.map((i) => i.slug))
+    for (const energy of ['low', 'steady', 'high'])
+      for (const minutes of [30, 60, 120, 240])
+        for (const goal of [null, 'connect', 'unwind']) {
+          const p = await plan(setup(), { energy, minutes, budgetAed: 100, goal })
+          expect(p.suggestions.filter((s) => quick.has(s.slug)), `${energy}/${minutes}/${goal}`).toEqual([])
+        }
   })
 
   it('says it is a quick pick-me-up, not that she is short on time', async () => {
     const p = await plan(setup(), { energy: 'low', minutes: 15, budgetAed: 0 })
-    for (const s of p.suggestions) expect(s.why).not.toMatch(/short on time/i)
+    for (const s of p.suggestions) expect(s.why).not.toMatch(/short on time|still counts/i)
     expect(p.suggestions.some((s) => /pick-me-up/i.test(s.why))).toBe(true)
   })
 })

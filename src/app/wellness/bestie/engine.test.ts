@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlan, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
+import { buildPlan, presentOption, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
 
 // A fixed date keeps Dubai heat and sunset timing deterministic (January: not a hot month).
 const WINTER = new Date('2026-01-15T09:00:00+04:00')
@@ -139,5 +139,12 @@ describe('why lines and prices (DEC-026)', () => {
         }
     const p = plan({ budget: 500, minutes: 240 })
     expect(p.items.some((x) => x.reason.includes('Fits your budget.'))).toBe(true)
+  })
+})
+
+describe('presentOption', () => {
+  it('gives the quick Tea for Two item the episode links of Tea for Two', () => {
+    expect(presentOption('teafortwoclip', 'Dubai Marina')).toEqual(presentOption('teafortwo', 'Dubai Marina'))
+    expect(presentOption('teafortwoclip', 'Dubai Marina')?.links.length).toBeGreaterThan(0)
   })
 })
