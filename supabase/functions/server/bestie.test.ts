@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkIn, todayPlan, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan } from './bestie'
 import { sunsetAt } from './morning'
-import { QUICK_SEED } from './catalogueSeed'
+import { FIRST_SEED, QUICK_SEED } from './catalogueSeed'
 
 const MEMBER = { id: 'm1' }
 const NOV = new Date('2026-11-16T05:00:00Z') // 09:00 in Dubai, cool season
@@ -24,9 +24,9 @@ const fullMinutes = (p: DayPlan) => p.suggestions.reduce((t, s) => t + s.minutes
 const totalCost = (p: DayPlan) => p.suggestions.reduce((t, s) => t + s.costAed, 0)
 
 describe('A good day (Steady, 2 hours, AED 250)', () => {
-  it('covers all four Pillars once, fitting her time and budget together', async () => {
+  it('covers each Pillar at most once, fitting her time and budget together', async () => {
     const p = await plan(setup(), { energy: 'steady', minutes: 120, budgetAed: 250 })
-    expect(pillarsOf(p)).toEqual(['meal', 'meet_up', 'mindset', 'move'])
+    expect(new Set(pillarsOf(p)).size).toBe(pillarsOf(p).length)
     expect(fullMinutes(p)).toBeLessThanOrEqual(120)
     expect(totalCost(p)).toBeLessThanOrEqual(250)
     expect(p.suggestions.some((s) => !s.light && s.costAed > 0)).toBe(true) // her budget gets used
@@ -44,24 +44,21 @@ describe('A good day (Steady, 2 hours, AED 250)', () => {
       expect(s.engine_version).toBe(BESTIE_ENGINE_VERSION)
       expect(s.reason).toBeTruthy()
     }
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-4')
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-5')
   })
 })
 
 describe('Only 30 minutes (Low, 30 min, free)', () => {
-  it('still touches all four Pillars, with light versions for what does not fit', async () => {
-    const p = await plan(setup(), { energy: 'low', minutes: 30, budgetAed: 0 })
-    expect(pillarsOf(p)).toEqual(['meal', 'meet_up', 'mindset', 'move'])
+  it('fills what fits rather than forcing a light version into every Pillar', async () => {
+    const p = await plan(setup(), { energy: 'low', minutes: 30, budgetAed: 0, goal: 'unwind' })
     expect(fullMinutes(p)).toBeLessThanOrEqual(30)
     expect(totalCost(p)).toBe(0)
-    const meetUp = p.suggestions.find((s) => s.pillars.includes('meet_up'))!
-    expect(meetUp.light).toBe(true)
-    expect(meetUp.slug).toBe('reachout')
-    expect(meetUp.why).toMatch(/light version/i)
+    expect(p.suggestions.length).toBeLessThan(4)
+    expect(p.suggestions.map((s) => s.slug)).not.toContain('reachout')
   })
 
   it('says why a Suggestion is gentle when she is low on energy', async () => {
-    const p = await plan(setup(), { energy: 'low', minutes: 30, budgetAed: 0 })
+    const p = await plan(setup(), { energy: 'low', minutes: 60, budgetAed: 0, goal: 'unwind' })
     expect(p.suggestions.filter((s) => !s.light).some((s) => /low energy/i.test(s.why))).toBe(true)
   })
 })
@@ -118,21 +115,49 @@ describe('A quick pick-me-up (under 30 minutes)', () => {
   })
 })
 
-describe('fitting across energy x time x budget', () => {
+describe('fitting across energy x time x budget x goal', () => {
   const energies = ['low', 'steady', 'high']
   const times = [30, 60, 120, 240]
   const budgets = [0, 100, 250, 500]
-  it('never leaves a Pillar empty and never runs over her time or budget', async () => {
+  const goals = [null, 'recharge', 'focus', 'glow', 'connect', 'unwind']
+  it('is never empty, one pick a Pillar at most, and never runs over her time or budget', async () => {
     for (const energy of energies)
       for (const minutes of times)
-        for (const budgetAed of budgets) {
-          const p = await plan(setup(), { energy, minutes, budgetAed })
-          const label = `${energy}/${minutes}/${budgetAed}`
-          expect(pillarsOf(p), label).toEqual(['meal', 'meet_up', 'mindset', 'move'])
-          expect(fullMinutes(p), label).toBeLessThanOrEqual(minutes)
-          expect(totalCost(p), label).toBeLessThanOrEqual(budgetAed)
-          expect(p.suggestions.every((s) => s.energyFit.includes(energy as never)), label).toBe(true)
-        }
+        for (const budgetAed of budgets)
+          for (const goal of goals) {
+            const p = await plan(setup(), { energy, minutes, budgetAed, goal })
+            const label = `${energy}/${minutes}/${budgetAed}/${goal}`
+            expect(p.suggestions.length, label).toBeGreaterThan(0)
+            expect(new Set(pillarsOf(p)).size, label).toBe(pillarsOf(p).length)
+            expect(fullMinutes(p), label).toBeLessThanOrEqual(minutes)
+            expect(totalCost(p), label).toBeLessThanOrEqual(budgetAed)
+            expect(p.suggestions.every((s) => s.energyFit.includes(energy as never)), label).toBe(true)
+          }
+  })
+})
+
+describe('a Pillar only when something fits her (Ren, 12-07)', () => {
+  const goalsOf = new Map(FIRST_SEED.map((i) => [i.slug, i.goals as string[]]))
+
+  it('leaves out Meet up when nothing for Meet up fits her', async () => {
+    const p = await plan(setup(), { energy: 'low', minutes: 30, budgetAed: 0, goal: 'unwind' })
+    expect(pillarsOf(p)).not.toContain('meet_up')
+    expect(p.suggestions.map((s) => s.slug)).not.toContain('reachout')
+  })
+
+  it('offers a real Meet up, such as the Stepsisters meetup or a friend walk, to any goal', async () => {
+    // Low energy rules out the run club, so only the Connect-only items can fill Meet up.
+    const p = await plan(setup(), { energy: 'low', minutes: 120, budgetAed: 0, goal: 'unwind' })
+    expect(pillarsOf(p)).toContain('meet_up')
+    expect(p.suggestions.find((s) => s.pillars.includes('meet_up'))!.light).toBe(false)
+  })
+
+  it('a light version gets in only when it suits her goal', async () => {
+    for (const goal of ['recharge', 'focus', 'glow', 'connect', 'unwind'])
+      for (const minutes of [30, 60, 120]) {
+        const p = await plan(setup(), { energy: 'low', minutes, budgetAed: 0, goal })
+        for (const s of p.suggestions.filter((x) => x.light)) expect(goalsOf.get(s.slug), `${goal}/${minutes}/${s.slug}`).toContain(goal)
+      }
   })
 })
 
@@ -223,7 +248,8 @@ describe('the Check-in itself', () => {
 
 describe('the why line of a light version', () => {
   it('does not blame her time when she has plenty of it', async () => {
-    const p = await plan(setup(), { energy: 'low', minutes: 240, budgetAed: 0 })
+    // Low energy rules out the book, so the journal (light, and it suits Glow) wins Mindset on her goal.
+    const p = await plan(setup(), { energy: 'low', minutes: 240, budgetAed: 0, goal: 'glow' })
     const light = p.suggestions.find((s) => s.light)!
     expect(light).toBeTruthy()
     expect(light.why).not.toMatch(/short on time/i)
@@ -231,7 +257,8 @@ describe('the why line of a light version', () => {
   })
 
   it('names her time when time is what ran out', async () => {
-    const p = await plan(setup(), { energy: 'low', minutes: 30, budgetAed: 0 })
+    // Reformer takes 50 of her 60 minutes; the glow bowl would have suited her but needs 15.
+    const p = await plan(setup(), { energy: 'steady', minutes: 60, budgetAed: 250, goal: 'glow' })
     expect(p.suggestions.filter((s) => s.light).some((s) => /short on time/i.test(s.why))).toBe(true)
   })
 })

@@ -8,7 +8,7 @@ import { checkIn, swapOptions, skipSuggestion, leansWeakest, leaningPillar, crea
 const MEMBER = { id: 'm1' }
 const at = (date: string, hour = 5) => new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`)
 // Low energy keeps Move a single-Pillar item.
-const GOOD = { energy: 'low', minutes: 120, budgetAed: 250 }
+const GOOD = { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }
 
 type Consent = { granted: boolean; at: string }
 const setup = (consents: Consent[] = []) =>

@@ -82,6 +82,7 @@ const FINGERPRINTS: Record<string, string> = {
   'bestie-3': 'efee7833df06610d', // #74: why lines name the NOAA sunset for the day, not a month table
   // Why-text changed to hide prices (DEC-026, 2026-11-28); picks unchanged.
   'bestie-4': 'a1b3a3ab753514fb', // #102: learning needs the Consent; a fresh Member has no history, so her plans are unchanged
+  'bestie-5': 'c7fb589eee2a5e50', // DEC-051: a Pillar only when something fits her; her goal ranks first; no Connect-only gate
 
 }
 

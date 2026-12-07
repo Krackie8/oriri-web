@@ -11,7 +11,7 @@ const MEMBER = { id: 'm1' }
 const at = (date: string, hour = 5) => new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`)
 const NOV = at('2026-11-16')
 // Low energy keeps Move a single-Pillar item (a Steady plan fills Move with the run club).
-const GOOD = { energy: 'low', minutes: 120, budgetAed: 250 }
+const GOOD = { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }
 
 // m1 said yes to personalisation before these plans, so Bestie learns from her (#102: no yes, no learning).
 const setup = () => createMemoryBestieStore({
@@ -215,7 +215,7 @@ describe('new for you', () => {
 })
 
 describe('the engine version', () => {
-  it('is bestie-4: learning only with the personalisation Consent (#102)', () => {
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-4')
+  it('is bestie-5 (DEC-051): learning only with the personalisation Consent (#102)', () => {
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-5')
   })
 })

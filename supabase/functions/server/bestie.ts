@@ -34,7 +34,7 @@ import {
 export type { Energy, Goal, Pillar }
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-4'
+export const BESTIE_ENGINE_VERSION = 'bestie-5'
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
@@ -428,15 +428,15 @@ async function context(store: BestieStore, memberId: string, input: Input, today
 }
 
 /* ── Fitting ────────────────────────────────────────────────────────────── */
-/** Items whose only goal is Connect are offered only to a Member who picked Connect. */
-const offered = (i: CatalogueItem, input: Input) =>
-  i.energyFit.includes(input.energy) && !(i.goals.length === 1 && i.goals[0] === 'connect' && input.goal !== 'connect')
+/** Every item that fits her energy is offered, whatever her goal: Stepsisters is one activity among many (DEC-051). */
+const offered = (i: CatalogueItem, input: Input) => i.energyFit.includes(input.energy)
 
 const rank = (i: CatalogueItem, ctx: Ctx) => [
   ctx.hot && i.outdoor ? 0 : 1, // in the heat, indoor first
   ctx.weight(i), // what she has done, accepted or skipped lately
-  i.pillars.length, // two-Pillar items save time
-  ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0,
+  ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0, // her goal first (DEC-051)
+  i.pillars.length, // then two-Pillar items, which save time
+  i.light ? 0 : 1, // a fuller pick before a light version
   i.costAed, // she told us her budget: use it
   i.durationMin,
 ]
@@ -451,7 +451,11 @@ const lightFor = (catalogue: CatalogueItem[], p: Pillar, energy: Energy) =>
     .sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
 const samePillars = (a: CatalogueItem, b: CatalogueItem) => [...a.pillars].sort().join() === [...b.pillars].sort().join()
 
-/** The fitted items, and the light versions given because a fuller pick for that Pillar did not fit her time. */
+/**
+ * The fitted items, and the light versions given because a fuller pick for that Pillar did not fit her time.
+ * A Pillar is in the plan only when something fits her (DEC-051): a fuller pick, or a light version that
+ * suits her goal. Nothing is forced in, but the plan is never empty.
+ */
 function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; shortOnTime: Set<string> } {
   const { input } = ctx
   let timeLeft = input.minutes
@@ -460,30 +464,31 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   const picked: CatalogueItem[] = []
   const shortOnTime = new Set<string>()
   const order: Pillar[] = input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
-  // Time held back for the light versions of Pillars still open, so the whole plan fits.
-  const reserveAfter = (covers: Pillar[]) =>
-    PILLARS.filter((q) => !filled.has(q) && !covers.includes(q)).reduce((t, q) => t + (lightFor(catalogue, q, input.energy)?.durationMin ?? 0), 0)
+  const fuller = (i: CatalogueItem) => !i.light && !ctx.banned.has(i.id) && offered(i, input)
+  // The light versions only; the quick items stay in a pick-me-up (DEC-049).
+  const suitingLight = (i: CatalogueItem) => i.light && i.fallback && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
   for (const p of order) {
     if (filled.has(p)) continue
     const pick = catalogue
-      .filter((i) => !i.light && !ctx.banned.has(i.id) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q)) && offered(i, input)
-        && i.durationMin + reserveAfter(i.pillars) <= timeLeft && i.costAed <= moneyLeft)
+      .filter((i) => (fuller(i) || suitingLight(i)) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q))
+        && i.durationMin <= timeLeft && i.costAed <= moneyLeft)
       .sort(better(ctx))[0]
     if (!pick) continue
+    // "Short on time" only when a fuller pick she would have got fitted her budget but not her time.
+    const beats = better(ctx)
+    if (pick.light && catalogue.some((i) => fuller(i) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q))
+      && i.costAed <= moneyLeft && i.durationMin > timeLeft && beats(i, pick) < 0)) shortOnTime.add(pick.id)
     picked.push(pick)
     pick.pillars.forEach((q) => filled.add(q))
     timeLeft -= pick.durationMin
     moneyLeft -= pick.costAed
   }
-  for (const p of PILLARS) {
-    if (filled.has(p)) continue
-    const fallback = lightFor(catalogue, p, input.energy)
-    if (!fallback) throw new Error(`catalogue has no light fallback for ${p}`)
-    const fullerButTooLong = catalogue.some((i) => !i.light && !ctx.banned.has(i.id) && i.pillars.includes(p) && offered(i, input) && i.costAed <= moneyLeft)
-    if (fullerButTooLong) shortOnTime.add(fallback.id)
-    picked.push(fallback)
-    filled.add(p)
-    timeLeft -= fallback.durationMin
+  if (!picked.length) {
+    const quickest = catalogue
+      .filter((i) => i.light && offered(i, input) && i.durationMin <= input.minutes)
+      .sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+    if (!quickest) throw new Error(`catalogue has nothing that fits ${input.minutes} minutes`)
+    picked.push(quickest)
   }
   return { items: picked.sort((a, b) => PILLARS.indexOf(a.pillars[0]) - PILLARS.indexOf(b.pillars[0])), shortOnTime }
 }
