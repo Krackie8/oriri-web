@@ -7,8 +7,9 @@ import { checkIn, complete, undoCompletion, profile, createMemoryBestieStore, cr
 const MEMBER = { id: 'm1' }
 const dubai = (hhmm: string, date = '2026-11-20') => new Date(`${date}T${hhmm}:00+04:00`)
 const plus = (d: Date, minutes: number) => new Date(d.getTime() + minutes * 60_000)
-const GOOD = { energy: 'low', minutes: 120, budgetAed: 250 }
-const LOW30 = { energy: 'low', minutes: 30, budgetAed: 0 }
+const GOOD = { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }
+// A free, gentle day: a walk, a glow bowl and Tea for Two (DEC-051 leaves out what does not fit).
+const LOW60 = { energy: 'low', minutes: 60, budgetAed: 0, goal: 'unwind' }
 
 const setup = () => ({
   store: createMemoryBestieStore({ members: [{ id: 'm1', home_area: 'Dubai Marina' }] }),
@@ -40,17 +41,18 @@ describe('a Completion earns points in the ledger', () => {
       expect.objectContaining({ member_id: 'm1', pillar: 'move', amount: move.light ? 5 : 10, reason: 'completion' }),
     ])
 
-    const light = await plan(store, LOW30, dubai('12:00'))
-    const lightMove = light.suggestions.find((s) => s.light)!
-    await done(store, lightMove, plus(dubai('12:00'), 30))
-    const lc = completionOf(store, lightMove.id)
-    expect(store.points.filter((x) => x.completion_id === lc.id).map((x) => x.amount)).toEqual(lightMove.pillars.map(() => 5))
+    // Low energy and Glow: the five-minute journal (a light version that suits Glow) gets her Mindset.
+    const light = await plan(store, { energy: 'low', minutes: 240, budgetAed: 0, goal: 'glow' }, dubai('12:00'))
+    const lightPick = light.suggestions.find((s) => s.light)!
+    await done(store, lightPick, plus(dubai('12:00'), 30))
+    const lc = completionOf(store, lightPick.id)
+    expect(store.points.filter((x) => x.completion_id === lc.id).map((x) => x.amount)).toEqual(lightPick.pillars.map(() => 5))
   })
 
   it('a flagged burst still earns its points (DEC-003)', async () => {
     const { store } = setup()
     const t = dubai('09:00')
-    const p = await plan(store, LOW30, t)
+    const p = await plan(store, LOW60, t)
     for (const s of p.suggestions) await done(store, s, plus(t, 31))
     expect(store.completions.some((c) => c.flagged)).toBe(true)
     for (const c of store.completions) expect(store.points.some((x) => x.completion_id === c.id)).toBe(true)
