@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE_SEED, QUICK_SEED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
+import { CATALOGUE_SEED, QUICK_SEED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
 import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, PILLARS } from './bestie'
 import { OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
 
@@ -83,6 +83,7 @@ const FINGERPRINTS: Record<string, string> = {
   // Why-text changed to hide prices (DEC-026, 2026-11-28); picks unchanged.
   'bestie-4': 'a1b3a3ab753514fb', // #102: learning needs the Consent; a fresh Member has no history, so her plans are unchanged
   'bestie-5': 'c7fb589eee2a5e50', // DEC-051: a Pillar only when something fits her; her goal ranks first; no Connect-only gate
+  'bestie-6': '9ce264352097a22e', // DEC-052: the Stepsisters meetup is retired; the reach-out names a friend
 
 }
 
@@ -101,5 +102,20 @@ describe('the engine version', () => {
             }
     const hash = createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)
     expect(hash, `fitting changed: bump BESTIE_ENGINE_VERSION and add its fingerprint`).toBe(FINGERPRINTS[BESTIE_ENGINE_VERSION])
+  })
+})
+
+describe('DEC-052: friend, not Stepsister', () => {
+  const sql = readFileSync('supabase/migrations/20261208000100_bestie_friend_not_stepsister.sql', 'utf8')
+  it('the migration retires and retitles exactly what the code does', () => {
+    for (const slug of RETIRED_SLUGS) expect(sql).toContain(`where slug = '${slug}' and retired_at is null`)
+    for (const [slug, title] of Object.entries(RETITLED)) {
+      expect(sql).toContain(`set title = $t$${title}$t$`)
+      expect(sql).toContain(`where slug = '${slug}' and title =`)
+    }
+    expect(sql.match(/where slug = '/g)).toHaveLength(RETIRED_SLUGS.length + Object.keys(RETITLED).length)
+  })
+  it('no live Catalogue title names a Stepsister', () => {
+    expect(CATALOGUE_SEED.filter((i) => /stepsister/i.test(i.title)).map((i) => i.slug)).toEqual([])
   })
 })

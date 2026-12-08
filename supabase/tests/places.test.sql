@@ -72,7 +72,11 @@ insert into bestie.catalogue_items (title, pillars, kind, status) values ('Pendi
 insert into bestie.catalogue_items (title, pillars, kind, ends_on) values ('Ended yesterday', '{mindset}', 'class', (now() at time zone 'Asia/Dubai')::date - 1);
 insert into bestie.catalogue_items (title, pillars, kind, ends_on) values ('Ends today', '{mindset}', 'class', (now() at time zone 'Asia/Dubai')::date);
 select pg_temp.check((select count(*) from bestie.catalogue_items where slug is not null and city = 'dubai' and retired_at is null and status = 'approved'
-  and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date)) = 35, 'the store read returns the 35 seed rows (29 first, 6 quick)');
+  and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date)) = 34, 'the store read returns the 34 live seed rows (29 first, 6 quick, less the retired Stepsisters meetup)');
+-- DEC-052: Bestie never suggests Stepsisters.
+select pg_temp.check((select retired_at is not null from bestie.catalogue_items where slug = 'stepsisters'), 'the Stepsisters meetup is retired (DEC-052)');
+select pg_temp.check((select title from bestie.catalogue_items where slug = 'reachout') = $t$Message a friend you haven't seen in a while$t$, 'the reach-out names a friend (DEC-052)');
+select pg_temp.check(not exists (select 1 from bestie.daily_lines where body ilike '%stepsister%'), 'no daily line names a Stepsister (DEC-052)');
 select pg_temp.check(not exists (select 1 from bestie.catalogue_items where city = 'dubai' and retired_at is null and status = 'approved'
   and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date) and title in ('Pending thing', 'Ended yesterday')), 'the store read excludes a pending row and an ended one');
 select pg_temp.check(exists (select 1 from bestie.catalogue_items where city = 'dubai' and retired_at is null and status = 'approved'

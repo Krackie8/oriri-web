@@ -13,7 +13,7 @@ const PLAN: { pillar: PillarKey; label: string; title: string; minutes: number; 
   { pillar: 'move', label: 'Move', title: 'Reformer Pilates', minutes: 50, done: true },
   { pillar: 'meal', label: 'Meal', title: 'Matcha & oats', minutes: 15, done: true },
   { pillar: 'mindset', label: 'Mindset', title: 'Tea for Two', minutes: 20 },
-  { pillar: 'meetup', label: 'Meet up', title: 'Stepsisters walk', minutes: 35 },
+  { pillar: 'meetup', label: 'Meet up', title: 'Walk-and-talk with a friend', minutes: 35 },
 ];
 const DONE = PLAN.filter((p) => p.done).length;
 
@@ -88,7 +88,7 @@ const CALLOUTS = [
   'Check in with your energy, time and budget. Bestie plans the rest.',
   'Move, Meal, Mindset and Meet up picks, each linked to book, cook or listen.',
   'Tick things off and watch your week build.',
-  'Meet up picks bring you to Stepsisters walks and events.',
+  'Meet up picks make time for the people who matter.',
 ];
 
 export default function PhoneShowcase() {

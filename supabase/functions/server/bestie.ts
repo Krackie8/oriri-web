@@ -34,7 +34,7 @@ import {
 export type { Energy, Goal, Pillar }
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-5'
+export const BESTIE_ENGINE_VERSION = 'bestie-6'
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
@@ -86,7 +86,7 @@ export interface StoredPlan {
   checkIn: CheckInRow
   suggestions: SuggestionRow[]
   /** The live (not undone) Completions of this plan's Suggestions. */
-  completions: { id: string; suggestion_id: string; completed_at: string }[]
+  completions: { id: string; suggestion_id: string; completed_at: string; reflection: string | null }[]
 }
 
 export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at'>
@@ -203,6 +203,11 @@ export interface BestieStore {
    * per award (reason 'undo'). False if it was not live.
    */
   undoCompletion(memberId: string, completionId: string, at: string): Promise<boolean>
+  /**
+   * In one transaction: set the Reflection of her live Completion that has none yet, mark its Proof a
+   * Reflection, and write the ledger rows it now earns (DEC-052). False if it was not live or already had one.
+   */
+  addReflection(memberId: string, completionId: string, reflection: string, points: { pillar: Pillar; amount: number }[], at: string): Promise<boolean>
   /** Her per-Pillar sums from ledger rows created before `before`, and her member_levels rows reached before it (all, when null). */
   progressInputs(memberId: string, before: string | null): Promise<ProgressInputs>
   /**
@@ -254,8 +259,8 @@ export interface SuggestionView {
   newForYou: boolean
   /** When the time gate opens: she can complete it from then on. */
   readyAt: string
-  /** Her live Completion of it, or null. */
-  done: { completionId: string; at: string } | null
+  /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
+  done: { completionId: string; at: string; reflection: string | null } | null
 }
 
 export interface DayPlan {
@@ -324,6 +329,12 @@ export type CompleteOutcome =
   | { outcome: 'mealCapped'; mealtime: Mealtime }
   | { outcome: 'reachOutCapped' }
 export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress } | { outcome: 'notJoined' } | { outcome: 'notFound' }
+export type ReflectOutcome =
+  | { outcome: 'planned'; plan: DayPlan; progress: Progress }
+  | { outcome: 'notJoined' }
+  | { outcome: 'notFound' }
+  | { outcome: 'reflectionNeeded' }
+  | { outcome: 'reflectionTooLong' }
 export type PhotoOutcome = { outcome: 'saved' } | { outcome: 'deleted' } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notJpeg' } | { outcome: 'tooLarge' }
 export interface JournalEntry {
   completionId: string
@@ -601,7 +612,14 @@ const OPEN: Outcome[] = ['shown', 'accepted']
 
 function view(stored: StoredPlan, byId: Map<string, CatalogueItem>): DayPlan {
   const c = stored.checkIn
-  const live = stored.suggestions.filter((s) => IN_PLAN.includes(s.outcome))
+  // A Suggestion whose item was retired since (DEC-052 retired the Stepsisters meetup) drops out of the view
+  // instead of failing the whole plan.
+  const live = stored.suggestions.filter((s) => {
+    if (!IN_PLAN.includes(s.outcome)) return false
+    if (byId.has(s.catalogue_item_id)) return true
+    console.log(`bestie: suggestion ${s.id} points at a retired or missing catalogue item; left out of the plan`)
+    return false
+  })
   const doneBy = new Map(stored.completions.map((x) => [x.suggestion_id, x]))
   return {
     id: stored.plan.id,
@@ -609,13 +627,12 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>): DayPlan {
     engineVersion: live[0]?.engine_version ?? BESTIE_ENGINE_VERSION,
     checkIn: { energy: c.energy, minutes: c.time_min, budgetAed: c.budget_aed, goal: c.goal, area: c.area },
     suggestions: live.map((s) => {
-      const i = byId.get(s.catalogue_item_id)
-      if (!i) throw new Error(`suggestion ${s.id} points at a missing catalogue item`)
+      const i = byId.get(s.catalogue_item_id)!
       return {
         id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: i.durationMin, costAed: i.costAed,
         light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you,
         readyAt: gateOpensAt(s.created_at, i.durationMin).toISOString(),
-        done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at } : null,
+        done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
       }
     }),
   }
@@ -755,7 +772,8 @@ const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveComplet
 /**
  * She marks one of today's Suggestions done. Only her own, open Suggestions from today's active plan;
  * only once its duration could have passed since she was shown it; one Meal per mealtime and one
- * reach-out a day; a Mindset needs a Reflection. A burst she could not have kept up is flagged
+ * reach-out a day. A Mindset needs no Reflection (DEC-052): a plain tick is done but earns no points, and her
+ * thought, now or later the same day (`reflect`), earns them. A burst she could not have kept up is flagged
  * quietly: it changes nothing she sees.
  *
  * The caps are read before the write. Two Meal (or reach-out) Suggestions are never open at once,
@@ -775,13 +793,15 @@ export async function complete(store: BestieStore, user: { id: string }, suggest
   const readyAt = gateOpensAt(target.suggestion.created_at, item.durationMin)
   if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
 
-  const kind = proofKindOf(item)
+  let kind = proofKindOf(item)
   let reflection: string | null = null
   if (kind === 'reflection') {
-    reflection = typeof proof.reflection === 'string' ? proof.reflection.trim() : ''
-    if (!reflection) return { outcome: 'reflectionNeeded' }
-    if (reflection.length > MAX_REFLECTION) return { outcome: 'reflectionTooLong' }
+    reflection = typeof proof.reflection === 'string' ? proof.reflection.trim() || null : null
+    if (reflection && reflection.length > MAX_REFLECTION) return { outcome: 'reflectionTooLong' }
+    if (!reflection) kind = 'tick'
   }
+  // A Mindset ticked without a thought is a completion record only: no points until she writes one.
+  const points = item.pillars.includes('mindset') && !reflection ? [] : pointsFor(item, kind)
 
   const { from, to } = dubaiDayBounds(now)
   const today = await store.liveCompletionsBetween(member.id, from, to)
@@ -800,7 +820,7 @@ export async function complete(store: BestieStore, user: { id: string }, suggest
   const id = await store.recordCompletion({
     memberId: member.id, suggestionId, proofKind: kind, reflection, at: now.toISOString(),
     flagNew: flags.includes(NEW), flagIds: flags.filter((f) => f !== NEW), flagReason: 'too_fast',
-    points: pointsFor(item, kind),
+    points,
   })
   if (!id) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
@@ -918,6 +938,26 @@ export async function undoCompletion(store: BestieStore, photos: PhotoStore, use
   return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
 }
 
+/**
+ * Her thought on a Mindset she ticked today without one (DEC-052). It is saved to the Completion and
+ * earns the points a Reflection earns. Only once, and only on the day she ticked it.
+ */
+export async function reflect(store: BestieStore, user: { id: string }, completionId: string, text: unknown, now: Date): Promise<ReflectOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const reflection = typeof text === 'string' ? text.trim() : ''
+  if (!reflection) return { outcome: 'reflectionNeeded' }
+  if (reflection.length > MAX_REFLECTION) return { outcome: 'reflectionTooLong' }
+  const c = await todaysCompletion(store, member.id, completionId, now)
+  if (!c || c.reflection) return { outcome: 'notFound' }
+  const item = (await store.catalogue('dubai')).find((i) => i.id === c.catalogue_item_id)
+  if (!item || !item.pillars.includes('mindset')) return { outcome: 'notFound' }
+  if (!(await store.addReflection(member.id, c.id, reflection, pointsFor(item, 'reflection'), now.toISOString()))) return { outcome: 'notFound' }
+  const progress = await settle(store, member.id, now)
+  const plan = await todayPlan(store, user, now)
+  return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
+}
+
 /** An optional photo for one of her Completions: JPEG only, every metadata segment removed, private. */
 export async function attachPhoto(store: BestieStore, photos: PhotoStore, user: { id: string }, completionId: string, bytes: Uint8Array): Promise<PhotoOutcome> {
   const member = await store.getMember(user.id)
@@ -1015,7 +1055,7 @@ export function createMemoryBestieStore(opts: {
     suggestions: suggestions.filter((s) => s.day_plan_id === plan.id),
     completions: completions
       .filter((c) => !c.undone_at && suggestions.some((s) => s.id === c.suggestion_id && s.day_plan_id === plan.id))
-      .map((c) => ({ id: c.id, suggestion_id: c.suggestion_id, completed_at: c.completed_at })),
+      .map((c) => ({ id: c.id, suggestion_id: c.suggestion_id, completed_at: c.completed_at, reflection: c.reflection })),
   })
   const store: BestieStore & {
     checkIns: typeof checkIns; plans: typeof plans; suggestions: typeof suggestions; completions: typeof completions
@@ -1126,6 +1166,14 @@ export function createMemoryBestieStore(opts: {
         points.push({ ...x, id: ++rowId, amount: -x.amount, reason: 'undo', created_at: at })
       const s = suggestions.find((x) => x.id === c.suggestion_id && x.outcome === 'completed')
       if (s) s.outcome = plans.find((p) => p.id === s.day_plan_id)!.status === 'active' ? 'shown' : 'replaced'
+      return true
+    },
+    async addReflection(memberId, completionId, reflection, award, at) {
+      const c = completions.find((x) => x.id === completionId && x.member_id === memberId && !x.undone_at && !x.reflection)
+      if (!c) return false
+      c.reflection = reflection
+      c.proof_kind = 'reflection'
+      for (const x of award) points.push({ id: ++rowId, member_id: memberId, pillar: x.pillar, amount: x.amount, reason: 'completion', completion_id: c.id, created_at: at })
       return true
     },
     async setPhoto(memberId, completionId, path) {

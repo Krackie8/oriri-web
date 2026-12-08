@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlan, presentOption, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
+import { OPTION_KEYS, buildPlan, presentOption, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
 
 // A fixed date keeps Dubai heat and sunset timing deterministic (January: not a hot month).
 const WINTER = new Date('2026-01-15T09:00:00+04:00')
@@ -119,9 +119,17 @@ describe('swapItem', () => {
   it('returns null when nothing else fits', () => {
     const inputs: PlanInputs = { ...base, minutes: 240, goals: ['Connect'] }
     const before = buildPlan(inputs, WINTER)
-    // Stepsisters is the only Meet up, so there is nothing to swap it for.
-    expect(before.items.map((x) => x.id)).toContain('stepsisters')
-    expect(swapItem(inputs, before, 'stepsisters', [], WINTER)).toBeNull()
+    const move = before.items.find((x) => x.pillar === 'move')!
+    // She has passed on every other option, so there is nothing to swap it for.
+    expect(swapItem(inputs, before, move.id, OPTION_KEYS, WINTER)).toBeNull()
+  })
+
+  it('never suggests Stepsisters (DEC-052)', () => {
+    for (const goals of [['Connect'], ['Unwind'], []] as PlanInputs['goals'][])
+      for (const minutes of [30, 60, 120, 240, 360]) {
+        const p = buildPlan({ ...base, minutes, goals }, WINTER)
+        expect(p.items.map((x) => `${x.id} ${x.title} ${x.venue}`).join(' ')).not.toMatch(/stepsister/i)
+      }
   })
 
   it('returns null for an id that is not in the plan', () => {
