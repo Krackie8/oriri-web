@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  checkIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete, undoCompletion, attachPhoto, deletePhoto, journal,
+  checkIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete, reflect, undoCompletion, attachPhoto, deletePhoto, journal,
   personalWeight, createMemoryBestieStore, createMemoryPhotoStore, MAX_PHOTO_BYTES, type DayPlan, type SuggestionView,
 } from './bestie'
 
@@ -99,18 +99,65 @@ describe('the time gate', () => {
   })
 })
 
-describe('a Mindset Completion needs a Reflection', () => {
-  it('asks for one line, keeps it, and refuses more than 280 characters', async () => {
+describe('a Mindset: a plain tick is done, a thought earns the points (DEC-052)', () => {
+  const pointsOf = (store: Store, suggestionId: string) => {
+    const c = completionOf(store, suggestionId)
+    return store.points.filter((x) => x.completion_id === c.id).reduce((t, x) => t + x.amount, 0)
+  }
+
+  it('a tick with no thought is a Completion with no points', async () => {
     const { store } = setup()
     const t = dubai('09:00')
-    const p = await plan(store, LOW60, t)
-    const mindset = of(p, 'mindset')
+    const mindset = of(await plan(store, LOW60, t), 'mindset')
     const later = plus(t, 30)
-    expect((await complete(store, MEMBER, mindset.id, {}, later)).outcome).toBe('reflectionNeeded')
-    expect((await complete(store, MEMBER, mindset.id, { reflection: '   ' }, later)).outcome).toBe('reflectionNeeded')
+    expect((await complete(store, MEMBER, mindset.id, { reflection: '   ' }, later)).outcome).toBe('planned')
+    expect(completionOf(store, mindset.id)).toMatchObject({ proof_kind: 'tick', reflection: null })
+    expect(pointsOf(store, mindset.id)).toBe(0)
+    const p = await todayPlan(store, MEMBER, later)
+    expect(p && of(p, 'mindset').done).toMatchObject({ reflection: null })
+  })
+
+  it('a thought when ticking is kept and earns the points; more than 280 characters is refused', async () => {
+    const { store } = setup()
+    const t = dubai('09:00')
+    const mindset = of(await plan(store, LOW60, t), 'mindset')
+    const later = plus(t, 30)
     expect((await complete(store, MEMBER, mindset.id, { reflection: 'x'.repeat(281) }, later)).outcome).toBe('reflectionTooLong')
     await done(store, mindset.id, later, '  Rest is part of it  ')
     expect(completionOf(store, mindset.id)).toMatchObject({ proof_kind: 'reflection', reflection: 'Rest is part of it' })
+    expect(pointsOf(store, mindset.id)).toBeGreaterThan(0)
+  })
+
+  it('a thought added later the same day earns the points once, and an undo takes them back', async () => {
+    const { store } = setup()
+    const t = dubai('09:00')
+    const mindset = of(await plan(store, LOW60, t), 'mindset')
+    await done(store, mindset.id, plus(t, 30))
+    const id = completionOf(store, mindset.id).id
+    const evening = dubai('20:00')
+    expect((await reflect(store, MEMBER, id, '  ', evening)).outcome).toBe('reflectionNeeded')
+    expect((await reflect(store, MEMBER, id, 'x'.repeat(281), evening)).outcome).toBe('reflectionTooLong')
+    expect((await reflect(store, OTHER, id, 'Not mine', evening)).outcome).not.toBe('planned')
+    const r = await reflect(store, MEMBER, id, ' Slept on it ', evening)
+    expect(r.outcome).toBe('planned')
+    if (r.outcome === 'planned') expect(of(r.plan, 'mindset').done).toMatchObject({ reflection: 'Slept on it' })
+    expect(completionOf(store, mindset.id)).toMatchObject({ proof_kind: 'reflection', reflection: 'Slept on it' })
+    const earned = pointsOf(store, mindset.id)
+    expect(earned).toBeGreaterThan(0)
+    expect((await reflect(store, MEMBER, id, 'Again', evening)).outcome).toBe('notFound')
+    expect(pointsOf(store, mindset.id)).toBe(earned)
+    await undoCompletion(store, createMemoryPhotoStore(), MEMBER, id, evening)
+    expect(store.points.filter((x) => x.completion_id === id).reduce((n, x) => n + x.amount, 0)).toBe(0)
+  })
+
+  it('a thought cannot be added the next day, or to a Move', async () => {
+    const { store } = setup()
+    const t = dubai('09:00')
+    const p = await plan(store, LOW60, t)
+    await done(store, of(p, 'mindset').id, plus(t, 30))
+    await done(store, of(p, 'move').id, plus(t, 30))
+    expect((await reflect(store, MEMBER, completionOf(store, of(p, 'mindset').id).id, 'Late', dubai('08:00', '2026-11-21'))).outcome).toBe('notFound')
+    expect((await reflect(store, MEMBER, completionOf(store, of(p, 'move').id).id, 'Nice run', plus(t, 40))).outcome).toBe('notFound')
   })
 
   it('records a plain tick for Move and Meal, ignoring any text', async () => {

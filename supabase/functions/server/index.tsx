@@ -12,7 +12,7 @@ import { inviteOf, resetInvite, type InviteStore } from './invites.ts'
 import { startReminders, stopReminders, type ReminderStore } from './reminders.ts'
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, undoCompletion, attachPhoto,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, reflect as bestieReflect, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8250,7 +8250,7 @@ const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
            to_json(created_at) #>> '{}' as created_at
     from bestie.suggestions where day_plan_id = ${plan.id} order by pillar, created_at, id`;
   const completions = await tx`
-    select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at
+    select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at, c.reflection
     from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
     where s.day_plan_id = ${plan.id} and c.undone_at is null`;
   return { plan, checkIn, suggestions, completions } as StoredPlan;
@@ -8460,6 +8460,24 @@ const postgresBestieStore: BestieStore = {
         insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
         select member_id, pillar, -amount, 'undo', completion_id, ${at} from bestie.points
         where completion_id = ${completionId} and member_id = ${memberId} and reason = 'completion'`;
+      return true;
+    });
+  },
+  async addReflection(memberId, completionId, reflection, award, at) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      const [c] = await tx`
+        update bestie.completions set reflection = ${reflection}, proof_kind = 'reflection'
+        where id = ${completionId} and member_id = ${memberId} and undone_at is null and reflection is null
+        returning id`;
+      if (!c) return false;
+      if (award.length) {
+        await tx`
+          insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
+          select ${memberId}, p.pillar::bestie.pillar, p.amount, 'completion', ${c.id}, ${at}
+          from jsonb_to_recordset(${tx.json(award)}::jsonb) as p(pillar text, amount int)`;
+      }
       return true;
     });
   },
@@ -8699,6 +8717,25 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/complete', async (c) => {
     return completeReply(c, r);
   } catch (e) {
     console.log(`bestie/complete failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+// DEC-052: her thought on a Mindset she ticked today without one. It earns that Mindset's points.
+app.post('/make-server-a278ea32/bestie/completions/:id/reflection', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const r = UUID.test(id) ? await bestieReflect(postgresBestieStore, { id: user.id }, id, body.reflection, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, progress: r.progress });
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
+    if (r.outcome === 'reflectionNeeded') return c.json({ success: false, reason: 'reflectionNeeded', error: 'Write one line: what stayed with you?' }, 400);
+    if (r.outcome === 'reflectionTooLong') return c.json({ success: false, reason: 'reflectionTooLong', error: 'Keep it to one line (280 characters).' }, 400);
+    return c.json({ success: false, error: 'A thought can be added once, on the day you ticked it.' }, 404);
+  } catch (e) {
+    console.log(`bestie/reflection failed: ${e}`);
     return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
   }
 });

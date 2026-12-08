@@ -36,7 +36,8 @@ export interface Suggestion {
   /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
   readyAt?: string
   /** Her Completion of it, or null. */
-  done?: { completionId: string; at: string } | null
+  /** `reflection`: her thought, when she wrote one (DEC-052). A function from before DEC-052 does not send it. */
+  done?: { completionId: string; at: string; reflection?: string | null } | null
 }
 
 /** One of up to three things she could swap to: a Catalogue item, not yet a Suggestion. */
@@ -189,7 +190,7 @@ export function createBestie(core: Core) {
       return changeError(r)
     },
 
-    /** She ticks a Suggestion off (#72). A Mindset needs her one-line Reflection. */
+    /** She ticks a Suggestion off (#72). A Mindset may carry her thought, which earns its points (DEC-052). */
     async complete(suggestionId: string, reflection?: string): Promise<Result<CompleteOutcome>> {
       const r = await core.request<{ plan: DayPlan; progress?: Progress }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/complete`,
         { body: reflection === undefined ? {} : { reflection } })
@@ -198,6 +199,15 @@ export function createBestie(core: Core) {
       if ((r.error.status === 400 || r.error.status === 409) && d.reason) {
         return { ok: true, data: { outcome: 'refused', reason: d.reason, message: r.error.message, ...(d.readyAt ? { readyAt: d.readyAt } : {}) } }
       }
+      return changeError(r)
+    },
+
+    /** Her thought on a Mindset she ticked today without one (DEC-052). It earns that Mindset's points. */
+    async reflect(completionId: string, reflection: string): Promise<Result<CompleteOutcome>> {
+      const r = await core.request<{ plan: DayPlan; progress?: Progress }>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/reflection`, { body: { reflection } })
+      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, progress: r.data.progress ?? NO_PROGRESS } }
+      const d = (r.error.details ?? {}) as { reason?: RefusalReason }
+      if (r.error.status === 400 && d.reason) return { ok: true, data: { outcome: 'refused', reason: d.reason, message: r.error.message } }
       return changeError(r)
     },
 

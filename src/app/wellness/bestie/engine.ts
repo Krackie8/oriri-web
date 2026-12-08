@@ -5,7 +5,6 @@
  */
 import { links, money } from './config';
 import { pickVenue } from './venues';
-import { MEETUPS_PATH } from './meetupLinks';
 
 export type Energy = 'Low' | 'Steady' | 'High';
 export type Goal = 'Recharge' | 'Focus' | 'Glow' | 'Connect' | 'Unwind';
@@ -53,7 +52,7 @@ export interface PlanItem {
   /** Best time of day, e.g. "Go after 6pm, when it cools down". */
   timing?: string;
   /** A Member's Suggestion from Bestie (#72): when she can tick it, whether it needs a Reflection, her Completion. */
-  proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string } | null };
+  proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string; reflection?: string | null } | null };
 }
 
 /**
@@ -120,7 +119,7 @@ const OPTIONS: Option[] = [
   // Treats
   { key: 'manipedi', kind: 'treat', title: 'Mani-pedi', place: (a) => `Nail spa ${near(a)}`, range: [150, 250], min: 60, max: 75, needs: 180, fit: { Low: 4, Steady: 3, High: 3 }, goals: ['Glow', 'Unwind', 'Connect'], search: 'nail spa' },
   { key: 'bookshop', kind: 'treat', title: 'Browse a bookshop, bring one home', place: (a) => `Bookshop ${near(a)}`, range: [40, 70], min: 30, max: 45, needs: 120, fit: { Low: 3, Steady: 3, High: 2 }, goals: ['Focus', 'Unwind', 'Glow'], search: 'bookshop' },
-  { key: 'friendwalk', kind: 'treat', title: 'Walk-and-talk with a friend', place: (a) => `Beach path or park ${near(a)}`, min: 30, max: 45, needs: 120, fit: { Low: 2, Steady: 3, High: 3 }, goals: ['Connect'], requires: 'Connect', search: 'beach walk park', outdoor: true },
+  { key: 'friendwalk', kind: 'meetup', title: 'Walk-and-talk with a friend', place: (a) => `Beach path or park ${near(a)}`, min: 30, max: 45, needs: 120, fit: { Low: 2, Steady: 3, High: 3 }, goals: ['Connect'], requires: 'Connect', search: 'beach walk park', outdoor: true },
 
   // Meal
   { key: 'fridge', kind: 'meal', title: '10-minute veggie omelette', place: home('Recipe · from your fridge'), min: 10, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Recharge', 'Focus'],
@@ -158,9 +157,7 @@ const OPTIONS: Option[] = [
   { key: 'journal', kind: 'mindset', title: 'Five-minute journal', place: home('Notebook or notes app'), min: 5, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 2 }, goals: ['Unwind', 'Glow', 'Focus'],
     links: () => [], steps: ["Three things I'm grateful for", 'What would make today feel good?', "One kind thing I'll do for myself"] },
 
-  // Meetup (Connect only)
-  { key: 'stepsisters', kind: 'meetup', title: 'Stepsisters community meetup', place: home('Stepsisters · free community events'), min: 60, max: 90, needs: 180, fit: { Low: 2, Steady: 4, High: 4 }, goals: ['Connect'],
-    links: () => [{ label: 'See upcoming events', url: MEETUPS_PATH }] },
+  // No Stepsisters meetup: Bestie never suggests Stepsisters (DEC-052). The walk-and-talk is the Meet up.
 ];
 
 /** Every option's key: the Catalogue's slugs come from these (supabase/functions/server/catalogueSeed.ts). */

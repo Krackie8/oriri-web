@@ -1,12 +1,13 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Lock, MapPin, Shuffle, Sparkles, Sun } from 'lucide-react';
+import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
+import { FEELS, FeelFaces, type Feel } from './FeelFaces';
 import { dayCopy, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
-import { Card, Chip, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, JoinLink, aboveTabBar, cx } from './kit';
+import { Card, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, JoinLink, aboveTabBar, cx } from './kit';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -116,9 +117,8 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     setBusy(null);
     if (applied(id, r, 'skip')) track('plan_item_skip', { item: id });
   };
-  // A Member completes with light Proof (#72): a tick, or a one-line Reflection for Mindset. Bestie checks
-  // the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
-  const [reflecting, setReflecting] = useState<{ id: string; text: string } | null>(null);
+  // A Member completes with light Proof (#72): a tick. A Mindset's optional thought earns its points (DEC-052).
+  // Bestie checks the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
   // #73: a new Status is a moment she can share; a Level-up is a quiet line under the item.
   const [moment, setMoment] = useState<StatusView | null>(null);
@@ -133,16 +133,15 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   };
   // Bestie has saved the tick: keep a copy in this device's log too, so the Journal week shows it.
   const mirror = (p: ServerDayPlan, id: string, on: boolean) => mirrorTick(fromServerPlan(p).items, inputs?.goals ?? [], id, on);
-  const completeItem = async (item: PlanItem, reflection?: string) => {
+  const completeItem = async (item: PlanItem) => {
     setSwapNote(null);
     setChoices(null);
     setBusy(item.id);
-    const r = await functionClient.bestie.complete(item.id, reflection);
+    const r = await functionClient.bestie.complete(item.id);
     setBusy(null);
     if (!r.ok) return tryAgain(item.id, 'save that');
     const d = r.data;
     if (d.outcome === 'planned') {
-      setReflecting(null);
       mirror(d.plan, item.id, true);
       showServerPlan(d.plan);
       showProgress(item.id, d.progress);
@@ -151,7 +150,6 @@ function DayView({ server }: { server?: ServerDayPlan }) {
       return;
     }
     if (d.outcome === 'refused') {
-      if (d.reason === 'reflectionNeeded') return setReflecting({ id: item.id, text: reflecting?.id === item.id ? reflecting.text : '' });
       const ready = d.reason === 'tooSoon' ? readyLabel(d.readyAt, new Date()) : null;
       return setSwapNote({ id: item.id, text: ready ? `${ready}. Give it the time it takes, then tick it off.` : d.message });
     }
@@ -176,8 +174,28 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   };
   const memberTick = (item: PlanItem) => {
     if (item.proof?.done) return undoItem(item);
-    if (item.proof?.needsReflection) return setReflecting({ id: item.id, text: reflecting?.id === item.id ? reflecting.text : '' });
     return completeItem(item);
+  };
+  // Her thought on a ticked Mindset, now or later today: it earns the points (DEC-052).
+  const reflectItem = async (item: PlanItem, text: string) => {
+    const c = item.proof?.done;
+    if (!c) return;
+    setSwapNote(null);
+    setBusy(item.id);
+    const r = await functionClient.bestie.reflect(c.completionId, text);
+    setBusy(null);
+    if (!r.ok) return tryAgain(item.id, 'save your thought');
+    const d = r.data;
+    if (d.outcome === 'planned') {
+      showServerPlan(d.plan);
+      setSwapNote({ id: item.id, text: 'Saved. Points added to Mindset.' });
+      showProgress(item.id, d.progress);
+      track('plan_item_thought', { item: item.id });
+      if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
+      return;
+    }
+    if (d.outcome === 'refused') return setSwapNote({ id: item.id, text: d.message });
+    changed(item.id);
   };
   const addPhoto = async (item: PlanItem, file: File) => {
     const c = item.proof?.done;
@@ -214,11 +232,13 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   const [wrapAsked, setWrapAsked] = useState(false);
   const wrapUp = isMember && (wrapAsked || isWrapUpTime(new Date()));
   const [feel, setFeel] = useState<Record<string, Feel>>(() => loadFeel());
-  const rate = (id: string, f: Feel) => {
-    const next = { ...feel, [id]: f };
+  const rate = (id: string, f: Feel | null) => {
+    const next = { ...feel };
+    if (f) next[id] = f;
+    else delete next[id];
     setFeel(next);
     saveFeel(next);
-    track('plan_item_feel', { item: id, feel: f });
+    track('plan_item_feel', { item: id, feel: f ?? 'none' });
   };
 
   if (!inputs || !plan || (!isMember && (!inputs.area || !inputs.goals.length))) return <Navigate to={withUtm('/plan/inputs')} replace />;
@@ -319,18 +339,11 @@ function DayView({ server }: { server?: ServerDayPlan }) {
             onToggle={() => (isMember ? memberTick(item) : toggle(item.id))}
             ready={isMember && !item.proof?.done ? readyLabel(item.proof?.readyAt, new Date()) : null}
             proof={
-              isMember ? (
-                reflecting?.id === item.id ? (
-                  <ReflectionBox
-                    value={reflecting.text}
-                    busy={busy === item.id}
-                    onChange={(text) => setReflecting({ id: item.id, text })}
-                    onSave={() => completeItem(item, reflecting.text)}
-                    onCancel={() => setReflecting(null)}
-                  />
-                ) : item.proof?.done ? (
+              isMember && item.proof?.done ? (
+                <>
+                  {item.proof.needsReflection && <Thought saved={item.proof.done.reflection ?? null} busy={busy === item.id} onSave={(text) => reflectItem(item, text)} />}
                   <PhotoAdd busy={busy === item.id} onFile={(f) => addPhoto(item, f)} />
-                ) : undefined
+                </>
               ) : undefined
             }
             feel={feel[item.id]}
@@ -640,13 +653,7 @@ function saveSkipped(v: string[]) {
   }
 }
 
-type Feel = 'loved' | 'ok' | 'skip';
 const FEEL_KEY = 'wb_plan_feel_v1';
-const FEELS: { key: Feel; label: string; note: string }[] = [
-  { key: 'loved', label: 'Loved it', note: 'Noted. Bestie would plan more like this.' },
-  { key: 'ok', label: 'It was fine', note: 'Noted. Bestie keeps it in the mix.' },
-  { key: 'skip', label: 'Not for me', note: 'Noted. Bestie would swap it next time.' },
-];
 function loadFeel(): Record<string, Feel> {
   try {
     return JSON.parse(localStorage.getItem(FEEL_KEY) || '{}');
@@ -708,7 +715,7 @@ function PlanRow({
   ready?: string | null;
   proof?: React.ReactNode;
   feel?: Feel;
-  onFeel: (f: Feel) => void;
+  onFeel: (f: Feel | null) => void;
   onSwap?: () => void;
   onSkip?: () => void;
   busy?: boolean;
@@ -772,22 +779,9 @@ function PlanRow({
             </ol>
           )}
           {done && (
-            <div className="mt-3 rounded-[16px] bg-wb-paper px-3.5 py-3">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[16px] bg-wb-paper px-3.5 py-2">
               <p className="text-[14px] text-wb-soft">How did it feel?</p>
-              <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={`How ${item.title} felt`}>
-                {FEELS.map((f) => (
-                  <Chip
-                    key={f.key}
-                    role="radio"
-                    selected={feel === f.key}
-                    onClick={() => onFeel(f.key)}
-                    className={cx(feel === f.key && '!border-[#5C6B52] !bg-[#5C6B52] !text-wb-shell !shadow-none')}
-                  >
-                    {f.label}
-                  </Chip>
-                ))}
-              </div>
-              {feel && <p className="mt-2 text-[14px] text-wb-taupe" role="status">{FEELS.find((f) => f.key === feel)?.note}</p>}
+              <FeelFaces title={item.title} feel={feel} onFeel={onFeel} />
             </div>
           )}
           {item.links.length > 0 && (
@@ -797,29 +791,32 @@ function PlanRow({
               ))}
             </div>
           )}
-          {(onSwap || onSkip) && !done && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4">
-              {onSwap && (
-                <button
-                  type="button"
-                  onClick={onSwap}
-                  disabled={busy}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-[14px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50"
-                >
-                  <Shuffle className="h-4 w-4" strokeWidth={1.6} /> Not feeling it? Swap
-                </button>
-              )}
-              {onSkip && (
-                <button
-                  type="button"
-                  onClick={onSkip}
-                  disabled={busy}
-                  className="inline-flex h-10 items-center rounded-full px-1 text-[14px] text-wb-soft underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50"
-                >
-                  Skip today
-                </button>
-              )}
-            </div>
+          {/* DEC-052: the card's actions are icons. The heart is "Loved it", before or after she ticks. */}
+          <div className="mt-3 flex items-center gap-1 border-t border-wb-sand/60 pt-2">
+            <IconAction
+              label={feel === 'loved' ? 'Loved it. Tap to undo' : 'Plan more like this'}
+              pressed={feel === 'loved'}
+              onClick={() => onFeel(feel === 'loved' ? null : 'loved')}
+              className={feel === 'loved' ? 'text-[#B5543F]' : 'text-wb-plum'}
+            >
+              <Heart className="h-[22px] w-[22px]" strokeWidth={1.6} fill={feel === 'loved' ? 'currentColor' : 'none'} />
+            </IconAction>
+            <span className="flex-1" />
+            {onSwap && !done && (
+              <IconAction label="Swap for something else" onClick={onSwap} disabled={busy} className="text-wb-plum">
+                <Shuffle className="h-[21px] w-[21px]" strokeWidth={1.6} />
+              </IconAction>
+            )}
+            {onSkip && !done && (
+              <IconAction label="Skip today" onClick={onSkip} disabled={busy} className="text-wb-taupe">
+                <SkipForward className="h-[21px] w-[21px]" strokeWidth={1.6} />
+              </IconAction>
+            )}
+          </div>
+          {feel && (
+            <p className="text-[14px] text-wb-taupe" role="status">
+              {FEELS.find((f) => f.key === feel)?.note}
+            </p>
           )}
           {choices}
           {proof}
@@ -834,29 +831,55 @@ function PlanRow({
   );
 }
 
-/** A Mindset is completed with one line: what stayed with her (#72). Watching or listening alone earns nothing. */
-function ReflectionBox({ value, busy, onChange, onSave, onCancel }: { value: string; busy?: boolean; onChange: (v: string) => void; onSave: () => void; onCancel: () => void }) {
+/** A round icon button with its name for screen readers and as a tooltip (DEC-052). */
+function IconAction({ label, onClick, disabled, pressed, className, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; className?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      className={cx('grid h-10 w-10 place-items-center rounded-full hover:bg-wb-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50', className)}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * A ticked Mindset's optional thought (DEC-052): the tick alone is done but earns no points; one line on
+ * what stayed with her earns them. She can add it later the same day. Once saved, it shows here.
+ */
+function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean; onSave: (text: string) => void }) {
+  const [value, setValue] = useState('');
+  if (saved)
+    return (
+      <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
+        <p className="text-[14px] text-wb-soft">Your thought</p>
+        <p className="mt-1 text-[15px] leading-snug text-wb-ink">“{saved}”</p>
+      </div>
+    );
   const ok = value.trim().length > 0;
   return (
     <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
-      <label className="block text-[14px] text-wb-soft" htmlFor="wb-reflection">
-        One line: what stayed with you?
+      <label className="block text-[14px] text-wb-soft" htmlFor="wb-thought">
+        Add a thought <span className="text-wb-taupe">(optional, earns points)</span>
       </label>
       <textarea
-        id="wb-reflection"
+        id="wb-thought"
         value={value}
         maxLength={280}
         rows={2}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-2 w-full resize-none rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3 py-2 text-[15px] text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
+        placeholder="One line on what stayed with you"
+        onChange={(e) => setValue(e.target.value)}
+        className="mt-2 w-full resize-none rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3 py-2 text-[15px] text-wb-ink placeholder:text-wb-taupe/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
       />
       <div className="mt-2 flex items-center gap-4">
-        <PillButton onClick={onSave} disabled={!ok || busy}>
-          Done
+        <PillButton onClick={() => onSave(value)} disabled={!ok || busy}>
+          Save thought
         </PillButton>
-        <button type="button" onClick={onCancel} className="h-10 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline">
-          Not now
-        </button>
         <span className="ml-auto text-[14px] text-wb-taupe">{value.length}/280</span>
       </div>
     </div>

@@ -216,6 +216,6 @@ describe('new for you', () => {
 
 describe('the engine version', () => {
   it('is bestie-5 (DEC-051): learning only with the personalisation Consent (#102)', () => {
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-5')
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-6')
   })
 })

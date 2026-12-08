@@ -95,8 +95,18 @@ export const QUICK_SEED: SeedItem[] = [
   item('callfriend', 'Call or voice-note a friend', ['meet_up'], 'reach_out', 0, 10, ALL, ['connect', 'recharge', 'unwind'], quick),
 ]
 
-/** Every Catalogue item the code seeds: the first seed, then the quick pick-me-ups. */
+/**
+ * DEC-052: Bestie never suggests Stepsisters, a community not every Member is in. The meetup is retired
+ * and the light reach-out names a friend. The seeds above stay as their migrations ran; the
+ * friend-not-stepsister migration applies these to the live table, and a test keeps the two equal.
+ */
+export const RETIRED_SLUGS: readonly string[] = ['stepsisters']
+export const RETITLED: Readonly<Record<string, string>> = { reachout: "Message a friend you haven't seen in a while" }
+
+/** Every live Catalogue item the code seeds: the first seed, then the quick pick-me-ups, as DEC-052 left them. */
 export const CATALOGUE_SEED: SeedItem[] = [...FIRST_SEED, ...QUICK_SEED]
+  .filter((i) => !RETIRED_SLUGS.includes(i.slug))
+  .map((i) => (RETITLED[i.slug] ? { ...i, title: RETITLED[i.slug] } : i))
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`
 const arr = (xs: string[], type: string) => `${q(`{${xs.join(',')}}`)}::bestie.${type}[]`

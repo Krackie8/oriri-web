@@ -44,7 +44,7 @@ describe('A good day (Steady, 2 hours, AED 250)', () => {
       expect(s.engine_version).toBe(BESTIE_ENGINE_VERSION)
       expect(s.reason).toBeTruthy()
     }
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-5')
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-6')
   })
 })
 
@@ -145,11 +145,18 @@ describe('a Pillar only when something fits her (Ren, 12-07)', () => {
     expect(p.suggestions.map((s) => s.slug)).not.toContain('reachout')
   })
 
-  it('offers a real Meet up, such as the Stepsisters meetup or a friend walk, to any goal', async () => {
-    // Low energy rules out the run club, so only the Connect-only items can fill Meet up.
-    const p = await plan(setup(), { energy: 'low', minutes: 120, budgetAed: 0, goal: 'unwind' })
+  it('offers a real Meet up, such as a friend walk, and never the Stepsisters meetup (DEC-052)', async () => {
+    // Low energy rules out the run club, so the friend walk fills Meet up.
+    const p = await plan(setup(), { energy: 'low', minutes: 120, budgetAed: 0, goal: 'connect' })
     expect(pillarsOf(p)).toContain('meet_up')
     expect(p.suggestions.find((s) => s.pillars.includes('meet_up'))!.light).toBe(false)
+    for (const energy of ['low', 'steady', 'high'])
+      for (const goal of ['recharge', 'focus', 'glow', 'connect', 'unwind'])
+        for (const minutes of [30, 60, 120, 240]) {
+          const q = await plan(setup(), { energy, minutes, budgetAed: 500, goal })
+          expect(q.suggestions.map((x) => x.slug)).not.toContain('stepsisters')
+          expect(q.suggestions.map((x) => x.title).join(' ')).not.toMatch(/stepsister/i)
+        }
   })
 
   it('a light version gets in only when it suits her goal', async () => {
