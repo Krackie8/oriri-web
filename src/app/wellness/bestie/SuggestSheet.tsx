@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { functionClient, type SuggestInput, type SuggestOutcome } from '../functionClient';
 import type { Result } from '../functionClient';
 import { Chip, Eyebrow, PillButton, cx } from './kit';
+import { Sheet } from './Sheet';
 import { normaliseWebsite, usableWebsite, WEBSITE_PROBLEM } from './siteLink';
 import { SUGGEST_AREAS, SUGGEST_COPY, SUGGEST_PILLARS, suggestionProblem } from './suggestForm';
 
@@ -12,16 +13,10 @@ const field =
 
 export function SuggestSpot({ send = (i) => functionClient.bestie.suggest(i) }: { send?: Send }) {
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
   return (
     <>
       <p className="mt-6 text-center">
         <button
-          ref={trigger}
           type="button"
           onClick={() => setOpen(true)}
           className="h-11 px-2 text-[14px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
@@ -29,7 +24,7 @@ export function SuggestSpot({ send = (i) => functionClient.bestie.suggest(i) }: 
           {SUGGEST_COPY.link}
         </button>
       </p>
-      {open && <SuggestSheet send={send} onClose={close} />}
+      {open && <SuggestSheet send={send} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -45,15 +40,7 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   const first = useRef<HTMLInputElement>(null);
-  // onClose changes on every render of the parent: keep the latest in a ref so focus is set once, on open.
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useEffect(() => first.current?.focus(), []);
 
   const form = { name, website, area, pillar };
   const problem = suggestionProblem(form);
@@ -74,11 +61,9 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="wb-suggest-title">
-      <div
-        className="wb-rise mx-auto max-h-[92vh] w-full max-w-[430px] overflow-y-auto rounded-t-[20px] bg-wb-shell px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-6"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Sheet onClose={onClose} labelledBy="wb-suggest-title">
+      {(close) => (
+        <>
         <p id="wb-suggest-title" className="font-wb-serif text-[22px] leading-tight text-wb-ink">
           {SUGGEST_COPY.link}
         </p>
@@ -88,7 +73,7 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
               {SUGGEST_COPY.done}
             </p>
             <div className="mt-6">
-              <PillButton size="md" tone="outline" onClick={onClose}>
+              <PillButton size="md" tone="outline" onClick={close}>
                 Close
               </PillButton>
             </div>
@@ -120,11 +105,11 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
               onChange={(e) => setWebsite(e.target.value)}
               onBlur={() => website.trim() !== '' && setTouched(true)}
             />
-            <p id="wb-suggest-hint" className="mt-1 text-[13px] text-wb-taupe">
+            <p id="wb-suggest-hint" className="mt-1 text-[14px] text-wb-taupe">
               {SUGGEST_COPY.hint}
             </p>
             {siteProblem && (
-              <p className="mt-1 text-[13px] text-wb-plum" role="alert">
+              <p className="mt-1 text-[14px] text-wb-plum" role="alert">
                 {siteProblem}
               </p>
             )}
@@ -164,13 +149,14 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
               <PillButton type="submit" size="md" disabled={busy}>
                 {SUGGEST_COPY.send}
               </PillButton>
-              <button type="button" onClick={onClose} className="h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline">
+              <button type="button" onClick={close} className="h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline">
                 Not now
               </button>
             </div>
           </form>
         )}
-      </div>
-    </div>
+        </>
+      )}
+    </Sheet>
   );
 }

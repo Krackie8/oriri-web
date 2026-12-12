@@ -8,7 +8,7 @@ import { functionClient, type InviteView, type Profile } from '../functionClient
 import type { Result } from '../functionClient/types';
 import type { ProfileOutcome } from '../functionClient';
 import GuestProfilePage from '../pages/GuestProfilePage';
-import { Card, Eyebrow, PillButton, PillLink, PillarIcon, Screen } from '../bestie/kit';
+import { Card, Eyebrow, LoadingScreen, Meter, PillButton, PillLink, PillarIcon, Screen } from '../bestie/kit';
 import { supabase } from '../../utils/supabase/client';
 import { signOutThisDevice } from './signOut';
 import { SpiderChart } from './SpiderChart';
@@ -31,7 +31,7 @@ export default function ProfilePage() {
       live = false;
     };
   }, []);
-  if (!r) return <Screen className="pb-20 pt-24 text-center text-[16px] text-wb-soft">Loading your Profile…</Screen>;
+  if (!r) return <LoadingScreen label="Loading your Profile…" />;
   const screen = profileScreen(r);
   if (screen === 'guest') return <GuestProfilePage />;
   if (screen === 'error' || !r.ok || r.data.outcome !== 'profile')
@@ -104,9 +104,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
               </span>
               <span className="text-[14px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</span>
             </div>
-            <div aria-hidden className="mt-2.5 h-1 overflow-hidden rounded-full bg-[#EEE6DA]">
-              <div className="h-full rounded-full bg-wb-sage" style={{ width: `${levelBarPct(p.points[pillar], p.nextAt[pillar])}%` }} />
-            </div>
+            <Meter pct={levelBarPct(p.points[pillar], p.nextAt[pillar])} className="mt-2.5 h-1" />
           </Card>
         ))}
       </ul>

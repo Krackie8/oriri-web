@@ -45,6 +45,10 @@ The reference is `design/oriri-revamp-preview.html` (DEC-039). It must never loo
 - **Shapes:** pill buttons and chips; cards with an 18px radius and tiles with a 20px radius. A selected tile or chip has a `#EFE6DA` fill and a thin brown ring (`selectedClass`). No shadows or gradients.
 - **One question per screen** in the Check-in (`Tile`, `ProgressBars`, `FooterBar`). The Day plan's date is the **Journal date**: the weekday on one line and the date on the next.
 - **Photos are real photos** (`Photo`). Pillar icons are thin line icons (`PillarIcon`), never emoji.
+- **Motion** answers a tap or explains a change; it never decorates. The named moves are in `wellness.css` ("Motion") and `design/motion.ts`.
+  - Every tappable thing uses `wb-press`. Never `transition-all`.
+  - Use the kit's `Sheet`, `Reveal`, `Meter`, `TickMark`, `Switch` and `LoadingScreen`, not new ones.
+  - Daily moves stay under 300ms (sheets 380ms). Nothing fades in on scroll. Reduced motion keeps the fades and drops the movement.
 - **Mobile first:** content sits in a 390–430px column (`Screen` in `bestie/kit.tsx`). Every screen must work on a phone.
 - **Accessibility:**
   - every form field has a label;

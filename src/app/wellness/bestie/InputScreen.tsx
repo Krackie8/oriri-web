@@ -1,8 +1,9 @@
 /** 3 · Check-in in four steps: energy, goals, time, then budget + area. One question per screen. */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { Chip, Eyebrow, FooterBar, PillButton, ProgressBars, Screen, Tile, cx, selectedClass } from './kit';
+import { ArrowLeft, Sparkles } from 'lucide-react';
+import { Chip, Eyebrow, FooterBar, LoadingScreen, PillButton, ProgressBars, Tile, cx, selectedClass } from './kit';
+import { JUST_PLANNED } from './justPlanned';
 import { ENERGIES, GOALS, TIME_CHIPS, describeTime, type Goal, type PlanInputs } from './engine';
 import { loadInputs, saveInputs } from './state';
 import { LOCALE, money } from './config';
@@ -31,7 +32,7 @@ import {
 } from './checkinFlow';
 
 const fieldCls =
-  'h-14 w-full rounded-[16px] border border-wb-tile bg-wb-shell px-4 text-[16px] text-wb-ink outline-none transition-colors placeholder:text-wb-soft focus:border-wb-plum focus-visible:ring-2 focus-visible:ring-wb-plum';
+  'h-14 w-full rounded-[16px] border border-wb-tile bg-wb-shell px-4 text-[16px] text-wb-ink outline-none transition-colors duration-200 placeholder:text-wb-soft focus:border-wb-plum focus-visible:ring-2 focus-visible:ring-wb-plum';
 
 const labelCls = 'block text-[14px] text-wb-taupe';
 
@@ -39,7 +40,7 @@ const labelCls = 'block text-[14px] text-wb-taupe';
 const timeTileCls = 'min-h-[88px] px-3! py-3.5! [&>span:first-child]:text-[15px]! [&>span+span]:text-[13px]! [&>span+span]:leading-snug';
 
 const backCls =
-  '-ml-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
+  'wb-press wb-press--icon -ml-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:bg-wb-stone hover:text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
 
 /** A fresh Check-in starts with nothing picked. */
 const EMPTY_DRAFT: Draft = { energy: undefined, goals: [], minutes: 0, budget: null, area: '' };
@@ -63,7 +64,13 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
   const toggleGoal = (g: Goal) => set({ goals: v.goals.includes(g) ? v.goals.filter((x) => x !== g) : [...v.goals, g] });
 
   // Steps live in component state: the URL does not change
-  const [step, setStep] = useState<CheckinStep>(0);
+  const [step, setStepState] = useState<CheckinStep>(0);
+  // Forward slides in from the right, back from the left; the first question is just there.
+  const [move, setMove] = useState('');
+  const setStep = (to: CheckinStep) => {
+    setMove(to > step ? 'wb-next' : 'wb-back');
+    setStepState(to);
+  };
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
   useEffect(() => {
@@ -113,11 +120,11 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
       if (!r.ok) return setError('Bestie could not plan your day right now. Please try again.');
       if (r.data.outcome === 'invalid') return setError(r.data.message);
     }
-    navigate(withUtm('/plan/day'));
+    navigate(withUtm('/plan/day'), { state: JUST_PLANNED });
   };
 
   if (gate === 'day') return <Navigate to={withUtm('/plan/day')} replace />;
-  if (gate === 'wait') return <Screen className="pb-20 pt-24 text-center text-[16px] text-wb-soft">Loading your day…</Screen>;
+  if (gate === 'wait') return <LoadingScreen label="Loading your day…" />;
 
   const { title, sub } = STEP_TITLE[step];
   const areas = filterAreas(areaQuery, LOCALE.areas, v.area);
@@ -145,159 +152,161 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
           <ProgressBars total={4} done={stepsComplete} />
         </div>
 
-        <Eyebrow className="mt-7">{checkinEyebrow(step)}</Eyebrow>
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="mt-2 text-[30px] font-normal leading-tight text-wb-ink outline-none"
-        >
-          {title}
-        </h1>
-        <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">{sub}</p>
+        <div key={step} className={move}>
+          <Eyebrow className="mt-7">{checkinEyebrow(step)}</Eyebrow>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="mt-2 text-[30px] font-normal leading-tight text-wb-ink outline-none"
+          >
+            {title}
+          </h1>
+          <p className="mt-2 text-[16px] leading-relaxed text-wb-soft">{sub}</p>
 
-        {step === 0 && (
-          <>
-            {morningCard && <MorningCard card={morningCard} />}
-            {again && (
-              <p className="mt-4 rounded-[12px] bg-wb-gold-soft/60 px-4 py-3 text-[14px] leading-snug text-wb-soft" role="note">
-                A new Check-in replaces what you haven’t done yet. Anything you’ve ticked stays.
-              </p>
-            )}
-            <div className="mt-6 grid gap-2.5" role="radiogroup" aria-label="Energy">
-              {ENERGIES.map((e) => (
-                <Tile key={e} title={e} sub={ENERGY_SUB[e]} selected={v.energy === e} onClick={() => set({ energy: e })} />
+          {step === 0 && (
+            <>
+              {morningCard && <MorningCard card={morningCard} />}
+              {again && (
+                <p className="mt-4 rounded-[12px] bg-wb-gold-soft/60 px-4 py-3 text-[14px] leading-snug text-wb-soft" role="note">
+                  A new Check-in replaces what you haven’t done yet. Anything you’ve ticked stays.
+                </p>
+              )}
+              <div className="mt-6 grid gap-2.5" role="radiogroup" aria-label="Energy">
+                {ENERGIES.map((e) => (
+                  <Tile key={e} title={e} sub={ENERGY_SUB[e]} selected={v.energy === e} onClick={() => set({ energy: e })} />
+                ))}
+              </div>
+            </>
+          )}
+
+          {step === 1 && (
+            <div className="mt-6 grid grid-cols-2 gap-2.5" role="group" aria-label="Goals">
+              {GOALS.map((g) => (
+                <Tile key={g} role="checkbox" title={g} sub={GOAL_SUB[g]} wide={g === 'Unwind'} selected={v.goals.includes(g)} onClick={() => toggleGoal(g)} />
               ))}
             </div>
-          </>
-        )}
+          )}
 
-        {step === 1 && (
-          <div className="mt-6 grid grid-cols-2 gap-2.5" role="group" aria-label="Goals">
-            {GOALS.map((g) => (
-              <Tile key={g} role="checkbox" title={g} sub={GOAL_SUB[g]} wide={g === 'Unwind'} selected={v.goals.includes(g)} onClick={() => toggleGoal(g)} />
-            ))}
-          </div>
-        )}
-
-        {step === 2 && (
-          <>
-            {/* 3 x 2: five time tiles, and the sixth is her exact minutes, the same size as the rest. */}
-            <div className="mt-6 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Time">
-              {TIME_CHIPS.map((c) => (
-                <Tile
-                  key={c.label}
-                  title={c.label}
-                  sub={TIME_SUB[c.minutes]}
-                  selected={!customMin && v.minutes === c.minutes}
-                  className={timeTileCls}
-                  onClick={() => {
-                    setCustomMin('');
-                    set({ minutes: c.minutes });
-                  }}
-                />
-              ))}
-              <label
-                className={cx(
-                  'flex cursor-text flex-col rounded-[20px] border transition-all duration-300 focus-within:ring-2 focus-within:ring-wb-plum',
-                  timeTileCls,
-                  customMin ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
-                )}
-              >
-                <span className="block text-[15px] font-medium text-wb-ink">Your time</span>
-                <span className="mt-0.5 flex items-baseline gap-1 text-[13px] text-wb-soft">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={5}
-                    max={720}
-                    placeholder="Tap to type"
-                    aria-label="Exact minutes"
-                    value={customMin}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
-                      setCustomMin(raw);
-                      const n = Number(raw);
-                      // Under 5 minutes is not a time yet, so Continue waits
-                      set({ minutes: n >= 5 ? Math.min(720, n) : 0 });
+          {step === 2 && (
+            <>
+              {/* 3 x 2: five time tiles, and the sixth is her exact minutes, the same size as the rest. */}
+              <div className="mt-6 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Time">
+                {TIME_CHIPS.map((c) => (
+                  <Tile
+                    key={c.label}
+                    title={c.label}
+                    sub={TIME_SUB[c.minutes]}
+                    selected={!customMin && v.minutes === c.minutes}
+                    className={timeTileCls}
+                    onClick={() => {
+                      setCustomMin('');
+                      set({ minutes: c.minutes });
                     }}
-                    className={cx(customMin ? "w-[3.2ch]" : "w-full", "min-w-0 appearance-none bg-transparent text-[15px] text-wb-ink outline-none placeholder:text-[13px] placeholder:text-wb-soft [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
                   />
-                  {customMin && <span aria-hidden>min</span>}
+                ))}
+                <label
+                  className={cx(
+                    'flex cursor-text flex-col rounded-[20px] border transition-colors duration-200 focus-within:ring-2 focus-within:ring-wb-plum',
+                    timeTileCls,
+                    customMin ? selectedClass : 'border-wb-tile bg-wb-shell text-wb-ink',
+                  )}
+                >
+                  <span className="block text-[15px] font-medium text-wb-ink">Your time</span>
+                  <span className="mt-0.5 flex items-baseline gap-1 text-[13px] text-wb-soft">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={5}
+                      max={720}
+                      placeholder="Tap to type"
+                      aria-label="Exact minutes"
+                      value={customMin}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+                        setCustomMin(raw);
+                        const n = Number(raw);
+                        // Under 5 minutes is not a time yet, so Continue waits
+                        set({ minutes: n >= 5 ? Math.min(720, n) : 0 });
+                      }}
+                      className={cx(customMin ? "w-[3.2ch]" : "w-full", "min-w-0 appearance-none bg-transparent text-[16px] text-wb-ink outline-none placeholder:text-[13px] placeholder:text-wb-soft [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+                    />
+                    {customMin && <span aria-hidden>min</span>}
+                  </span>
+                </label>
+              </div>
+              {v.minutes > 0 && (
+                <p className="wb-arrive mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
+                  {v.minutes < 30
+                    ? `Bestie picks a quick pick-me-up that fits ${describeTime(v.minutes)}.`
+                    : `Bestie fits your Move, Meal, Mindset and Meet up picks into ${describeTime(v.minutes)}.`}
+                </p>
+              )}
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              <p id="budget-label" className={cx(labelCls, 'mt-6')}>
+                Budget
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-labelledby="budget-label">
+                {LOCALE.budgetChips.map((b) => (
+                  <Chip
+                    key={b}
+                    role="radio"
+                    selected={v.budget === b}
+                    onClick={() => {
+                      setBudgetRaw('');
+                      set({ budget: b });
+                    }}
+                  >
+                    {money(b)}
+                  </Chip>
+                ))}
+              </div>
+              <label className="mt-5 block">
+                <span className={labelCls}>Or type your budget</span>
+                <span className="relative mt-2 block">
+                  <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[16px] text-wb-taupe">
+                    {LOCALE.currency}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="e.g. 150"
+                    value={budgetRaw}
+                    onChange={(e) => {
+                      const n = parseBudget(e.target.value);
+                      setBudgetRaw(n === null ? '' : String(n));
+                      set({ budget: n });
+                    }}
+                    className={cx(fieldCls, 'pl-16')}
+                    aria-label={`Or type your budget, in ${LOCALE.currency}`}
+                  />
                 </span>
               </label>
-            </div>
-            {v.minutes > 0 && (
-              <p className="mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
-                {v.minutes < 30
-                  ? `Bestie picks a quick pick-me-up that fits ${describeTime(v.minutes)}.`
-                  : `Bestie fits your Move, Meal, Mindset and Meet up picks into ${describeTime(v.minutes)}.`}
-              </p>
-            )}
-          </>
-        )}
 
-        {step === 3 && (
-          <>
-            <p id="budget-label" className={cx(labelCls, 'mt-6')}>
-              Budget
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-labelledby="budget-label">
-              {LOCALE.budgetChips.map((b) => (
-                <Chip
-                  key={b}
-                  role="radio"
-                  selected={v.budget === b}
-                  onClick={() => {
-                    setBudgetRaw('');
-                    set({ budget: b });
-                  }}
-                >
-                  {money(b)}
-                </Chip>
-              ))}
-            </div>
-            <label className="mt-5 block">
-              <span className={labelCls}>Or type your budget</span>
-              <span className="relative mt-2 block">
-                <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[16px] text-wb-taupe">
-                  {LOCALE.currency}
-                </span>
+              <label className="mt-6 block">
+                <span className={labelCls}>Area</span>
                 <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="e.g. 150"
-                  value={budgetRaw}
-                  onChange={(e) => {
-                    const n = parseBudget(e.target.value);
-                    setBudgetRaw(n === null ? '' : String(n));
-                    set({ budget: n });
-                  }}
-                  className={cx(fieldCls, 'pl-16')}
-                  aria-label={`Or type your budget, in ${LOCALE.currency}`}
+                  type="search"
+                  placeholder="Search an area"
+                  value={areaQuery}
+                  onChange={(e) => setAreaQuery(e.target.value)}
+                  className={cx(fieldCls, 'mt-2')}
                 />
-              </span>
-            </label>
-
-            <label className="mt-6 block">
-              <span className={labelCls}>Area</span>
-              <input
-                type="search"
-                placeholder="Search an area"
-                value={areaQuery}
-                onChange={(e) => setAreaQuery(e.target.value)}
-                className={cx(fieldCls, 'mt-2')}
-              />
-            </label>
-            <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Area">
-              {areas.map((a) => (
-                <Chip key={a} role="radio" selected={v.area === a} onClick={() => set({ area: a })}>
-                  {a}
-                </Chip>
-              ))}
-            </div>
-            {noMatch && <p role="status" className="mt-3 text-[14px] text-wb-soft">No areas match. Try another search, or pick Somewhere else.</p>}
-          </>
-        )}
+              </label>
+              <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Area">
+                {areas.map((a) => (
+                  <Chip key={a} role="radio" selected={v.area === a} onClick={() => set({ area: a })}>
+                    {a}
+                  </Chip>
+                ))}
+              </div>
+              {noMatch && <p role="status" className="mt-3 text-[14px] text-wb-soft">No areas match. Try another search, or pick Somewhere else.</p>}
+            </>
+          )}
+        </div>
       </div>
 
       <FooterBar
@@ -312,7 +321,8 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
           )
         }
       >
-        <PillButton type="submit" className="flex-1" arrow disabled={busy || !ready}>
+        <PillButton type="submit" className="flex-1" arrow={!busy} disabled={busy || !ready}>
+          {busy && <Sparkles aria-hidden className="wb-waiting h-4 w-4" strokeWidth={1.6} />}
           {step < 3 ? 'Continue' : busy ? 'Bestie is planning…' : 'Curate my day'}
         </PillButton>
       </FooterBar>

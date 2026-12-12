@@ -6,7 +6,7 @@
  * - ReminderSwitch: the Profile switch for this browser. Hidden where the install card shows instead.
  */
 import React, { useEffect, useState } from 'react';
-import { Card, PillButton } from '../bestie/kit';
+import { Card, PillButton, Switch } from '../bestie/kit';
 import { askShows, NOT_NOW_KEY, notNowActive, REMINDER_ASK, REMINDER_SWITCH, type PushSupport } from './reminderView';
 import { blocked, currentSubscription, support, turnOff, turnOn } from './pushBrowser';
 import { InstallCard } from './InstallCard';
@@ -121,17 +121,7 @@ export function ReminderSwitch({ className }: { className?: string }) {
             {REMINDER_SWITCH.line} · {on ? 'On' : 'Off'}
           </span>
         </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={REMINDER_SWITCH.title}
-          disabled={busy}
-          onClick={() => void flip()}
-          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 ${on ? 'bg-wb-sage' : 'bg-[#DCD2C5]'} disabled:opacity-60`}
-        >
-          <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-wb-shell transition-all ${on ? 'left-6' : 'left-1'}`} />
-        </button>
+        <Switch on={on} label={REMINDER_SWITCH.title} disabled={busy} onClick={() => void flip()} />
       </Card>
       {problem && (
         <p role="alert" className="mt-3 text-[15px] text-wb-soft">

@@ -39,6 +39,17 @@ html.wb-site body {
   font-family: var(--font-wb-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* Every control has its own press state (wb-press), so the grey tap flash goes. */
+  -webkit-tap-highlight-color: transparent;
+}
+.wb-root :is(a, button, label, select) {
+  touch-action: manipulation;
+}
+.wb-root :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+.wb-root p {
+  text-wrap: pretty;
 }
 /* Brand rule: no italic anywhere on the site */
 .wb-root em,
@@ -83,16 +94,165 @@ html.wb-site body {
   display: none;
 }
 
+/* ── Motion ───────────────────────────────────────────────────
+   One set of curves and a few named moves, used on every Wellness screen.
+   Rules: only translate, scale and opacity move (wb-reveal is the one exception); taps answer within
+   160ms; nothing a Member sees every day runs over 300ms, except a sheet. Reduced motion keeps the
+   fades and drops the movement (see the end of this section). */
+:root {
+  --wb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --wb-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Press: anything tappable gives a little under the thumb. */
+.wb-press {
+  transition:
+    scale 160ms var(--wb-ease-out),
+    opacity 200ms ease,
+    color 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.wb-press:active:not(:disabled) { scale: 0.97; }
+.wb-press--card:active:not(:disabled) { scale: 0.985; }
+.wb-press--icon:active:not(:disabled) { scale: 0.9; }
+
+/* Enter once: a hero, a card that greets her. */
 @keyframes wb-rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(12px); }
 }
 .wb-rise {
-  animation: wb-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: wb-rise 0.5s var(--wb-ease-out) backwards;
 }
+@keyframes wb-fade {
+  from { opacity: 0; }
+}
+.wb-fade {
+  animation: wb-fade 0.2s ease backwards;
+}
+/* The home photo settles into its frame. It never fades, so it still paints at once. */
+@keyframes wb-settle {
+  from { transform: scale(1.06); }
+}
+.wb-settle {
+  animation: wb-settle 1.2s var(--wb-ease-out) backwards;
+}
+
+/* Moving between steps or days: forward comes from the right, back from the left. */
+@keyframes wb-from-right {
+  from { opacity: 0; transform: translateX(16px); }
+}
+@keyframes wb-from-left {
+  from { opacity: 0; transform: translateX(-16px); }
+}
+.wb-next { animation: wb-from-right 0.24s var(--wb-ease-out) backwards; }
+.wb-back { animation: wb-from-left 0.24s var(--wb-ease-out) backwards; }
+
+/* Her plan, just made: the picks arrive one after another. Gaps shrink, so it reads as one move. */
+.wb-fresh > li { animation: wb-rise 0.45s var(--wb-ease-out) backwards; }
+.wb-fresh > li:nth-child(2) { animation-delay: 70ms; }
+.wb-fresh > li:nth-child(3) { animation-delay: 125ms; }
+.wb-fresh > li:nth-child(n + 4) { animation-delay: 165ms; }
+
+/* A row or panel that shows up while she is on the page. */
+.wb-arrive {
+  transition: opacity 240ms ease, translate 240ms var(--wb-ease-out);
+}
+@starting-style {
+  .wb-arrive { opacity: 0; translate: 0 8px; }
+}
+
+/* Content that opens inside a card pushes the rest down smoothly. */
+.wb-reveal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 240ms var(--wb-ease-out), opacity 240ms ease;
+}
+.wb-reveal > * {
+  min-height: 0;
+  animation: wb-clip 240ms;
+}
+/* Clipped only while it opens, so focus rings are never cut off afterwards. */
+@keyframes wb-clip {
+  from, to { overflow: hidden; }
+}
+@starting-style {
+  .wb-reveal { grid-template-rows: 0fr; opacity: 0; }
+}
+/* While a page is still loading what was already there, nothing above plays. */
+.wb-settling :is(.wb-arrive, .wb-reveal) { transition: none; }
+
+/* A meter: the fill slides in from the left inside its track. */
+.wb-meter {
+  translate: var(--at, 0) 0;
+  transition: translate 500ms var(--wb-ease-out);
+}
+@starting-style {
+  .wb-meter { translate: -100% 0; }
+}
+
+/* The tick draws itself. */
+.wb-tick path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset 120ms ease, opacity 120ms ease;
+}
+.wb-tick[data-on='true'] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition: stroke-dashoffset 260ms var(--wb-ease-out) 40ms, opacity 1ms linear 40ms;
+}
+/* Waiting for Bestie to save a tick. */
+@keyframes wb-waiting {
+  50% { opacity: 0.55; }
+}
+.wb-waiting { animation: wb-waiting 0.9s ease-in-out infinite; }
+
+/* Her Levels open out from the middle of the chart. */
+@keyframes wb-bloom {
+  from { opacity: 0; transform: scale(0.7); }
+}
+.wb-bloom {
+  transform-box: view-box;
+  animation: wb-bloom 0.6s var(--wb-ease-out) backwards;
+}
+
+/* Bottom sheet: slides up from the edge it belongs to, and leaves faster the same way. */
+.wb-sheet__backdrop {
+  background: rgb(52 46 40 / 0.45);
+  touch-action: none;
+  transition: opacity 240ms ease;
+}
+.wb-sheet__panel {
+  overscroll-behavior: contain;
+  translate: 0 0;
+  transition: translate 380ms var(--wb-ease-sheet), opacity 200ms ease;
+}
+.wb-sheet[data-closing='true'] .wb-sheet__backdrop { opacity: 0; transition-duration: 200ms; }
+.wb-sheet[data-closing='true'] .wb-sheet__panel { translate: 0 calc(100% + 24px); transition-duration: 200ms; }
+@starting-style {
+  .wb-sheet__backdrop { opacity: 0; }
+  .wb-sheet__panel { translate: 0 calc(100% + 24px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .wb-rise { animation: none; }
   html.wb-site { scroll-behavior: auto; }
+  .wb-press:active:not(:disabled) { scale: 1; opacity: 0.8; }
+  .wb-rise, .wb-next, .wb-back, .wb-bloom, .wb-fresh > li {
+    animation: wb-fade 0.2s ease backwards;
+  }
+  .wb-settle, .wb-waiting { animation: none; }
+  .wb-arrive { transition: opacity 200ms ease; }
+  .wb-reveal { transition: opacity 200ms ease; }
+  .wb-meter, .wb-tick path, .wb-tick[data-on='true'] path { transition: none; }
+  .wb-sheet__panel { transition: opacity 200ms ease; }
+  .wb-sheet[data-closing='true'] .wb-sheet__panel { translate: 0 0; opacity: 0; }
+  @starting-style {
+    .wb-arrive, .wb-sheet__panel { translate: 0 0; opacity: 0; }
+  }
 }
 
 /* ── ORIRI loader ─────────────────────────────────────────────

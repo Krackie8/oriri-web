@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { PillLink, cx } from './kit';
+import { Sheet } from './Sheet';
 import { weekRecap, type WeekRecap } from './tracker';
 import { track } from '../analytics/track';
 
@@ -83,13 +84,14 @@ export default function WeeklyRecap() {
   ];
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-4 pb-[max(env(safe-area-inset-bottom),16px)] sm:items-center" role="dialog" aria-modal="true" aria-labelledby="recap-title">
-      <div className="wb-rise w-full max-w-[420px] rounded-[22px] bg-wb-shell p-6 shadow-xl">
+    <Sheet onClose={close} labelledBy="recap-title">
+      {(dismiss) => (
+        <>
         <div className="flex items-start justify-between gap-3">
           <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-wb-taupe">
             <Sparkles className="h-4 w-4 text-wb-plum" strokeWidth={1.5} aria-hidden /> Your week with Bestie
           </p>
-          <button type="button" onClick={close} aria-label="Close" className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
+          <button type="button" onClick={dismiss} aria-label="Close" className="wb-press wb-press--icon -mr-2 -mt-3 flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
             <X className="h-5 w-5" strokeWidth={1.6} />
           </button>
         </div>
@@ -117,13 +119,14 @@ export default function WeeklyRecap() {
           ))}
         </ul>
 
-        <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={close}>
+        <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={dismiss}>
           Plan today
         </PillLink>
-        <button type="button" onClick={close} className="mt-2 flex h-11 w-full items-center justify-center text-[15px] text-wb-plum underline underline-offset-4">
+        <button type="button" onClick={dismiss} className="mt-2 flex h-11 w-full items-center justify-center rounded-full text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
           Maybe later
         </button>
-      </div>
-    </div>
+        </>
+      )}
+    </Sheet>
   );
 }

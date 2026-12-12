@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { functionClient, type ConsentChoice, type ConsentChoices } from '../functionClient';
-import { Card, PillButton } from '../bestie/kit';
+import { Card, PillButton, Switch } from '../bestie/kit';
 import { MARKETING_ASK, marketingAskShows, marketingWord } from './choicesView';
 
 function useChoices(enabled: boolean) {
@@ -102,17 +102,7 @@ export function YourChoices({ className }: { className?: string }) {
                 {r.line} · {r.word}
               </span>
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={r.on}
-              aria-label={r.title}
-              disabled={busy !== null}
-              onClick={() => void flip(r.choice, !r.on)}
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 ${r.on ? 'bg-wb-sage' : 'bg-[#DCD2C5]'} disabled:opacity-60`}
-            >
-              <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-wb-shell transition-all ${r.on ? 'left-6' : 'left-1'}`} />
-            </button>
+            <Switch on={r.on} label={r.title} disabled={busy !== null} onClick={() => void flip(r.choice, !r.on)} />
           </Card>
         ))}
       </ul>

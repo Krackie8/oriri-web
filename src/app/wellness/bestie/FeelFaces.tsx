@@ -4,6 +4,7 @@
  * phone, unlike emoji. Each face is a radio with its words as the label.
  */
 import { cx } from './kit';
+import { pop } from '../design/motion';
 
 export type Feel = 'loved' | 'ok' | 'skip';
 
@@ -62,9 +63,12 @@ export function FeelFaces({ title, feel, onFeel }: { title: string; feel?: Feel;
           aria-checked={feel === f.key}
           aria-label={f.label}
           title={f.label}
-          onClick={() => onFeel(f.key)}
+          onClick={(e) => {
+            if (feel !== f.key) pop(e.currentTarget.firstElementChild);
+            onFeel(f.key);
+          }}
           className={cx(
-            'grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum',
+            'wb-press wb-press--icon grid h-11 w-11 place-items-center rounded-full border-[1.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum',
             feel === f.key ? 'border-wb-sage bg-wb-shell opacity-100' : 'border-transparent opacity-[0.55] hover:opacity-100',
           )}
         >

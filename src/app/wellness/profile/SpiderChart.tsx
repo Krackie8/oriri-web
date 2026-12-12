@@ -23,7 +23,7 @@ export function SpiderChart({ levels, levels30, className }: { levels: PillarNum
         const [x, y] = chartPoints(ring(10), R).split(' ')[i].split(',');
         return <line key={p} x1={R} y1={R} x2={x} y2={y} stroke={PALETTE.line} strokeWidth={1} />;
       })}
-      <polygon points={chartPoints(levels, R)} fill="rgba(139,156,122,.45)" stroke={PALETTE.sage} strokeWidth={1.5} strokeLinejoin="round" />
+      <polygon className="wb-bloom" style={{ transformOrigin: `${R}px ${R}px` }} points={chartPoints(levels, R)} fill="rgba(139,156,122,.45)" stroke={PALETTE.sage} strokeWidth={1.5} strokeLinejoin="round" />
       {levels30 && (
         <polygon points={chartPoints(levels30, R)} fill="none" stroke={PALETTE.ink} strokeWidth={1.5} strokeDasharray="4 4" strokeLinejoin="round" />
       )}
