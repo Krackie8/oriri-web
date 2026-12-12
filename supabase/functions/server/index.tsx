@@ -8492,10 +8492,10 @@ const postgresBestieStore: BestieStore = {
     });
     return rows.length === 1;
   },
-  async journal(memberId, since) {
+  async journal(memberId, before) {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
-      return completionRows(tx, tx`c.member_id = ${memberId} and c.undone_at is null and c.completed_at >= ${since}`);
+      return completionRows(tx, tx`c.member_id = ${memberId} and c.undone_at is null and (${before}::timestamptz is null or c.completed_at < ${before}::timestamptz)`);
     });
   },
   // #74: every date comes back as text (to_char), never as a postgres.js Date. SQL replayed in
@@ -8796,8 +8796,10 @@ app.get('/make-server-a278ea32/bestie/journal', async (c) => {
   try {
     const user = await socialUser(c);
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
-    const r = await bestieJournal(postgresBestieStore, supabasePhotoStore, { id: user.id }, new Date());
-    return c.json({ success: true, entries: r.entries });
+    const before = c.req.query('before') || null;
+    if (before && Number.isNaN(Date.parse(before))) return c.json({ success: false, error: 'Please try again.' }, 400);
+    const r = await bestieJournal(postgresBestieStore, supabasePhotoStore, { id: user.id }, new Date(), before);
+    return c.json({ success: true, entries: r.entries, earlier: r.earlier });
   } catch (e) {
     console.log(`bestie/journal failed: ${e}`);
     return c.json({ success: false, error: 'Could not load your Journal.' }, 500);

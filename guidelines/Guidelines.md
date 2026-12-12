@@ -20,6 +20,7 @@ These are the rules for any change to Oriri. They hold until a ruling changes th
 - **Say "Join" and "Member".** A woman Joins Oriri and becomes a Member.
   - Never say "waitlist", "founding", "user", "lead" (once she has an account), "premium" or "VIP".
   - Some visitor screens still say "Join the waitlist". That copy goes with #82. Don't add more of it.
+- **Say "free" once.** On the home page it is one line, "Free for early Members" (DEC-054). Buttons say "Plan my day". Never "free for a limited time" without a real end date.
 - **Call it Bestie.** Never "the AI" or "the algorithm".
 - **Never name a city in copy.** Oriri will scale beyond its first city.
   - On the site, city data lives in `src/app/wellness/bestie/config.ts`: currency, areas and budget chips.

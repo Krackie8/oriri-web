@@ -138,7 +138,7 @@ export interface JournalEntry {
   /** A short-lived private link, or null. */
   photoUrl: string | null
 }
-export type JournalOutcome = { outcome: 'entries'; entries: JournalEntry[] } | { outcome: 'signedOut' }
+export type JournalOutcome = { outcome: 'entries'; entries: JournalEntry[]; /** There is more before these. */ earlier: boolean } | { outcome: 'signedOut' }
 
 /** What she sends from "Know a good spot?": the place's own website, its area and what it is for. */
 export interface SuggestInput { name: string; website: string; area: string; pillar: Pillar }
@@ -232,10 +232,10 @@ export function createBestie(core: Core) {
       return changeError(r)
     },
 
-    /** Her last 30 days of Completions, newest first. */
-    async journal(): Promise<Result<JournalOutcome>> {
-      const r = await core.request<{ entries: JournalEntry[] }>('GET', '/bestie/journal')
-      if (r.ok) return { ok: true, data: { outcome: 'entries', entries: r.data.entries } }
+    /** Her last 30 days of Completions, newest first; with `before`, the next page of older ones. */
+    async journal(before?: string): Promise<Result<JournalOutcome>> {
+      const r = await core.request<{ entries: JournalEntry[]; earlier?: boolean }>('GET', `/bestie/journal${before ? `?before=${encodeURIComponent(before)}` : ''}`)
+      if (r.ok) return { ok: true, data: { outcome: 'entries', entries: r.data.entries, earlier: r.data.earlier ?? false } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       return r
     },

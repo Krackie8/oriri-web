@@ -52,13 +52,13 @@ function Hero() {
           <img src={heroPhoto} alt="" fetchPriority="high" className="h-full w-full object-cover object-[70%_50%]" />
         </div>
         <div className="wb-rise mt-5">
-          <Eyebrow>Your free wellness planner</Eyebrow>
+          <Eyebrow>Your wellness planner</Eyebrow>
           <h1 className="mt-2 text-[27px] leading-[1.12] text-wb-ink min-[390px]:text-[28px] min-[430px]:text-[30px]">With Bestie, there’s always time for wellness</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-wb-soft">Tell Bestie how you feel, how much time you have and your budget. She does the rest.</p>
-          <Link to={withUtm('/plan/inputs')} onClick={() => ctaClick('Plan my day, free', 'hero')} className={cx(btnClass('plum', 'lg'), 'mt-6 w-full')}>
-            Plan my day, free
+          <Link to={withUtm('/plan/inputs')} onClick={() => ctaClick('Plan my day', 'hero')} className={cx(btnClass('plum', 'lg'), 'mt-6 w-full')}>
+            Plan my day
           </Link>
-          <p className="mt-3 text-center text-[14px] text-wb-soft">Free to join. No app, no card.</p>
+          <p className="mt-3 text-center text-[14px] text-wb-soft">Free for early Members. No app, no card.</p>
           <a
             href="#guide"
             onClick={() => ctaClick('Browse favourites', 'hero')}
@@ -176,7 +176,7 @@ const PILLAR_ORDER: PillarName[] = ['Move', 'Meal', 'Mindset', 'Meetup'];
 /** Always listed: Ren's own podcast and community. */
 const BUILT_IN: Partial<Record<PillarName, Place[]>> = {
   Mindset: [{ id: 'tea-for-two', title: 'Tea for Two', category: 'Mindset', area: 'Podcast · Renee & Amanda', note: 'Our podcast: honest conversations about building a life in the UAE, growth and wellness.', internal: '/podcast', builtIn: true }],
-  Meetup: [{ id: 'stepsisters', title: 'Stepsisters', category: 'Meetup', area: 'Our community · free', note: 'Free meetups by ORIRI for women: walks, coffee, classes together. Come alone, leave with friends.', internal: MEETUPS_PATH, builtIn: true }],
+  Meetup: [{ id: 'stepsisters', title: 'Stepsisters', category: 'Meetup', area: 'Our community', note: 'Meetups by ORIRI for women: walks, coffee, classes together. Come alone, leave with friends.', internal: MEETUPS_PATH, builtIn: true }],
 };
 
 /** Sample places, shown only with ?demo=1 so Ren can preview the layout before adding real ones. */
@@ -446,8 +446,8 @@ function Directory({ sources }: { sources: EventSources | null }) {
           )}
           {pillar === 'Meetup' && hasMeetups && <MeetupList upcoming={meetups!.upcoming} past={meetups!.past} today={today} />}
         </div>
-        <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day, free', 'guide')}>
-          Plan my day, free
+        <PillLink to="/plan/inputs" className="mt-6 w-full" onClick={() => ctaClick('Plan my day', 'guide')}>
+          Plan my day
         </PillLink>
       </Screen>
     </section>
@@ -480,8 +480,8 @@ function HowItWorks() {
       </Screen>
       <PhoneShowcase />
       <Screen>
-        <PillLink to="/plan/inputs" className="mt-8 w-full" onClick={() => ctaClick('Plan my day, free', 'how')}>
-          Plan my day, free
+        <PillLink to="/plan/inputs" className="mt-8 w-full" onClick={() => ctaClick('Plan my day', 'how')}>
+          Plan my day
         </PillLink>
       </Screen>
     </>
@@ -520,7 +520,7 @@ function Stepsisters({ rows }: { rows: EventRow[] | null }) {
       <Screen className="pt-14">
         <Eyebrow className="text-center">Meet up</Eyebrow>
         <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
-        <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events, free to join.</p>
+        <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events. Come alone, leave with friends.</p>
         <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[18px]" />
         {hasRows && (
           <Card className="mt-5 px-4 py-1">
@@ -576,8 +576,8 @@ function StickyPlanBar() {
       )}
     >
       <div className={stickyPlanBarClass(show)}>
-        <PillLink to="/plan/inputs" className="w-full" tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day, free', 'sticky')}>
-          Plan my day, free
+        <PillLink to="/plan/inputs" className="w-full" tabIndex={show ? undefined : -1} onClick={() => ctaClick('Plan my day', 'sticky')}>
+          Plan my day
         </PillLink>
       </div>
     </div>
@@ -592,13 +592,13 @@ function PlumBand() {
       <Screen className="relative">
         <Sparkles className="mx-auto h-6 w-6 text-wb-stone" strokeWidth={1.4} />
         <h2 className="mt-3 text-center text-[30px] leading-[1.1] text-wb-shell">
-          Free,
+          Ready when
           <br />
-          every day
+          you are
         </h2>
         <p className="mt-4 text-center text-[16px] leading-relaxed text-wb-shell">Check in in two minutes and see your day straight away. No card, no app download.</p>
-        <PillLink to="/plan/inputs" tone="ivory" className="mt-8 w-full" onClick={() => ctaClick('Plan my day, free', 'band')}>
-          Plan my day, free
+        <PillLink to="/plan/inputs" tone="ivory" className="mt-8 w-full" onClick={() => ctaClick('Plan my day', 'band')}>
+          Plan my day
         </PillLink>
       </Screen>
     </section>

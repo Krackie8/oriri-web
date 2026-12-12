@@ -220,7 +220,7 @@ export interface BestieStore {
   /** Sets or clears the photo path of her live Completion. */
   setPhoto(memberId: string, completionId: string, path: string | null): Promise<boolean>
   /** Her live Completions since `since`, newest first. */
-  journal(memberId: string, since: string): Promise<CompletionRow[]>
+  journal(memberId: string, before: string | null): Promise<CompletionRow[]>
   /** The Dubai dates (YYYY-MM-DD) of her live Completions. */
   completionDays(memberId: string): Promise<string[]>
   /** Ren's active daily lines. */
@@ -804,6 +804,7 @@ export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 /** Photos are kept 12 months; the sweeper that removes older ones is its own ticket. */
 export const PHOTO_KEEP_MONTHS = 12
 const JOURNAL_DAYS = 30
+const JOURNAL_PAGE = 30
 const PHOTO_URL_SECONDS = 600
 
 const proofKindOf = (i: CatalogueItem): ProofKind =>
@@ -1030,10 +1031,14 @@ export async function deletePhoto(store: BestieStore, photos: PhotoStore, user: 
   return { outcome: 'deleted' }
 }
 
-/** Her Journal: the last 30 days of Completions, newest first, with short-lived photo links. */
-export async function journal(store: BestieStore, photos: PhotoStore, user: { id: string }, now: Date): Promise<{ entries: JournalEntry[] }> {
+/**
+ * Her Journal, newest first, with short-lived photo links: the last 30 days, or with `before` the next
+ * page of what she did before that moment. `earlier` says there is more.
+ */
+export async function journal(store: BestieStore, photos: PhotoStore, user: { id: string }, now: Date, before: string | null = null): Promise<{ entries: JournalEntry[]; earlier: boolean }> {
   const since = new Date(now.getTime() - JOURNAL_DAYS * DAY_MS).toISOString()
-  const [rows, catalogue] = await Promise.all([store.journal(user.id, since), store.catalogue('dubai')])
+  const [all, catalogue] = await Promise.all([store.journal(user.id, before), store.catalogue('dubai')])
+  const rows = before ? all.slice(0, JOURNAL_PAGE) : all.filter((c) => Date.parse(c.completed_at) >= Date.parse(since))
   const byId = new Map(catalogue.map((i) => [i.id, i]))
   const entries = await Promise.all(rows.map(async (c) => {
     const i = byId.get(c.catalogue_item_id)
@@ -1042,7 +1047,7 @@ export async function journal(store: BestieStore, photos: PhotoStore, user: { id
       completedAt: c.completed_at, photoUrl: c.photo_path ? await photos.signedUrl(c.photo_path, PHOTO_URL_SECONDS) : null,
     }
   }))
-  return { entries }
+  return { entries, earlier: rows.length < all.length }
 }
 
 /** In-memory photo store for tests. */
@@ -1225,9 +1230,9 @@ export function createMemoryBestieStore(opts: {
       c.photo_path = path
       return true
     },
-    async journal(memberId, since) {
+    async journal(memberId, before) {
       return completions
-        .filter((c) => c.member_id === memberId && !c.undone_at && c.completed_at >= since)
+        .filter((c) => c.member_id === memberId && !c.undone_at && (!before || c.completed_at < before))
         .map(withSuggestion)
         .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1))
     },

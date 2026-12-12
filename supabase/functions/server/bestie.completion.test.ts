@@ -313,6 +313,32 @@ describe('learning from Completions', () => {
   })
 })
 
+describe('her Journal', () => {
+  it('gives the last 30 days, then what came before, page by page, missing nothing', async () => {
+    const { store, photos } = setup()
+    const t = dubai('09:00')
+    await done(store, of(await plan(store, LOW60, t), 'move').id, plus(t, 30))
+    const one = store.completions[0]
+    const ago = (days: number) => new Date(t.getTime() - days * 86_400_000).toISOString()
+    for (let d = 1; d <= 70; d++) store.completions.push({ ...one, id: `old-${d}`, completed_at: ago(d) })
+    const first = await journal(store, photos, MEMBER, plus(t, 31))
+    expect(first.entries[0].completionId).toBe(one.id)
+    expect(first.entries.at(-1)!.completionId).toBe('old-29')
+    expect(first.earlier).toBe(true)
+    const second = await journal(store, photos, MEMBER, plus(t, 31), first.entries.at(-1)!.completedAt)
+    expect(second.entries.map((e) => e.completionId)).toEqual(Array.from({ length: 30 }, (_, i) => `old-${30 + i}`))
+    const third = await journal(store, photos, MEMBER, plus(t, 31), second.entries.at(-1)!.completedAt)
+    expect(third.entries).toHaveLength(11)
+    expect(third.earlier).toBe(false)
+  })
+  it('says there is earlier even when the last 30 days are empty', async () => {
+    const { store, photos } = setup()
+    const t = dubai('09:00')
+    await done(store, of(await plan(store, LOW60, t), 'move').id, plus(t, 30))
+    expect(await journal(store, photos, MEMBER, plus(t, 60 * 24 * 40))).toEqual({ entries: [], earlier: true })
+  })
+})
+
 describe('photos', () => {
   it('are optional, private, stripped of location, and shown in her Journal', async () => {
     const { store, photos } = setup()
