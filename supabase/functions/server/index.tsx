@@ -11,6 +11,7 @@ import { choicesOf, join as joinOriri, memberOf, setChoice, type JoinStore } fro
 import { inviteOf, resetInvite, type InviteStore } from './invites.ts'
 import { startReminders, stopReminders, type ReminderStore } from './reminders.ts'
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
+import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, reflect as bestieReflect, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
@@ -1602,65 +1603,36 @@ app.get('/make-server-a278ea32/spotify/episodes', async (c) => {
 
     console.log(`[Spotify API] Fetching ${limit} episodes from show: ${showId}`);
 
-    // Get access token using Client Credentials flow
-    const auth = btoa(`${clientId}:${clientSecret}`);
-    
-    const tokenResponse = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: 'grant_type=client_credentials'
+    const load = async () => {
+      // Client Credentials flow. Each call gives up after 8 seconds, so a slow Spotify falls back to the saved list.
+      const tokenResponse = await fetch('https://accounts.spotify.com/api/token', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!tokenResponse.ok) throw new Error(`Spotify auth failed: ${tokenResponse.status} ${await tokenResponse.text()}`);
+      const { access_token } = await tokenResponse.json();
+
+      const episodesResponse = await fetch(
+        `https://api.spotify.com/v1/shows/${showId}/episodes?limit=${limit}&offset=${offset}&market=US`,
+        { headers: { 'Authorization': `Bearer ${access_token}` }, signal: AbortSignal.timeout(8000) }
+      );
+      if (!episodesResponse.ok) throw new Error(`Spotify episodes API failed: ${episodesResponse.status} ${await episodesResponse.text()}`);
+      return toEpisodes((await episodesResponse.json()).items);
+    };
+
+    // Only the page's own list is saved; any other slice comes straight from Spotify.
+    const wholePage = limit === 50 && offset === 0;
+    const { episodes, stale } = await withLastGood(load, {
+      get: async () => (wholePage ? await kv.get('spotify_episodes_last_good') : null),
+      set: async (list) => { if (wholePage) await kv.set('spotify_episodes_last_good', list); },
     });
 
-    if (!tokenResponse.ok) {
-      const errorText = await tokenResponse.text();
-      console.error('[Spotify API] Token fetch failed:', errorText);
-      return c.json({ success: false, error: `Spotify auth failed: ${tokenResponse.status}` }, 500);
-    }
-
-    const tokenData = await tokenResponse.json();
-    const accessToken = tokenData.access_token;
-
-    // Get show episodes
-    const episodesResponse = await fetch(
-      `https://api.spotify.com/v1/shows/${showId}/episodes?limit=${limit}&offset=${offset}&market=US`,
-      {
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        }
-      }
-    );
-
-    if (!episodesResponse.ok) {
-      const errorText = await episodesResponse.text();
-      console.error('[Spotify API] Episodes fetch failed:', errorText);
-      return c.json({ success: false, error: `Spotify episodes API failed: ${episodesResponse.status}` }, 500);
-    }
-
-    const episodesData = await episodesResponse.json();
-    const items = episodesData.items || [];
-
-    // Transform to our episode format
-    const episodes = items.map(episode => ({
-      id: `spotify_${episode.id}`,
-      title: episode.name,
-      description: episode.description?.replace(/<[^>]*>/g, '').trim() || '',
-      audioUrl: episode.audio_preview_url || '', // Note: Spotify only provides 30-second previews
-      imageUrl: episode.images?.[0]?.url || '',
-      duration: Math.floor(episode.duration_ms / 1000),
-      publishedDate: episode.release_date,
-      platform: 'spotify',
-      platformEpisodeId: episode.id,
-      platformUrl: episode.external_urls.spotify,
-      isExplicit: episode.explicit,
-      guest: undefined, // Could extract from description if needed
-      category: 'General',
-    }));
-
-    console.log(`[Spotify API] Successfully processed ${episodes.length} episodes`);
+    console.log(`[Spotify API] ${stale ? 'Served the saved' : 'Successfully processed'} ${episodes.length} episodes`);
     return c.json({ success: true, episodes, totalResults: episodes.length });
 
   } catch (error) {
@@ -2315,6 +2287,7 @@ app.get('/make-server-a278ea32/podcast/spotify/episodes', async (c) => {
     }
 
     const episodesData = await episodesResponse.json();
+    episodesData.items = playable(episodesData.items); // Spotify sends null for an episode it can't show
     
     console.log('Spotify API Test - Success! Episodes found:', episodesData?.items?.length || 0);
     
