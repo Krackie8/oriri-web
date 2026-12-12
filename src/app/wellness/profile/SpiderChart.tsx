@@ -15,7 +15,7 @@ export function SpiderChart({ levels, levels30, className }: { levels: PillarNum
     return { x: R + (R + 22) * Math.cos(ang), y: R + (R + 22) * Math.sin(ang) + 5 };
   };
   return (
-    <svg viewBox={`${-PAD} ${-PAD} ${2 * R + 2 * PAD} ${2 * R + 2 * PAD}`} role="img" aria-label={`Your Levels: ${label}`} className={className}>
+    <svg viewBox={`${-PAD} ${-PAD} ${2 * R + 2 * PAD} ${2 * R + 2 * PAD}`} role="img" aria-label={`Your Levels: ${label}`} className={className} style={{ overflow: 'visible' }}>
       {[2, 4, 6, 8, 10].map((v) => (
         <polygon key={v} points={chartPoints(ring(v), R)} fill="none" stroke={PALETTE.line} strokeWidth={1} />
       ))}

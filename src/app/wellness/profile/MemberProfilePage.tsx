@@ -65,7 +65,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
   }, []);
   return (
     <Screen className="pb-16">
-      <div className="pt-16">
+      <div className="pt-24">
         <Eyebrow>Your Profile</Eyebrow>
         <h1 className="mt-3 text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
         <p className="mt-4 text-[16px] leading-relaxed text-wb-soft">
