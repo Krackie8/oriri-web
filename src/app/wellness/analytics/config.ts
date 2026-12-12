@@ -34,12 +34,16 @@ export const SITE_CONFIG = {
    */
   WHATSAPP_NUMBER: '',
 
-  INSTAGRAM_HANDLE: 'ren_reset',
+  /** Oriri's own account: every Follow link. */
+  INSTAGRAM_HANDLE: 'bestie.oriri',
+  /** Ren's personal account: only beside her own words, and where she posts meetup dates. */
+  REN_INSTAGRAM_HANDLE: 'ren_reset',
   SITE_URL: 'https://oriri.me',
   CONTACT_EMAIL: 'account@oriri.me',
 };
 
 export const INSTAGRAM_URL = `https://instagram.com/${SITE_CONFIG.INSTAGRAM_HANDLE}`;
+export const REN_INSTAGRAM_URL = `https://instagram.com/${SITE_CONFIG.REN_INSTAGRAM_HANDLE}`;
 
 /** The share link people send on WhatsApp carries the agreed UTM convention. */
 export const WHATSAPP_SHARE_URL = `https://wa.me/?text=${encodeURIComponent(

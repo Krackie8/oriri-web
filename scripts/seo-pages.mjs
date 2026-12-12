@@ -21,7 +21,7 @@ const org = {
   name: 'ORIRI',
   url: `${seo.site}/`,
   logo: abs(seo.image),
-  sameAs: ['https://www.instagram.com/ren_reset/', 'https://www.youtube.com/@Renreset', 'https://open.spotify.com/show/2dtKfW2MpiAAEbfM18m64r'],
+  sameAs: ['https://www.instagram.com/bestie.oriri/', 'https://www.instagram.com/ren_reset/', 'https://www.youtube.com/@Renreset', 'https://open.spotify.com/show/2dtKfW2MpiAAEbfM18m64r'],
 };
 const website = { '@type': 'WebSite', '@id': `${seo.site}/#site`, name: 'Wellness Bestie by ORIRI', url: `${seo.site}/`, publisher: { '@id': `${seo.site}/#org` } };
 const extra = {

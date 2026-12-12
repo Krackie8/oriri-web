@@ -1,7 +1,7 @@
 import React from 'react';
 import { Camera, Instagram } from 'lucide-react';
 import { instagramClick } from '../analytics/track';
-import { INSTAGRAM_URL, SITE_CONFIG } from '../analytics/config';
+import { INSTAGRAM_URL, REN_INSTAGRAM_URL, SITE_CONFIG } from '../analytics/config';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -66,15 +66,17 @@ export function Eyebrow({ children, className }: { children: React.ReactNode; cl
 export function InstagramLink({
   location,
   variant = 'button',
+  account = 'oriri',
   className,
 }: {
   location: string;
+  account?: 'oriri' | 'ren';
   variant?: 'button' | 'text';
   className?: string;
 }) {
   return (
     <a
-      href={INSTAGRAM_URL}
+      href={account === 'ren' ? REN_INSTAGRAM_URL : INSTAGRAM_URL}
       target="_blank"
       rel="noopener noreferrer"
       onClick={() => instagramClick(location)}
@@ -87,7 +89,7 @@ export function InstagramLink({
       )}
     >
       <Instagram className="h-[18px] w-[18px]" strokeWidth={1.5} />
-      {variant === 'button' ? 'Follow on Instagram' : `@${SITE_CONFIG.INSTAGRAM_HANDLE}`}
+      {variant === 'button' ? 'Follow on Instagram' : `@${account === 'ren' ? SITE_CONFIG.REN_INSTAGRAM_HANDLE : SITE_CONFIG.INSTAGRAM_HANDLE}`}
     </a>
   );
 }
