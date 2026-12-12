@@ -73,7 +73,7 @@ export default function ShopPage() {
                 key={t as string}
                 type="button"
                 onClick={go as () => void}
-                className="rounded-full bg-wb-shell py-[14px] text-[20px] text-wb-ink transition-colors hover:bg-wb-plum hover:text-wb-shell focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
+                className="wb-press rounded-full bg-wb-shell py-[14px] text-[20px] text-wb-ink hover:bg-wb-plum hover:text-wb-shell focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
                 style={DISPLAY}
               >
                 {t as string}
@@ -115,7 +115,7 @@ export default function ShopPage() {
               aria-pressed={city === k}
               onClick={() => setCity(k)}
               className={cx(
-                'flex flex-col items-center gap-0.5 rounded-[20px] border border-wb-plum py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2',
+                'wb-press flex flex-col items-center gap-0.5 rounded-[20px] border border-wb-plum py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2',
                 city === k ? 'bg-wb-plum text-wb-shell' : 'text-wb-plum',
               )}
             >
@@ -127,7 +127,7 @@ export default function ShopPage() {
         </div>
       </nav>
 
-      <div className="mx-auto max-w-[430px] px-5">
+      <div key={city} className="wb-fade mx-auto max-w-[430px] px-5">
         {featured && <Featured pick={featured} city={city} />}
 
         {picks.length === 0 ? (
@@ -174,7 +174,7 @@ function Shelf({ title, sub, cover, children }: { title: string; sub: string; co
   useEffect(update, [children]);
   const move = (dir: 1 | -1) => rail.current?.scrollBy({ left: dir * rail.current.clientWidth * 0.8, behavior: 'smooth' });
   const arrow =
-    'hidden h-9 w-9 items-center justify-center rounded-full border border-wb-plum/40 text-wb-plum transition hover:bg-wb-plum hover:text-wb-shell disabled:pointer-events-none disabled:opacity-30 [@media(hover:hover)]:flex';
+    'hidden h-9 w-9 items-center justify-center rounded-full border border-wb-plum/40 wb-press text-wb-plum hover:bg-wb-plum hover:text-wb-shell disabled:pointer-events-none disabled:opacity-30 [@media(hover:hover)]:flex';
   return (
     <section className="mt-11">
       <div className="flex items-center gap-4">
@@ -222,10 +222,10 @@ const price = (pick: ShopPick, city: CityKey) => {
 
 function PickCard({ pick, city }: { pick: ShopPick; city: CityKey }) {
   return (
-    <article className="flex min-w-0 snap-start flex-col gap-2.5">
+    <article className="group flex min-w-0 snap-start flex-col gap-2.5">
       <div className="relative aspect-[4/5] overflow-hidden bg-wb-stone">
         {pick.image ? (
-          <img src={pick.image} alt={pick.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-3 mix-blend-multiply" />
+          <img src={pick.image} alt={pick.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-3 mix-blend-multiply transition-[scale] duration-500 ease-(--wb-ease-out) group-hover:scale-[1.03] motion-reduce:transition-none" />
         ) : (
           <div className="flex h-full w-full items-center justify-center p-5 text-center text-[20px] leading-tight text-wb-plum" style={SERIF}>
             {pick.name}
@@ -242,7 +242,7 @@ function PickCard({ pick, city }: { pick: ShopPick; city: CityKey }) {
         <BuyLink
           pick={pick}
           city={city}
-          className="inline-flex items-center gap-1.5 rounded-full border border-wb-plum px-3.5 py-2 text-[14px] font-medium text-wb-plum hover:bg-wb-plum hover:text-wb-shell"
+          className="inline-flex items-center gap-1.5 wb-press relative rounded-full border border-wb-plum px-3.5 py-2 text-[14px] font-medium text-wb-plum before:absolute before:-inset-1 before:content-[''] hover:bg-wb-plum hover:text-wb-shell focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2"
         >
           Shop
         </BuyLink>
@@ -271,7 +271,7 @@ function Featured({ pick, city }: { pick: ShopPick; city: CityKey }) {
           <BuyLink
             pick={pick}
             city={city}
-            className="inline-flex items-center gap-2 self-start rounded-full bg-wb-plum px-5 py-3 text-[14px] font-medium text-wb-shell hover:bg-wb-plum/90"
+            className="inline-flex items-center gap-2 self-start wb-press rounded-full bg-wb-plum px-5 py-3 text-[14px] font-medium text-wb-shell hover:bg-wb-plum/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2"
           >
             Shop now
           </BuyLink>

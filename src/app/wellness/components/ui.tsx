@@ -79,7 +79,7 @@ export function InstagramLink({
       rel="noopener noreferrer"
       onClick={() => instagramClick(location)}
       className={cx(
-        'inline-flex items-center justify-center gap-2 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-sage-deep focus-visible:ring-offset-2',
+        'wb-press inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-sage-deep focus-visible:ring-offset-2',
         variant === 'button'
           ? 'h-14 rounded-full border border-wb-ink/20 px-8 text-[16px] font-medium text-wb-ink hover:border-wb-ink/50 hover:bg-wb-shell'
           : 'min-h-11 text-[16px] text-wb-ink underline decoration-wb-ink/25 underline-offset-[6px] hover:decoration-wb-ink',

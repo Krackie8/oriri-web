@@ -6,11 +6,10 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../utils/supabase/client';
 import { functionClient } from '../functionClient';
-import { Card, PillButton, Screen, StepHeader, cx } from '../bestie/kit';
+import { Card, PillButton, Screen, StepHeader, cx, TickMark } from '../bestie/kit';
 import { loadInputs } from '../bestie/state';
 import { LOCALE } from '../bestie/config';
 import { formSubmit } from '../analytics/track';
@@ -64,7 +63,7 @@ export default function JoinScreen() {
 }
 
 const field =
-  'mt-2 h-14 w-full rounded-full border border-wb-sand bg-wb-paper px-5 text-[16px] text-wb-ink outline-none transition-colors placeholder:text-wb-taupe/70 focus:border-wb-plum';
+  'mt-2 h-14 w-full rounded-full border border-wb-sand bg-wb-paper px-5 text-[16px] text-wb-ink outline-none transition-colors duration-200 placeholder:text-wb-taupe/70 focus:border-wb-plum focus-visible:ring-2 focus-visible:ring-wb-plum';
 
 function SignIn() {
   const [email, setEmail] = useState('');
@@ -181,11 +180,11 @@ function Tick({ on }: { on: boolean }) {
     <span
       aria-hidden
       className={cx(
-        'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-wb-plum',
+        'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] border transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-wb-plum',
         on ? 'border-wb-plum bg-wb-plum text-wb-paper' : 'border-wb-plum/30 bg-wb-shell',
       )}
     >
-      {on && <Check className="h-4 w-4" strokeWidth={2.2} />}
+      <TickMark on={on} className="h-4 w-4" />
     </span>
   );
 }

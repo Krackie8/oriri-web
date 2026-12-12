@@ -4,7 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, CalendarCheck, Check, ChevronDown, Clock, Share2, MapPin, Pin, Sparkles, Sprout } from 'lucide-react';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { WellnessGuide } from '../../utils/wellnessApi';
-import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Screen, aboveTabBar, btnClass, cx } from './kit';
+import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Reveal, Screen, aboveTabBar, btnClass, cx } from './kit';
+import { Sheet } from './Sheet';
 import { PILLARS } from './picks';
 import { links } from './config';
 import type { PillarKey } from './picks';
@@ -49,7 +50,7 @@ function Hero() {
       <Screen className="pt-4">
         {/* Short enough that the headline, line and button sit above the tab bar on a small phone (320 x 640, 375 x 667). */}
         <div className="h-[160px] min-[375px]:h-[200px] overflow-hidden rounded-[24px] bg-wb-stone">
-          <img src={heroPhoto} alt="" fetchPriority="high" className="h-full w-full object-cover object-[70%_50%]" />
+          <img src={heroPhoto} alt="" fetchPriority="high" className="wb-settle h-full w-full object-cover object-[70%_50%]" />
         </div>
         <div className="wb-rise mt-5">
           <Eyebrow>Your wellness planner</Eyebrow>
@@ -114,7 +115,7 @@ function WhyBestie() {
                     <Check className="h-3 w-3 text-wb-shell" strokeWidth={2.5} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[11px] uppercase leading-tight tracking-[0.12em] text-wb-soft">{r.pillar}</span>
+                    <span className="block text-[12px] uppercase leading-tight tracking-[0.12em] text-wb-soft">{r.pillar}</span>
                     <span className="block text-[15px] leading-snug text-wb-ink">{r.pick}</span>
                   </span>
                 </li>
@@ -337,7 +338,7 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
     ) : null;
 
   return (
-    <li className="relative rounded-[18px] border border-wb-sand bg-wb-shell" onMouseEnter={() => note && canHover() && setHover(true)} onMouseLeave={() => setHover(false)}>
+    <li className={cx('relative rounded-[18px] border border-wb-sand bg-wb-shell', (note || place.internal) && 'wb-press wb-press--card hover:z-10 hover:border-[#B9A995]')} onMouseEnter={() => note && canHover() && setHover(true)} onMouseLeave={() => setHover(false)}>
       {place.internal ? (
         <Link to={withUtm(place.internal)} onClick={onTap} onFocus={() => note && canHover() && setHover(true)} onBlur={() => setHover(false)} className={cls} {...a11y}>
           {inner}
@@ -365,20 +366,22 @@ function PlaceRow({ place, pillar }: { place: Place; pillar: PillarKey }) {
       )}
 
       {sheet && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={() => setSheet(false)} role="dialog" aria-modal="true" aria-label={place.title}>
-          <div className="wb-rise mx-auto w-full max-w-[430px] rounded-t-[20px] bg-wb-shell px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-6" onClick={(e) => e.stopPropagation()}>
-            <p className="font-wb-serif text-[22px] leading-tight text-wb-ink">{place.title}</p>
-            {meta && <p className="mt-1 text-[14px] text-wb-taupe">{meta}</p>}
-            <Eyebrow className="mt-4">Why I like it</Eyebrow>
-            <p className="mt-1 text-[16px] leading-relaxed text-wb-soft">{note}</p>
-            <div className="mt-6 flex gap-3">
-              {visit(cx(btnClass('plum', 'md'), 'flex-1'))}
-              <button type="button" onClick={() => setSheet(false)} className={cx(btnClass('outline', 'md'), !place.internal && 'flex-1')}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        <Sheet onClose={() => setSheet(false)} label={place.title}>
+          {(close) => (
+            <>
+              <p className="font-wb-serif text-[22px] leading-tight text-wb-ink">{place.title}</p>
+              {meta && <p className="mt-1 text-[14px] text-wb-taupe">{meta}</p>}
+              <Eyebrow className="mt-4">Why I like it</Eyebrow>
+              <p className="mt-1 text-[16px] leading-relaxed text-wb-soft">{note}</p>
+              <div className="mt-6 flex gap-3">
+                {visit(cx(btnClass('plum', 'md'), 'flex-1'))}
+                <button type="button" onClick={close} className={cx(btnClass('outline', 'md'), !place.internal && 'flex-1')}>
+                  Close
+                </button>
+              </div>
+            </>
+          )}
+        </Sheet>
       )}
     </li>
   );
@@ -417,13 +420,13 @@ function Directory({ sources }: { sources: EventSources | null }) {
           ))}
         </div>
 
-        <div className="mt-3" role="tabpanel">
+        <div key={pillar} className="wb-fade mt-3" role="tabpanel">
           <Photo src={PILLAR_PHOTO[info.key]} w={800} h={450} className="aspect-[16/9] w-full rounded-[18px]" />
           <p className="mt-3 text-[14px] text-wb-soft">{info.covers}</p>
           {places === null ? (
             <div className="space-y-2 py-3" aria-hidden>
               {[0, 1].map((i) => (
-                <div key={i} className="h-[60px] animate-pulse rounded-[18px] bg-wb-stone" />
+                <div key={i} className="h-[60px] animate-pulse rounded-[18px] bg-wb-stone motion-reduce:animate-none" />
               ))}
             </div>
           ) : list.length ? (
@@ -571,7 +574,7 @@ function StickyPlanBar() {
       aria-hidden={!show}
       className={cx(
         aboveTabBar,
-        'pointer-events-none fixed inset-x-0 z-30 transition-[opacity,transform] duration-300 motion-reduce:translate-y-0 motion-reduce:transition-opacity',
+        'pointer-events-none fixed inset-x-0 z-30 transition-[opacity,translate] duration-300 ease-(--wb-ease-out) motion-reduce:translate-y-0 motion-reduce:transition-opacity',
         show ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0',
       )}
     >
@@ -619,7 +622,7 @@ function MeetupList({ upcoming, past, today }: { upcoming: MeetupSummary[]; past
           <Eyebrow>Coming up</Eyebrow>
           <ul className="mt-2 space-y-2">
             {upcoming.map((m) => (
-              <li key={m.id} className="rounded-[18px] border border-wb-sand bg-wb-shell">
+              <li key={m.id} className="wb-press wb-press--card rounded-[18px] border border-wb-sand bg-wb-shell hover:border-[#B9A995]">
                 <Link
                   to={withUtm(eventSharePath(m.id))}
                   onClick={() => cardClick('meetups', m.title)}
@@ -740,7 +743,7 @@ function EventItem({ row }: { row: EventRow }) {
       window.prompt('Copy this link', url);
     }
   };
-  const btn = 'inline-flex h-11 items-center gap-1.5 rounded-full border border-wb-plum px-4 text-[14px] font-medium text-wb-plum hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
+  const btn = 'wb-press inline-flex h-11 items-center gap-1.5 rounded-full border border-wb-plum px-4 text-[14px] font-medium text-wb-plum hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
   const eyebrow = 'text-[12px] uppercase leading-tight tracking-[0.14em] text-wb-soft';
   return (
     <li ref={itemRef} className="scroll-mt-24 py-4">
@@ -764,7 +767,7 @@ function EventItem({ row }: { row: EventRow }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={toggle} aria-expanded={open} className={btn}>
           {open ? 'Hide details' : 'See details'}
-          <ChevronDown className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} strokeWidth={1.8} />
+          <ChevronDown className={cx('h-4 w-4 transition-transform duration-200 ease-(--wb-ease-out) motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.8} />
         </button>
         <button type="button" onClick={share} className={btn}>
           <Share2 className="h-4 w-4" strokeWidth={1.8} />
@@ -772,27 +775,29 @@ function EventItem({ row }: { row: EventRow }) {
         </button>
       </div>
       {open && (
-        <div className="mt-3 rounded-[14px] bg-wb-stone px-5 py-5 text-left">
-          {row.image && <img src={row.image} alt="" loading="lazy" className="mb-4 aspect-[4/3] w-full rounded-[14px] object-cover" />}
-          <p className="text-[15px] font-medium text-wb-ink">
-            {d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-            {row.time ? ` · ${row.time}` : ''}
-          </p>
-          {row.location && (
-            <a
-              href={links.maps(row.location)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => countPlaceClick(`meetup-map:${row.title}`)}
-              className="mt-1 inline-flex items-center gap-1 rounded-sm text-[15px] text-wb-soft underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
-            >
-              <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.6} />
-              {row.location} · Get directions
-            </a>
-          )}
-          {row.description && <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-wb-soft">{row.description.trim().replace(/\n{3,}/g, "\n\n")}</p>}
-          <BookingForm row={row} />
-        </div>
+        <Reveal>
+          <div className="mt-3 rounded-[14px] bg-wb-stone px-5 py-5 text-left">
+            {row.image && <img src={row.image} alt="" loading="lazy" className="mb-4 aspect-[4/3] w-full rounded-[14px] object-cover" />}
+            <p className="text-[15px] font-medium text-wb-ink">
+              {d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+              {row.time ? ` · ${row.time}` : ''}
+            </p>
+            {row.location && (
+              <a
+                href={links.maps(row.location)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => countPlaceClick(`meetup-map:${row.title}`)}
+                className="mt-1 inline-flex items-center gap-1 rounded-sm text-[15px] text-wb-soft underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
+              >
+                <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+                {row.location} · Get directions
+              </a>
+            )}
+            {row.description && <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-wb-soft">{row.description.trim().replace(/\n{3,}/g, "\n\n")}</p>}
+            <BookingForm row={row} />
+          </div>
+        </Reveal>
       )}
     </li>
   );
@@ -829,7 +834,7 @@ function BookingForm({ row }: { row: EventRow }) {
   if (state === 'done') {
     const isWhatsApp = /whatsapp|wa\.me/.test(link);
     return (
-      <div className="mt-5 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-4">
+      <div role="status" className="wb-arrive mt-5 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-4">
         <p className="font-wb-serif text-[20px] text-wb-plum">{again ? "You're already on the list" : "You're booked!"}</p>
         <p className="mt-1 text-[15px] leading-relaxed text-wb-soft">We'll be in touch with the details before the day. Tell a friend with the Share button.</p>
         {link && (
@@ -842,16 +847,16 @@ function BookingForm({ row }: { row: EventRow }) {
     );
   }
 
-  const field = 'w-full rounded-[16px] border border-wb-tile bg-wb-shell px-3.5 py-3 text-[16px] text-wb-ink placeholder:text-wb-taupe focus:border-wb-plum focus:outline-none';
+  const field = 'w-full rounded-[16px] border border-wb-tile bg-wb-shell px-3.5 py-3 text-[16px] text-wb-ink placeholder:text-wb-taupe outline-none transition-colors duration-200 focus:border-wb-plum focus-visible:ring-2 focus-visible:ring-wb-plum';
   return (
     <form onSubmit={submit} className="mt-5 space-y-2.5 border-t border-wb-sand pt-5" noValidate>
       <Eyebrow>Book your spot</Eyebrow>
-      <input className={field} placeholder="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
-      <input className={field} placeholder="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <input className={field} placeholder="WhatsApp number (optional)" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <input className={field} placeholder="Your name" aria-label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+      <input className={field} placeholder="Email" aria-label="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input className={field} placeholder="WhatsApp number (optional)" aria-label="WhatsApp number (optional)" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <label className="flex items-center justify-between gap-3 text-[15px] text-wb-soft">
         Spots
-        <select value={guests} onChange={(e) => setGuests(Number(e.target.value))} className="rounded-[16px] border border-wb-tile bg-wb-shell px-3 py-2 text-[16px] text-wb-ink">
+        <select value={guests} onChange={(e) => setGuests(Number(e.target.value))} className="rounded-[16px] border border-wb-tile bg-wb-shell px-3 py-2 text-[16px] text-wb-ink outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
           {[1, 2, 3, 4].map((n) => (
             <option key={n} value={n}>
               {n === 1 ? 'Just me' : `${n} people`}
@@ -859,7 +864,7 @@ function BookingForm({ row }: { row: EventRow }) {
           ))}
         </select>
       </label>
-      {error && <p className="text-[14px] text-[#A2453B]">{error}</p>}
+      {error && <p role="alert" className="wb-arrive text-[14px] text-[#A2453B]">{error}</p>}
       <button type="submit" disabled={state === 'sending'} className={cx(btnClass('plum', 'lg'), 'w-full')}>
         {state === 'sending' ? 'Booking…' : 'Book my spot'}
       </button>

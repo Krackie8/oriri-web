@@ -1,6 +1,7 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { flushSync } from 'react-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Coffee, Flame, Footprints, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
 import { FEELS, FeelFaces, type Feel } from './FeelFaces';
 import { dayCopy, learnsSteps } from './dayCopy';
@@ -8,7 +9,9 @@ import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
-import { Card, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, JoinLink, aboveTabBar, btnClass, cx } from './kit';
+import { Card, Eyebrow, FooterBar, LoadingScreen, Meter, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
+import { pop, ripple, swipeStep } from '../design/motion';
+import { justPlanned } from './justPlanned';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -34,7 +37,7 @@ import { SuggestSpot } from './SuggestSheet';
 
 export default function DayScreen() {
   const viewer = useViewer();
-  if (viewer.kind === 'checking') return <Screen className="pb-20 pt-24 text-center text-[16px] text-wb-soft">Loading your day…</Screen>;
+  if (viewer.kind === 'checking') return <LoadingScreen label="Loading your day…" />;
   if (viewer.kind === 'member') {
     if (!viewer.plan) return <Navigate to={withUtm('/plan/inputs')} replace />;
     return <DayView server={viewer.plan} />;
@@ -226,6 +229,10 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   // Admins (Ren) can preview any plan without using up a free day
   const { isAdmin } = useAdmin();
 
+  // Straight from the Check-in, the picks arrive one after another. Any other visit shows them at once.
+  const fresh = justPlanned(useLocation().state);
+  const settling = useSettling();
+
   const event = useTodayEvent();
   // #74: her morning card, and from 18:00 (or when she asks) the evening Wrap-up. Refreshed after a tick.
   const memberDoneCount = isMember && plan ? plan.items.filter((i) => i.proof?.done).length : 0;
@@ -291,8 +298,10 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     );
   }
 
+  const allDone = plan.items.length > 0 && doneCount === plan.items.length;
+
   return (
-    <Screen>
+    <Screen className={settling ? 'wb-settling' : undefined}>
       <PlannerHeader isMember={isMember} done={doneCount} total={plan.items.length} />
       <LearnsYou inputs={inputs} isMember={isMember} />
       {chipRow(false)}
@@ -306,32 +315,30 @@ function DayView({ server }: { server?: ServerDayPlan }) {
         morningCard && <MorningCard card={morningCard} />
       )}
 
-      <Card className="mt-3 px-4 py-3.5">
+      <Card className={cx('mt-3 px-4 py-3.5 transition-colors duration-500', allDone && 'border-wb-sage! bg-wb-sage-mist!')}>
         <div className="mb-2.5 flex justify-between text-[14px] text-wb-soft">
           <p>
             <span className="block font-wb-serif text-[20px] text-wb-ink">{describeTime(plan.minutes)}</span>
             in total
           </p>
           <p className="text-right">
-            <span className="block font-wb-serif text-[20px] text-wb-ink">
-              {doneCount}/{plan.items.length}
+            <span className="block font-wb-serif text-[20px] tabular-nums text-wb-ink">
+              <span key={doneCount} className="wb-arrive inline-block">
+                {doneCount}
+              </span>
+              /{plan.items.length}
             </span>
             done
           </p>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-md bg-[#EEE6DA]" aria-hidden>
-          <i
-            className="block h-full rounded-md bg-wb-sage transition-[width] duration-300"
-            style={{ width: `${plan.items.length ? (doneCount / plan.items.length) * 100 : 0}%` }}
-          />
-        </div>
+        <Meter pct={plan.items.length ? (doneCount / plan.items.length) * 100 : 0} className="h-1.5" />
       </Card>
 
       <h2 className="mt-8 text-[24px] text-wb-ink">{wrapUp ? 'Your day' : 'Today’s plan'}</h2>
       <p className="mt-1 text-[15px] text-wb-soft">
         {wrapUp ? 'What’s still open comes first. What you’ve done is below, and you can undo a mis-tap.' : 'Do these in any order. Tap a place to open it in Maps.'}
       </p>
-      <ul className="mt-4 space-y-3">
+      <ul className={cx('mt-4 space-y-3', fresh && settling && 'wb-fresh')}>
         {(wrapUp ? (({ open, done: finished }) => [...open, ...finished])(wrapUpView(plan.items, (i) => !!doneMap[i.id])) : plan.items).map((item) => (
           <PlanRow
             key={item.id}
@@ -413,19 +420,37 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
   const days = useMemo(() => weekOf(today), [today]);
   const todayIdx = (today.getDay() + 6) % 7;
   const [day, setDay] = useState(todayIdx);
+  const [move, setMove] = useState('');
   const ticks = useMemo(() => days.map((d) => doneOn(dayKey(d))), [days, done]);
   const j = journalDay(today, day, isMember, day === todayIdx ? { done, total } : ticks[day]);
   const prevRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const go = (next: number) => {
+    if (next < 0 || next > 6) return;
+    setMove(next > day ? 'wb-next' : 'wb-back');
     setDay(next);
     if (next > todayIdx) track('trial_locked_day', { day: next });
     // The pressed arrow turns disabled at the week's ends: keep focus on the other one, never on the page.
     if (next === 0) nextRef.current?.focus();
     if (next === 6) prevRef.current?.focus();
   };
+  const backToToday = () => {
+    setMove(todayIdx > day ? 'wb-next' : 'wb-back');
+    flushSync(() => setDay(todayIdx));
+    // This button is gone now: keep the focus in the card, on an arrow that still works.
+    (todayIdx === 0 ? nextRef : prevRef).current?.focus();
+  };
+  // On a phone, a sideways swipe on the card moves a day, like the arrows.
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const from = touch.current;
+    touch.current = null;
+    const t = e.changedTouches[0];
+    const step = from && t ? swipeStep(t.clientX - from.x, t.clientY - from.y) : 0;
+    if (step) go(day + step);
+  };
   const arrow =
-    'flex h-11 w-11 flex-none items-center justify-center rounded-full border border-wb-sand bg-wb-shell text-[20px] text-wb-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-40';
+    'wb-press wb-press--icon flex h-11 w-11 flex-none items-center justify-center rounded-full border border-wb-sand bg-wb-shell text-[20px] text-wb-soft hover:border-wb-plum hover:text-wb-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:pointer-events-none disabled:opacity-40';
   return (
     <div className="pt-24">
       <span className="inline-flex items-center gap-1.5 rounded-full border border-wb-gold/70 px-3 py-1 text-[14px] text-wb-plum">
@@ -435,12 +460,18 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
       <p className="mt-2 text-[16px] text-wb-soft">Here's your day, planned around you.</p>
 
       <Card className="mt-6 px-3.5 pb-3.5 pt-4">
-        <div aria-live="polite">
+        <div
+          aria-live="polite"
+          onTouchStart={(e) => {
+            touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+          }}
+          onTouchEnd={onTouchEnd}
+        >
           <div className="flex items-center gap-2">
             <button ref={prevRef} type="button" aria-label="Previous day" disabled={day === 0} onClick={() => go(day - 1)} className={arrow}>
               <span aria-hidden>‹</span>
             </button>
-            <div className="flex-1 text-center font-wb-serif">
+            <div key={day} className={cx('flex-1 text-center font-wb-serif', move)}>
               <Eyebrow className="mb-1.5 font-wb-sans">{j.tag}</Eyebrow>
               <span className="block text-[28px] leading-[1.1] text-wb-ink">{j.dayName}</span>
               <span className="mt-0.5 block text-[18px] leading-[1.3] text-wb-soft">{j.dateLine}</span>
@@ -454,7 +485,7 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
               <i
                 key={i}
                 className={cx(
-                  'block h-1.5 flex-1 rounded-md',
+                  'block h-1.5 flex-1 rounded-md transition-colors duration-200',
                   i === todayIdx ? 'bg-wb-plum' : i < todayIdx && (ticks[i]?.done ?? 0) > 0 ? 'bg-wb-sage' : 'bg-[#E4DACC]',
                   i === day && i !== todayIdx && 'ring-[1.5px] ring-wb-ink',
                 )}
@@ -462,13 +493,13 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
             ))}
           </div>
           {j.locked ? (
-            <div className="mt-4 text-center">
+            <div className="wb-fade mt-4 text-center">
               <Lock className="mx-auto h-5 w-5 text-wb-plum" strokeWidth={1.5} />
               <p className="mt-2 font-wb-serif text-[20px] text-wb-ink">{j.lockedTitle}</p>
               <p className="mt-1 text-[15px] text-wb-soft">{j.lockedBody}</p>
               <div className="mt-4 flex flex-col items-center gap-1">
                 {j.showJoin && <JoinLink source="trial_locked_day" className="w-full" />}
-                <button type="button" onClick={() => setDay(todayIdx)} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
+                <button type="button" onClick={backToToday} className="flex h-11 items-center text-[15px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
                   Back to today
                 </button>
               </div>
@@ -516,7 +547,7 @@ function Ring({ pct, size, stroke = 4, children, label }: { pct: number; size: n
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - Math.min(1, pct))}
-          className="transition-[stroke-dashoffset] duration-700"
+          className="transition-[stroke-dashoffset] duration-500 ease-(--wb-ease-out) motion-reduce:transition-none"
         />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center">{children}</span>
@@ -609,14 +640,14 @@ function TodayEvent({ event }: { event: StepsistersMoment }) {
 /** A follow-through button (an outline pill): internal path or external link (new tab). */
 function ActionLink({ link, onClick }: { link: PlanLink; onClick?: () => void }) {
   const cls =
-    'inline-flex h-9 items-center gap-1 rounded-full border border-wb-plum px-3.5 text-[14px] text-wb-plum transition-colors hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
+    'group wb-press relative inline-flex h-9 items-center gap-1 rounded-full border border-wb-plum px-3.5 text-[14px] text-wb-plum before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""] hover:bg-wb-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
   return link.url.startsWith('/') ? (
     <Link to={withUtm(link.url)} onClick={onClick} className={cls}>
-      {link.label} <ArrowUpRight className="h-4 w-4" strokeWidth={1.7} />
+      {link.label} <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-px group-hover:translate-x-px" strokeWidth={1.7} />
     </Link>
   ) : (
     <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={onClick} className={cls}>
-      {link.label} <ArrowUpRight className="h-4 w-4" strokeWidth={1.7} />
+      {link.label} <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-px group-hover:translate-x-px" strokeWidth={1.7} />
     </a>
   );
 }
@@ -723,22 +754,37 @@ function PlanRow({
   choices?: React.ReactNode;
   note?: string;
 }) {
+  // A tap is answered at once: the circle waits while Bestie saves, then the tick draws and one ring leaves it.
+  const [tapped, setTapped] = useState(false);
+  const ring = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (busy || !tapped) return;
+    if (done) ripple(ring.current);
+    setTapped(false);
+  }, [busy, done, tapped]);
+  const waiting = !!busy && tapped;
   return (
-    <Card as="li" className={cx('p-4 transition-colors', done && '!border-wb-sage')}>
+    <Card as="li" className={cx('wb-arrive p-4', done && '!border-wb-sage')}>
       <div className="flex gap-3.5">
         <button
           type="button"
           role="checkbox"
           aria-checked={done}
           aria-label={done && item.proof ? `Undo ${item.title}` : `Mark ${item.title} as done`}
-          onClick={onToggle}
+          aria-busy={waiting}
+          onClick={() => {
+            setTapped(true);
+            onToggle();
+          }}
           disabled={busy}
           className={cx(
-            "relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-300 before:absolute before:-inset-[9px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2",
-            done ? 'border-wb-sage bg-wb-sage' : 'border-[#8F806F] bg-wb-shell hover:border-wb-plum',
+            "wb-press wb-press--icon relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] before:absolute before:-inset-[9px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2",
+            done ? 'border-wb-sage bg-wb-sage' : waiting ? 'border-wb-sage bg-wb-sage-mist' : 'border-[#8F806F] bg-wb-shell hover:border-wb-plum',
+            waiting && 'wb-waiting',
           )}
         >
-          {done && <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-wb-shell" />}
+          <span ref={ring} aria-hidden className="pointer-events-none absolute -inset-[1.5px] rounded-full border-2 border-wb-sage opacity-0" />
+          <TickMark on={done} className="h-[18px] w-[18px] text-wb-shell" />
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
@@ -747,7 +793,7 @@ function PlanRow({
               {item.label}
             </span>
           </div>
-          <p className={cx('mt-1.5 font-wb-serif text-[19px] leading-[1.25] text-wb-ink', done && 'text-wb-soft line-through decoration-wb-soft/50')}>{item.title}</p>
+          <p className={cx('mt-1.5 font-wb-serif text-[19px] leading-[1.25] transition-colors duration-200', done ? 'text-wb-soft line-through decoration-wb-soft/50' : 'text-wb-ink')}>{item.title}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-wb-soft">
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -780,10 +826,12 @@ function PlanRow({
             </ol>
           )}
           {done && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[16px] bg-wb-paper px-3.5 py-2">
-              <p className="text-[14px] text-wb-soft">How did it feel?</p>
-              <FeelFaces title={item.title} feel={feel} onFeel={onFeel} />
-            </div>
+            <Reveal>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[16px] bg-wb-paper px-3.5 py-2">
+                <p className="text-[14px] text-wb-soft">How did it feel?</p>
+                <FeelFaces title={item.title} feel={feel} onFeel={onFeel} />
+              </div>
+            </Reveal>
           )}
           {item.links.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -797,7 +845,10 @@ function PlanRow({
             <IconAction
               label={feel === 'loved' ? 'Loved it. Tap to undo' : 'Plan more like this'}
               pressed={feel === 'loved'}
-              onClick={() => onFeel(feel === 'loved' ? null : 'loved')}
+              onClick={(e) => {
+                if (feel !== 'loved') pop(e.currentTarget.firstElementChild);
+                onFeel(feel === 'loved' ? null : 'loved');
+              }}
               className={feel === 'loved' ? 'text-[#B5543F]' : 'text-wb-plum'}
             >
               <Heart className="h-[22px] w-[22px]" strokeWidth={1.6} fill={feel === 'loved' ? 'currentColor' : 'none'} />
@@ -815,14 +866,14 @@ function PlanRow({
             )}
           </div>
           {feel && (
-            <p className="text-[14px] text-wb-taupe" role="status">
+            <p key={feel} className="wb-arrive text-[14px] text-wb-taupe" role="status">
               {FEELS.find((f) => f.key === feel)?.note}
             </p>
           )}
-          {choices}
-          {proof}
+          {choices && <Reveal>{choices}</Reveal>}
+          {proof && <Reveal>{proof}</Reveal>}
           {note && (
-            <p className="mt-1 text-[14px] text-wb-taupe" role="status">
+            <p key={note} className="wb-arrive mt-1 text-[14px] text-wb-taupe" role="status">
               {note}
             </p>
           )}
@@ -833,7 +884,7 @@ function PlanRow({
 }
 
 /** A round icon button with its name for screen readers and as a tooltip (DEC-052). */
-function IconAction({ label, onClick, disabled, pressed, className, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; className?: string; children: React.ReactNode }) {
+function IconAction({ label, onClick, disabled, pressed, className, children }: { label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; pressed?: boolean; className?: string; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -842,7 +893,7 @@ function IconAction({ label, onClick, disabled, pressed, className, children }: 
       aria-label={label}
       aria-pressed={pressed}
       title={label}
-      className={cx('grid h-10 w-10 place-items-center rounded-full hover:bg-wb-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50', className)}
+      className={cx('wb-press wb-press--icon relative grid h-10 w-10 place-items-center rounded-full before:absolute before:-inset-0.5 before:content-[""] hover:bg-wb-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50', className)}
     >
       {children}
     </button>
@@ -875,13 +926,13 @@ function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean
         rows={2}
         placeholder="One line on what stayed with you"
         onChange={(e) => setValue(e.target.value)}
-        className="mt-2 w-full resize-none rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3 py-2 text-[15px] text-wb-ink placeholder:text-wb-taupe/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
+        className="mt-2 w-full resize-none rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3 py-2 text-[16px] text-wb-ink placeholder:text-wb-taupe/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
       />
       <div className="mt-2 flex items-center gap-4">
         <PillButton onClick={() => onSave(value)} disabled={!ok || busy}>
           Save thought
         </PillButton>
-        <span className="ml-auto text-[14px] text-wb-taupe">{value.length}/280</span>
+        <span className="ml-auto text-[14px] tabular-nums text-wb-taupe">{value.length}/280</span>
       </div>
     </div>
   );
@@ -918,7 +969,7 @@ function StatusMoment({ moment, onClose }: { moment: StatusView; onClose: () => 
     };
   }, [moment.name]);
   return (
-    <Card as="section" className="mt-6 p-5 text-center" aria-live="polite">
+    <Card as="section" className="wb-arrive mt-6 p-5 text-center" aria-live="polite">
       <Sparkles className="mx-auto h-6 w-6 text-wb-plum" strokeWidth={1.4} aria-hidden />
       <Eyebrow className="mt-2">A new Status</Eyebrow>
       <h2 className="mt-1 font-wb-serif text-[26px] font-normal leading-tight text-wb-ink">You’re now {withArticle(moment.name)}</h2>
@@ -1002,10 +1053,10 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
           className={cx(btnClass('outline', 'md'), 'mt-3 w-full')}
         >
           {open ? 'Close' : 'View all'}
-          <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.7} />
+          <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform duration-200 ease-(--wb-ease-out) motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.7} />
         </button>
       </Card>
-      <div id="wb-journal-all" hidden={!open}>
+      <div id="wb-journal-all" hidden={!open} className="wb-arrive">
         <ul className="mt-3 space-y-3">
           {entries.map((e) => (
             <Card as="li" key={e.completionId} className="p-4">
@@ -1047,7 +1098,7 @@ function SwapChoices({ options, onPick, onKeep }: { options: SwapOption[]; onPic
             <button
               type="button"
               onClick={() => onPick(o)}
-              className="w-full rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3.5 py-3 text-left transition-colors hover:border-wb-plum/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
+              className="wb-press wb-press--card w-full rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3.5 py-3 text-left hover:border-wb-plum/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="font-wb-serif text-[17px] leading-snug text-wb-ink">{o.title}</span>

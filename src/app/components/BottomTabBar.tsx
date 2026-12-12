@@ -53,11 +53,16 @@ export default function BottomTabBar(_props: BottomTabBarProps) {
               type="button"
               onClick={() => navigate(t.path)}
               aria-current={on ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wb-plum ${
+              className={`group relative flex flex-col items-center justify-center gap-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wb-plum ${
                 on ? 'font-medium text-wb-plum' : 'text-wb-soft hover:text-wb-ink'
               }`}
             >
-              <Icon className="h-[22px] w-[22px]" strokeWidth={1.4} />
+              <Icon
+                className="h-[22px] w-[22px] transition-[scale] duration-150 ease-(--wb-ease-out) group-active:scale-90 motion-reduce:transition-none"
+                strokeWidth={on ? 1.6 : 1.4}
+                fill={on ? 'currentColor' : 'none'}
+                fillOpacity={0.14}
+              />
               <span className="text-[12px] leading-none" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}>
                 {t.label}
               </span>

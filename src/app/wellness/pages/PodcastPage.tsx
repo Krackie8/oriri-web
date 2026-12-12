@@ -49,7 +49,7 @@ function ListenButton({ href, label, primary }: { href: string; label: string; p
       target="_blank"
       rel="noopener noreferrer"
       className={cx(
-        'inline-flex h-12 flex-1 items-center justify-center rounded-full px-5 text-[14px] font-medium transition-colors',
+        'wb-press inline-flex h-12 flex-1 items-center justify-center rounded-full px-5 text-[14px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2 focus-visible:ring-offset-wb-paper',
         primary ? 'bg-wb-plum text-wb-shell hover:bg-wb-plum/90' : 'border border-wb-plum/40 text-wb-plum hover:border-wb-plum',
       )}
     >
@@ -91,7 +91,7 @@ export default function PodcastPage() {
           href={latest.platformUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-10 block overflow-hidden rounded-[18px] bg-wb-stone p-5 transition-colors hover:bg-wb-sand"
+          className="wb-press wb-press--card wb-fade mt-10 block overflow-hidden rounded-[18px] bg-wb-stone p-5 hover:bg-wb-sand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
         >
           <p className="text-[12px] uppercase tracking-[0.14em] text-wb-taupe">Latest episode</p>
           <p className="mt-2 font-wb-serif text-[22px] leading-tight text-wb-ink">{latest.title}</p>
@@ -106,34 +106,34 @@ export default function PodcastPage() {
         <h2 className="text-[24px] text-wb-ink">All episodes</h2>
         {eps && <span className="text-[14px] text-wb-taupe">{eps.length} episodes</span>}
       </div>
-      <label className="mt-4 flex h-12 items-center gap-2 rounded-full border border-wb-sand bg-wb-shell px-4">
+      <label className="mt-4 flex h-12 items-center gap-2 rounded-full border border-wb-sand bg-wb-shell px-4 transition-colors duration-200 focus-within:border-wb-plum focus-within:ring-2 focus-within:ring-wb-plum">
         <Search className="h-4 w-4 text-wb-taupe" strokeWidth={1.6} />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search episodes"
           aria-label="Search episodes"
-          className="h-full flex-1 bg-transparent text-[15px] text-wb-ink placeholder:text-wb-taupe focus:outline-none"
+          className="h-full flex-1 bg-transparent text-[16px] text-wb-ink placeholder:text-wb-taupe focus:outline-none"
         />
       </label>
 
       {shown === null ? (
         <div className="mt-4 space-y-3" aria-hidden>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 animate-pulse rounded-[14px] bg-wb-stone" />
+            <div key={i} className="h-20 animate-pulse rounded-[14px] bg-wb-stone motion-reduce:animate-none" />
           ))}
         </div>
       ) : shown.length ? (
         <ul className="mt-2 divide-y divide-wb-sand/70">
           {shown.map((e) => (
             <li key={e.id}>
-              <a href={e.platformUrl || SPOTIFY_SHOW} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 py-4">
+              <a href={e.platformUrl || SPOTIFY_SHOW} target="_blank" rel="noopener noreferrer" className="group wb-press wb-press--card flex items-center gap-4 rounded-[14px] py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
                 <img src={e.imageUrl || teaForTwo} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-[12px] object-cover" />
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-[15px] font-medium leading-snug text-wb-ink">{e.title}</span>
+                  <span className="line-clamp-2 text-[15px] font-medium leading-snug text-wb-ink transition-colors duration-200 group-hover:text-wb-plum">{e.title}</span>
                   <span className="mt-1 block text-[14px] text-wb-taupe">{[fmtDate(e.publishedDate), fmtMins(e.duration)].filter(Boolean).join(' · ')}</span>
                 </span>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-wb-taupe" strokeWidth={1.6} />
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-wb-taupe transition-[translate,color] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-wb-plum" strokeWidth={1.6} />
               </a>
             </li>
           ))}

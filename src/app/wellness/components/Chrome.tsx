@@ -110,7 +110,7 @@ export function CookieBanner({ forceOpen, onClose }: { forceOpen: boolean; onClo
           type="button"
           onClick={() => choose('denied')}
           className={cx(
-            'h-11 rounded-full border text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2',
+            'wb-press h-11 rounded-full border text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2',
             consent === 'denied' ? cx(selectedClass, 'text-wb-ink') : 'border-wb-tile bg-wb-shell text-wb-ink hover:border-wb-plum',
           )}
         >
@@ -119,7 +119,7 @@ export function CookieBanner({ forceOpen, onClose }: { forceOpen: boolean; onClo
         <button
           type="button"
           onClick={() => choose('granted')}
-          className="h-11 rounded-full bg-wb-plum text-[15px] font-medium text-wb-shell transition-colors hover:bg-wb-plum/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2"
+          className="h-11 rounded-full bg-wb-plum text-[15px] wb-press font-medium text-wb-shell hover:bg-wb-plum/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2"
         >
           Accept
         </button>
