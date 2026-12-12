@@ -9,12 +9,14 @@
  * - The Check-in and every Suggestion (outcome shown, with the engine version) are recorded
  *   before the plan is returned.
  * - Learning (#71, DEC-008): what she completed (+3), accepted (+1), skipped or swapped (-2) moves
- *   an item up or down, fading in a straight line to nothing over 30 days. Nothing but a light
- *   version is suggested two days running. One Suggestion per plan is new for her when one fits,
+ *   an item up or down, fading in a straight line to nothing over 30 days. One Suggestion per plan is new for her when one fits,
  *   and one day in three that slot leans towards her weakest Pillar.
  * - Learning needs her personalisation Consent (#102, DEC-019): without a yes, nothing weights her
  *   plan or her swap options and the plan does not lean; with one, only outcomes from plans dated on
- *   or after the Dubai day of her latest yes count. No repeats and new for you run either way.
+ *   or after the Dubai day of her latest yes count. Rest and new for you run either way.
+ * - Rest (DEC-054): what she completed rests 7 days, what she was only shown rests 3. Resting things
+ *   come back only when nothing rested fits, the one she saw longest ago first. Nothing but a light
+ *   version is suggested two days running, and nothing she completed today comes back today.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
  *   recorded swapped; her pick and the ones she passed on point back to it.
  *
@@ -34,7 +36,7 @@ import {
 export type { Energy, Goal, Pillar }
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-6'
+export const BESTIE_ENGINE_VERSION = 'bestie-7'
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
@@ -395,6 +397,26 @@ export function personalWeight(rows: HistoryRow[], itemId: string, today: string
   return w
 }
 
+/* ── Rest (DEC-054) ─────────────────────────────────────────────────────── */
+const REST_DONE_DAYS = 7
+const REST_SHOWN_DAYS = 3
+
+/**
+ * The items resting today, with the last day she saw each. What she completed rests for 7 days (today
+ * included), what she was only shown for 3. This is not learning, so it needs no personalisation Consent.
+ */
+export function restOf(rows: HistoryRow[], today: string): Map<string, string> {
+  const resting = new Set<string>()
+  const lastSeen = new Map<string, string>()
+  for (const r of rows) {
+    if (r.outcome === 'not_picked') continue
+    const age = dayNumber(today) - dayNumber(r.plan_date)
+    if (r.outcome === 'completed' ? age <= REST_DONE_DAYS : age >= 1 && age <= REST_SHOWN_DAYS) resting.add(r.catalogue_item_id)
+    if (r.plan_date > (lastSeen.get(r.catalogue_item_id) ?? '')) lastSeen.set(r.catalogue_item_id, r.plan_date)
+  }
+  return new Map([...resting].map((id) => [id, lastSeen.get(id)!]))
+}
+
 /** One day in three the new-for-you slot leans towards her weakest Pillar. */
 export const leansWeakest = (planDate: string) => dayNumber(planDate) % 3 === 0
 
@@ -417,8 +439,12 @@ interface Ctx {
   input: Input
   hot: boolean
   weight: (i: CatalogueItem) => number
-  /** Not to be suggested today, except as a light version. */
+  /** Not to be suggested today, except as a light version: yesterday's, and what she completed today. */
   banned: Set<string>
+  /** What she completed today: not again today, light or not. */
+  doneToday: Set<string>
+  /** What is resting, with the last day she saw it: suggested only when nothing rested fits (DEC-054). */
+  resting: Map<string, string>
 }
 
 async function context(store: BestieStore, memberId: string, input: Input, today: string) {
@@ -429,11 +455,14 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   // What Bestie may learn from: nothing without her yes, and only from the day she gave it (DEC-019).
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
   const weights = new Map(catalogue.map((i) => [i.id, personalWeight(learnFrom ?? [], i.id, today)]))
+  const doneToday = new Set(history.filter((r) => r.plan_date === today && r.outcome === 'completed').map((r) => r.catalogue_item_id))
   const ctx: Ctx = {
     input,
     hot: HOT_MONTHS.includes(dubai(new Date(`${today}T08:00:00Z`)).getUTCMonth()),
     weight: (i) => weights.get(i.id) ?? 0,
-    banned: new Set(history.filter((r) => r.plan_date === yesterday && r.outcome !== 'not_picked').map((r) => r.catalogue_item_id)),
+    banned: new Set([...doneToday, ...history.filter((r) => r.plan_date === yesterday && r.outcome !== 'not_picked').map((r) => r.catalogue_item_id)]),
+    doneToday,
+    resting: restOf(history, today),
   }
   return { catalogue, history, learnFrom, ever: new Set(ever), ctx }
 }
@@ -442,7 +471,14 @@ async function context(store: BestieStore, memberId: string, input: Input, today
 /** Every item that fits her energy is offered, whatever her goal: Stepsisters is one activity among many (DEC-051). */
 const offered = (i: CatalogueItem, input: Input) => i.energyFit.includes(input.energy)
 
+/** Rested things first; among resting ones, the one she saw longest ago. */
+const restRank = (i: CatalogueItem, ctx: Ctx) => {
+  const seen = ctx.resting.get(i.id)
+  return seen ? -dayNumber(seen) : 1
+}
+
 const rank = (i: CatalogueItem, ctx: Ctx) => [
+  restRank(i, ctx),
   ctx.hot && i.outdoor ? 0 : 1, // in the heat, indoor first
   ctx.weight(i), // what she has done, accepted or skipped lately
   ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0, // her goal first (DEC-051)
@@ -462,6 +498,38 @@ const lightFor = (catalogue: CatalogueItem[], p: Pillar, energy: Energy) =>
     .sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
 const samePillars = (a: CatalogueItem, b: CatalogueItem) => [...a.pillars].sort().join() === [...b.pillars].sort().join()
 
+interface Open { filled: Set<Pillar>; time: number; money: number }
+
+/**
+ * One pick a Pillar, for as many Pillars as her time and budget hold. Rested things first, Pillar by
+ * Pillar; then, for what is still open, resting things, the one she saw longest ago first (DEC-054).
+ * `onPick` sees each pick with what was still open before it.
+ */
+function fill(catalogue: CatalogueItem[], ctx: Ctx, allowed: (i: CatalogueItem) => boolean, by: (a: CatalogueItem, b: CatalogueItem) => number, onPick?: (pick: CatalogueItem, open: Open) => void): CatalogueItem[] {
+  const open: Open = { filled: new Set(), time: ctx.input.minutes, money: ctx.input.budgetAed }
+  const picked: CatalogueItem[] = []
+  const order: Pillar[] = ctx.input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
+  const fits = (i: CatalogueItem) => allowed(i) && i.pillars.every((q) => !open.filled.has(q)) && i.durationMin <= open.time && i.costAed <= open.money
+  const take = (pick: CatalogueItem) => {
+    onPick?.(pick, open)
+    picked.push(pick)
+    pick.pillars.forEach((q) => open.filled.add(q))
+    open.time -= pick.durationMin
+    open.money -= pick.costAed
+  }
+  for (const p of order) {
+    const pick = catalogue.filter((i) => !ctx.resting.has(i.id) && i.pillars.includes(p) && fits(i)).sort(by)[0]
+    if (pick) take(pick)
+  }
+  const place = (i: CatalogueItem) => Math.min(...i.pillars.map((q) => order.indexOf(q)))
+  for (;;) {
+    const pick = catalogue.filter((i) => ctx.resting.has(i.id) && fits(i))
+      .sort((a, b) => restRank(b, ctx) - restRank(a, ctx) || place(a) - place(b) || by(a, b))[0]
+    if (!pick) return picked
+    take(pick)
+  }
+}
+
 /**
  * The fitted items, and the light versions given because a fuller pick for that Pillar did not fit her time.
  * A Pillar is in the plan only when something fits her (DEC-051): a fuller pick, or a light version that
@@ -469,35 +537,20 @@ const samePillars = (a: CatalogueItem, b: CatalogueItem) => [...a.pillars].sort(
  */
 function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; shortOnTime: Set<string> } {
   const { input } = ctx
-  let timeLeft = input.minutes
-  let moneyLeft = input.budgetAed
-  const filled = new Set<Pillar>()
-  const picked: CatalogueItem[] = []
   const shortOnTime = new Set<string>()
-  const order: Pillar[] = input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
   const fuller = (i: CatalogueItem) => !i.light && !ctx.banned.has(i.id) && offered(i, input)
   // The light versions only; the quick items stay in a pick-me-up (DEC-049).
-  const suitingLight = (i: CatalogueItem) => i.light && i.fallback && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
-  for (const p of order) {
-    if (filled.has(p)) continue
-    const pick = catalogue
-      .filter((i) => (fuller(i) || suitingLight(i)) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q))
-        && i.durationMin <= timeLeft && i.costAed <= moneyLeft)
-      .sort(better(ctx))[0]
-    if (!pick) continue
+  const suitingLight = (i: CatalogueItem) => i.light && i.fallback && !ctx.doneToday.has(i.id) && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
+  const beats = better(ctx)
+  const picked = fill(catalogue, ctx, (i) => fuller(i) || suitingLight(i), beats, (pick, open) => {
     // "Short on time" only when a fuller pick she would have got fitted her budget but not her time.
-    const beats = better(ctx)
-    if (pick.light && catalogue.some((i) => fuller(i) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q))
-      && i.costAed <= moneyLeft && i.durationMin > timeLeft && beats(i, pick) < 0)) shortOnTime.add(pick.id)
-    picked.push(pick)
-    pick.pillars.forEach((q) => filled.add(q))
-    timeLeft -= pick.durationMin
-    moneyLeft -= pick.costAed
-  }
+    if (pick.light && catalogue.some((i) => fuller(i) && i.pillars.includes(pick.pillars[0]) && i.pillars.every((q) => !open.filled.has(q))
+      && i.costAed <= open.money && i.durationMin > open.time && beats(i, pick) < 0)) shortOnTime.add(pick.id)
+  })
   if (!picked.length) {
     const quickest = catalogue
       .filter((i) => i.light && offered(i, input) && i.durationMin <= input.minutes)
-      .sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+      .sort((a, b) => restRank(b, ctx) - restRank(a, ctx) || a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
     if (!quickest) throw new Error(`catalogue has nothing that fits ${input.minutes} minutes`)
     picked.push(quickest)
   }
@@ -514,6 +567,7 @@ export const isQuick = (catalogue: CatalogueItem[], input: Input) =>
  * few small things fit.
  */
 const quickRank = (i: CatalogueItem, ctx: Ctx) => [
+  restRank(i, ctx),
   ctx.hot && i.outdoor ? 0 : 1,
   ctx.weight(i),
   ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0,
@@ -530,30 +584,15 @@ const quickBetter = (ctx: Ctx) => (a: CatalogueItem, b: CatalogueItem) => {
 /**
  * A quick pick-me-up, for less time than a light version of every Pillar needs: the plan fits her,
  * not the other way round. One pick a Pillar for as many Pillars as her time and budget allow, and
- * never nothing. Light items (the light versions and the quick items, DEC-049) are allowed even if
- * done yesterday, as in a full day.
+ * never nothing. Light items (the light versions and the quick items, DEC-049) may come back after a day
+ * when nothing rested fits, as in a full day.
  */
 function quickFit(catalogue: CatalogueItem[], ctx: Ctx): CatalogueItem[] {
   const { input } = ctx
-  let timeLeft = input.minutes
-  let moneyLeft = input.budgetAed
-  const filled = new Set<Pillar>()
-  const picked: CatalogueItem[] = []
-  const order: Pillar[] = input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
-  const allowed = (i: CatalogueItem) => (i.light ? i.energyFit.includes(input.energy) : !ctx.banned.has(i.id) && offered(i, input))
-  for (const p of order) {
-    if (filled.has(p)) continue
-    const pick = catalogue
-      .filter((i) => allowed(i) && i.pillars.includes(p) && i.pillars.every((q) => !filled.has(q)) && i.durationMin <= timeLeft && i.costAed <= moneyLeft)
-      .sort(quickBetter(ctx))[0]
-    if (!pick) continue
-    picked.push(pick)
-    pick.pillars.forEach((q) => filled.add(q))
-    timeLeft -= pick.durationMin
-    moneyLeft -= pick.costAed
-  }
+  const allowed = (i: CatalogueItem) => (i.light ? !ctx.doneToday.has(i.id) && i.energyFit.includes(input.energy) : !ctx.banned.has(i.id) && offered(i, input))
+  const picked = fill(catalogue, ctx, allowed, quickBetter(ctx))
   if (!picked.length) {
-    const quickest = catalogue.filter((i) => i.light && i.durationMin <= input.minutes).sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+    const quickest = catalogue.filter((i) => i.light && i.durationMin <= input.minutes).sort((a, b) => restRank(b, ctx) - restRank(a, ctx) || a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
     if (!quickest) throw new Error(`catalogue has nothing that fits ${input.minutes} minutes`)
     picked.push(quickest)
   }
@@ -703,11 +742,15 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const shownToday = new Set(history.filter((r) => r.plan_date === o.today).map((r) => r.catalogue_item_id))
   const fits = (i: CatalogueItem) => !shownToday.has(i.id) && i.durationMin <= timeLeft && i.costAed <= moneyLeft
   const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
-  const withLight = light && fits(light) ? [light] : []
-  const fuller = catalogue
-    .filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i))
-    .sort(better(ctx))
-    .slice(0, 3 - withLight.length)
+  const all = [
+    ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i)).sort(better(ctx)),
+    ...(light && fits(light) ? [light] : []),
+  ]
+  // Resting things are offered only when there is nothing rested (DEC-054).
+  const rested = all.filter((i) => !ctx.resting.has(i.id))
+  const from = rested.length ? rested : all
+  const withLight = from.filter((i) => i === light)
+  const fuller = from.filter((i) => i !== light).slice(0, 3 - withLight.length)
   return { options: [...fuller, ...withLight], input, byId, quick }
 }
 

@@ -84,6 +84,7 @@ const FINGERPRINTS: Record<string, string> = {
   'bestie-4': 'a1b3a3ab753514fb', // #102: learning needs the Consent; a fresh Member has no history, so her plans are unchanged
   'bestie-5': 'c7fb589eee2a5e50', // DEC-051: a Pillar only when something fits her; her goal ranks first; no Connect-only gate
   'bestie-6': '9ce264352097a22e', // DEC-052: the Stepsisters meetup is retired; the reach-out names a friend
+  'bestie-7': '9ce264352097a22e', // DEC-054: rest; a fresh Member has nothing resting, so her plans are unchanged
 
 }
 

@@ -174,15 +174,15 @@ describe('personal weighting', () => {
     expect(personalWeight([r('completed', '2026-11-16')], 'other', '2026-11-16')).toBe(0)
   })
 
-  it('what she skipped drops out of her plan two days later', async () => {
+  it('what she skipped drops out of her plan once its rest is over', async () => {
     const skipped = setup()
     const control = setup()
     const d1 = await plan(skipped, GOOD, at('2026-11-16'))
     await plan(control, GOOD, at('2026-11-16'))
     const move = single(d1, 'move')
     await skipSuggestion(skipped, MEMBER, move.id, at('2026-11-16'))
-    const a = await plan(skipped, GOOD, at('2026-11-18'))
-    const c = await plan(control, GOOD, at('2026-11-18'))
+    const a = await plan(skipped, GOOD, at('2026-11-20'))
+    const c = await plan(control, GOOD, at('2026-11-20'))
     expect(a.suggestions.map((s) => s.slug)).not.toContain(move.slug)
     const cMove = c.suggestions.find((s) => s.pillars.includes('move'))!
     expect(cMove.slug === move.slug || cMove.newForYou).toBe(true)
@@ -215,7 +215,7 @@ describe('new for you', () => {
 })
 
 describe('the engine version', () => {
-  it('is bestie-5 (DEC-051): learning only with the personalisation Consent (#102)', () => {
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-6')
+  it('is bestie-7 (DEC-054): rest for everyone, learning only with the personalisation Consent (#102)', () => {
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-7')
   })
 })
