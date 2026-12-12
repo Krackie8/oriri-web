@@ -1,4 +1,4 @@
-/** 1 · Homepage, check-in first: hero, why Bestie, how it works, Ren's note, her favourites, upcoming meetups, then a closing call to plan your day. */
+/** 1 · Homepage, check-in first: hero, why Bestie, how it works, Ren's note, her favourites, upcoming meetups, our Instagram, then a closing call to plan your day. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, CalendarCheck, Check, ChevronDown, Clock, Share2, MapPin, Pin, Sparkles, Sprout } from 'lucide-react';
@@ -16,9 +16,10 @@ import { countPlaceClick } from '../analytics/firstParty';
 import { sourceLabel, withUtm } from '../analytics/utm';
 import { checkEmail } from '../../utils/emailCheck';
 import { InstagramLink } from '../components/ui';
-import { INSTAGRAM_URL } from '../analytics/config';
+import { REN_INSTAGRAM_URL, SITE_CONFIG } from '../analytics/config';
 import { MEETUPS_PATH, eventSharePath } from './meetupLinks';
 import { eventDateLabel, meetupSummaries, type MeetupSummary } from './meetupList';
+import InstagramStrip from './InstagramStrip';
 import PhoneShowcase from './PhoneShowcase';
 import { placeMeta } from './placeView';
 import { showStickyCta, stickyPlanBarClass } from './stickyCta';
@@ -34,6 +35,7 @@ export default function HomeScreen() {
       <RenNote />
       <Directory sources={sources} />
       <Stepsisters rows={upcoming} />
+      <InstagramStrip />
       <PlumBand />
       <StickyPlanBar />
     </>
@@ -155,7 +157,7 @@ function RenNote() {
             <p className="mt-2 text-[14px] leading-relaxed text-wb-soft">
               It started with Tea for Two, our podcast. Now Bestie fits real places and real people into your busy day. — Ren
             </p>
-            <InstagramLink location="home_ren" variant="text" className="mt-3 !text-[15px]" />
+            <InstagramLink location="home_ren" account="ren" variant="text" className="mt-3 !text-[15px]" />
           </div>
         </Card>
       </Screen>
@@ -536,8 +538,8 @@ function Stepsisters({ rows }: { rows: EventRow[] | null }) {
         )}
         <p className="mt-4 text-center text-[14px] text-wb-taupe">
           New dates go up on{' '}
-          <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="text-wb-plum underline underline-offset-4">
-            @ren_reset
+          <a href={REN_INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="text-wb-plum underline underline-offset-4">
+            @{SITE_CONFIG.REN_INSTAGRAM_HANDLE}
           </a>
           .
         </p>
