@@ -1,5 +1,6 @@
 // Server-specific podcast orchestrator for Deno environment
 // Contains all types inline to avoid import path issues
+import { playable } from './spotifyEpisodes.ts'
 
 // Shared podcast types
 export interface ExternalEpisode {
@@ -161,7 +162,7 @@ class SpotifyPodcastAPI {
   }
 
   private transformEpisodes(spotifyEpisodes: any[]): ExternalEpisode[] {
-    return spotifyEpisodes.map(episode => ({
+    return playable(spotifyEpisodes).map(episode => ({
       id: `spotify_${episode.id}`,
       title: episode.name,
       description: this.cleanDescription(episode.description || episode.html_description),
