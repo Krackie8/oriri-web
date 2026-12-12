@@ -25,45 +25,45 @@ async function plan(store: Store, input: unknown, now: Date): Promise<DayPlan> {
 }
 const single = (p: DayPlan, pillar: string) => p.suggestions.find((s) => s.pillars.length === 1 && s.pillars[0] === pillar)!
 
-/** She skips day one's Move; on day three, is it still there? (Day two would ban it as a repeat anyway.) */
+/** She skips day one's Move; on day five, is it still there? (Until then it rests, learning or not: DEC-054.) */
 async function skippedMoveComesBack(consents: Consent[]) {
   const store = setup(consents)
   const d1 = await plan(store, GOOD, at('2026-11-16'))
   const move = single(d1, 'move')
   await skipSuggestion(store, MEMBER, move.id, at('2026-11-16'))
-  const d3 = await plan(store, GOOD, at('2026-11-18'))
-  return { slug: move.slug, d3 }
+  const d5 = await plan(store, GOOD, at('2026-11-20'))
+  return { slug: move.slug, d5 }
 }
-/** A fresh Member's day-three plan for the same Check-in: what an unweighted Bestie gives. */
+/** A fresh Member's day-five plan for the same Check-in: what an unweighted Bestie gives. */
 async function unweighted() {
   const store = setup()
   await plan(store, GOOD, at('2026-11-16'))
-  return plan(store, GOOD, at('2026-11-18'))
+  return plan(store, GOOD, at('2026-11-20'))
 }
 const slugs = (p: DayPlan) => p.suggestions.map((s) => s.slug)
 
 describe('without the personalisation Consent, her history does not weight her plan', () => {
   it('with no Consent row, a skip does not push the item down', async () => {
-    const { d3 } = await skippedMoveComesBack([])
-    expect(slugs(d3)).toEqual(slugs(await unweighted()))
+    const { d5 } = await skippedMoveComesBack([])
+    expect(slugs(d5)).toEqual(slugs(await unweighted()))
   })
 
   it('with a no, the same', async () => {
-    const { d3 } = await skippedMoveComesBack([{ granted: false, at: '2026-10-01T00:00:00Z' }])
-    expect(slugs(d3)).toEqual(slugs(await unweighted()))
+    const { d5 } = await skippedMoveComesBack([{ granted: false, at: '2026-10-01T00:00:00Z' }])
+    expect(slugs(d5)).toEqual(slugs(await unweighted()))
   })
 
   it('with a yes, the skip drops it out (learning on)', async () => {
-    const { slug, d3 } = await skippedMoveComesBack([{ granted: true, at: '2026-10-01T00:00:00Z' }])
-    expect(slugs(d3)).not.toContain(slug)
+    const { slug, d5 } = await skippedMoveComesBack([{ granted: true, at: '2026-10-01T00:00:00Z' }])
+    expect(slugs(d5)).not.toContain(slug)
   })
 
   it('her latest row wins: yes then no is unweighted', async () => {
-    const { d3 } = await skippedMoveComesBack([
+    const { d5 } = await skippedMoveComesBack([
       { granted: true, at: '2026-10-01T00:00:00Z' },
       { granted: false, at: '2026-10-05T00:00:00Z' },
     ])
-    expect(slugs(d3)).toEqual(slugs(await unweighted()))
+    expect(slugs(d5)).toEqual(slugs(await unweighted()))
   })
 
   it('a withdrawal takes effect on her next Check-in', async () => {
@@ -71,23 +71,23 @@ describe('without the personalisation Consent, her history does not weight her p
     const d1 = await plan(store, GOOD, at('2026-11-16'))
     await skipSuggestion(store, MEMBER, single(d1, 'move').id, at('2026-11-16'))
     store.consents.push({ memberId: 'm1', purpose: 'personalisation', granted: false, at: '2026-11-17T10:00:00Z' })
-    expect(slugs(await plan(store, GOOD, at('2026-11-18')))).toEqual(slugs(await unweighted()))
+    expect(slugs(await plan(store, GOOD, at('2026-11-20')))).toEqual(slugs(await unweighted()))
   })
 })
 
 describe('only outcomes from the day of her latest yes count', () => {
   it('a skip from before her yes is not learned from', async () => {
-    const { d3 } = await skippedMoveComesBack([
+    const { d5 } = await skippedMoveComesBack([
       { granted: false, at: '2026-10-01T00:00:00Z' },
       { granted: true, at: '2026-11-17T06:00:00Z' },
     ])
-    expect(slugs(d3)).toEqual(slugs(await unweighted()))
+    expect(slugs(d5)).toEqual(slugs(await unweighted()))
   })
 
   it('a skip on the Dubai day of her yes is learned from', async () => {
     // 2026-11-15 21:00 UTC is 2026-11-16 01:00 in Dubai: the day of the plan she skipped from.
-    const { slug, d3 } = await skippedMoveComesBack([{ granted: true, at: '2026-11-15T21:00:00Z' }])
-    expect(slugs(d3)).not.toContain(slug)
+    const { slug, d5 } = await skippedMoveComesBack([{ granted: true, at: '2026-11-15T21:00:00Z' }])
+    expect(slugs(d5)).not.toContain(slug)
   })
 })
 
@@ -127,12 +127,14 @@ describe('the weakest-Pillar lean needs the Consent', () => {
     for (const d of days) expect(leaningPillar(null, d)).toBeNull()
   })
 
+  // Past the 7-day rest, which runs with or without the Consent (DEC-054).
+  const rested = ['2026-11-24', '2026-11-25', '2026-11-26'].find(leansWeakest)!
   it('Check-in passes null without a yes: a plan on a leaning day lands as if she had completed nothing', async () => {
     async function fresh(complete: boolean) {
       const store = setup()
       const d1 = await plan(store, { energy: 'steady', minutes: 60, budgetAed: 0 }, at(days[0]))
       if (complete) for (const s of d1.suggestions) store.suggestions.find((x) => x.id === s.id)!.outcome = 'completed'
-      return slugs(await plan(store, { energy: 'high', minutes: 240, budgetAed: 500, goal: 'connect' }, at(leaning[1])))
+      return slugs(await plan(store, { energy: 'high', minutes: 240, budgetAed: 500, goal: 'connect' }, at(rested)))
     }
     expect(await fresh(true)).toEqual(await fresh(false))
   })
@@ -140,21 +142,21 @@ describe('the weakest-Pillar lean needs the Consent', () => {
 
 describe('swap options', () => {
   it('without the Consent, are ranked as for a Member with no history', async () => {
-    // Day one she skips Meal and swaps away Move; on day three, swap her Move.
-    async function dayThreeOptions(store: Store, act: boolean) {
+    // Day one she skips Meal and swaps away Move; on day five, past the rest (DEC-054), swap her Move.
+    async function dayFiveOptions(store: Store, act: boolean) {
       const d1 = await plan(store, GOOD, at('2026-11-16'))
       if (act) {
         await skipSuggestion(store, MEMBER, single(d1, 'meal').id, at('2026-11-16'))
         await skipSuggestion(store, MEMBER, single(d1, 'mindset').id, at('2026-11-16'))
       }
-      const d3 = await plan(store, GOOD, at('2026-11-18'))
-      const r = await swapOptions(store, MEMBER, single(d3, 'meal').id, at('2026-11-18'))
+      const d5 = await plan(store, GOOD, at('2026-11-20'))
+      const r = await swapOptions(store, MEMBER, single(d5, 'meal').id, at('2026-11-20'))
       if (r.outcome !== 'options') throw new Error(r.outcome)
       return r.options.map((o) => o.slug)
     }
-    const yes = await dayThreeOptions(setup([{ granted: true, at: '2026-10-01T00:00:00Z' }]), true)
-    const none = await dayThreeOptions(setup(), true)
-    const fresh = await dayThreeOptions(setup(), false)
+    const yes = await dayFiveOptions(setup([{ granted: true, at: '2026-10-01T00:00:00Z' }]), true)
+    const none = await dayFiveOptions(setup(), true)
+    const fresh = await dayFiveOptions(setup(), false)
     expect(none).toEqual(fresh)
     expect(yes).not.toEqual(fresh) // the fixture moves the options when learning is on
   })

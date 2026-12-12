@@ -14,6 +14,7 @@ import { signOutThisDevice } from './signOut';
 import { SpiderChart } from './SpiderChart';
 import { ShareStatus } from './ShareStatus';
 import { CHART_AXES, PILLAR_LABEL, levelBarPct, profileScreen, toNextLine } from './progressView';
+import { planLink } from './planLink';
 import { Flame } from 'lucide-react';
 import { streakLine } from '../bestie/morningView';
 import { YourChoices } from './Choices';
@@ -47,6 +48,14 @@ const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: 'nu
 
 function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSignedOut: () => void }) {
   const [invite, setInvite] = useState<InviteView | null>(null);
+  const [plan, setPlan] = useState(() => planLink(null));
+  useEffect(() => {
+    let live = true;
+    functionClient.bestie.today().then((x) => live && setPlan(planLink(x)));
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     functionClient.member.invite().then((x) => live && x.ok && setInvite(x.data));
@@ -68,6 +77,9 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
             {streakLine(p.streak)}
           </p>
         )}
+        <PillLink to={plan.to} className="mt-6 w-full" arrow>
+          {plan.label}
+        </PillLink>
       </div>
 
       <Card className="mt-6 p-4">
@@ -121,11 +133,6 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
       <p className="mt-8 text-[14px] leading-relaxed text-wb-taupe">
         Your Levels and Status are private. Other Members only ever see your Met at Oriri badge.
       </p>
-      <div className="mt-6">
-        <PillLink to="/plan/day" tone="outline" size="md">
-          Today’s plan
-        </PillLink>
-      </div>
       <YourChoices className="mt-10" />
       <InstallCard className="mt-2" />
       <ReminderSwitch className="mt-2" />

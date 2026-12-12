@@ -1,13 +1,14 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ArrowUpRight, CalendarHeart, Camera, Check, Clock, Coffee, Flame, Footprints, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
+import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Coffee, Flame, Footprints, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
 import { FEELS, FeelFaces, type Feel } from './FeelFaces';
 import { dayCopy, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
 import { journalDay, weekOf } from './journalDay';
-import { Card, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, JoinLink, aboveTabBar, cx } from './kit';
+import { journalDate, journalSummary } from './journalView';
+import { Card, Eyebrow, FooterBar, PillButton, PillLink, PillarIcon, Screen, StepHeader, JoinLink, aboveTabBar, btnClass, cx } from './kit';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -934,56 +935,103 @@ function StatusMoment({ moment, onClose }: { moment: StatusView; onClose: () => 
   );
 }
 
-/** Her Journal (#72): the last 30 days of Completions, with her Reflections and photos. Only she sees it. */
+/**
+ * Her Journal (#72). Closed, it is a short summary; "View all" opens the last 30 days with her Reflections
+ * and photos, and "Show earlier" adds older ones. Only she sees it.
+ */
 function MemberJournal({ refreshKey }: { refreshKey: number }) {
-  const [entries, setEntries] = useState<JournalEntry[] | null>(null);
+  const [recent, setRecent] = useState<JournalEntry[] | null>(null);
+  const [older, setOlder] = useState<JournalEntry[]>([]);
+  const [more, setMore] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
     functionClient.bestie.journal().then((r) => {
       if (!live) return;
-      setEntries(r.ok && r.data.outcome === 'entries' ? r.data.entries : []);
+      const j = r.ok && r.data.outcome === 'entries' ? r.data : null;
+      setRecent(j?.entries ?? []);
+      // Once she has opened older pages, only they know whether there is more.
+      setOlder((o) => {
+        if (!o.length) setMore(j?.earlier ?? false);
+        return o;
+      });
     });
     return () => {
       live = false;
     };
-  }, [refreshKey, reload]);
+  }, [refreshKey]);
+  if (!recent || (!recent.length && !more && !older.length)) return null;
+
+  const entries = [...recent, ...older];
+  const showEarlier = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await functionClient.bestie.journal(entries.at(-1)?.completedAt ?? new Date().toISOString());
+    setBusy(false);
+    if (!r.ok || r.data.outcome !== 'entries') return setNote('Bestie could not load earlier days right now. Please try again in a moment.');
+    const page = r.data;
+    setOlder((o) => [...o, ...page.entries]);
+    setMore(page.earlier);
+  };
   const removePhoto = async (id: string) => {
     const r = await functionClient.bestie.deletePhoto(id);
-    setNote(r.ok && r.data.outcome === 'deleted' ? 'Photo removed.' : 'Bestie could not remove that photo right now.');
-    setReload((k) => k + 1);
+    const gone = r.ok && r.data.outcome === 'deleted';
+    setNote(gone ? 'Photo removed.' : 'Bestie could not remove that photo right now.');
+    if (!gone) return;
+    const without = (list: JournalEntry[]) => list.map((e) => (e.completionId === id ? { ...e, photoUrl: null } : e));
+    setRecent((l) => l && without(l));
+    setOlder(without);
   };
-  if (!entries || !entries.length) return null;
-  const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', weekday: 'short', day: 'numeric', month: 'short' });
+  const summary = journalSummary(recent, new Date());
   return (
     <section className="mt-8" aria-labelledby="wb-journal">
       <h2 id="wb-journal" className="text-[24px] text-wb-ink">
         Your Journal
       </h2>
-      <p className="mt-1 text-[15px] text-wb-soft">The last 30 days. Only you can see this.</p>
-      <ul className="mt-4 space-y-3">
-        {entries.map((e) => (
-          <Card as="li" key={e.completionId} className="p-4">
-            <Eyebrow>{when.format(new Date(e.completedAt))}</Eyebrow>
-            <p className="mt-1 font-wb-serif text-[18px] leading-snug text-wb-ink">{e.title}</p>
-            {e.reflection && <p className="mt-1.5 text-[15px] leading-snug text-wb-soft">“{e.reflection}”</p>}
-            {e.photoUrl && (
-              <div className="mt-3">
-                <img src={e.photoUrl} alt={`Your photo for ${e.title}`} className="max-h-64 rounded-[12px] object-cover" loading="lazy" />
-                <button type="button" onClick={() => removePhoto(e.completionId)} className="mt-1 h-9 px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline">
-                  Remove photo
-                </button>
-              </div>
-            )}
-          </Card>
-        ))}
-      </ul>
-      {note && (
+      <Card className="mt-3 p-4">
+        <p className="text-[16px] text-wb-ink">{summary.counts}</p>
+        {summary.latest && <p className="mt-1 text-[15px] text-wb-soft">{summary.latest}</p>}
+        <p className="mt-1 text-[14px] text-wb-taupe">Only you can see this.</p>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="wb-journal-all"
+          onClick={() => setOpen((o) => !o)}
+          className={cx(btnClass('outline', 'md'), 'mt-3 w-full')}
+        >
+          {open ? 'Close' : 'View all'}
+          <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.7} />
+        </button>
+      </Card>
+      <div id="wb-journal-all" hidden={!open}>
+        <ul className="mt-3 space-y-3">
+          {entries.map((e) => (
+            <Card as="li" key={e.completionId} className="p-4">
+              <Eyebrow>{journalDate(e.completedAt)}</Eyebrow>
+              <p className="mt-1 font-wb-serif text-[18px] leading-snug text-wb-ink">{e.title}</p>
+              {e.reflection && <p className="mt-1.5 text-[15px] leading-snug text-wb-soft">“{e.reflection}”</p>}
+              {e.photoUrl && (
+                <div className="mt-3">
+                  <img src={e.photoUrl} alt={`Your photo for ${e.title}`} className="max-h-64 rounded-[12px] object-cover" loading="lazy" />
+                  <button type="button" onClick={() => removePhoto(e.completionId)} className="mt-1 h-9 px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline">
+                    Remove photo
+                  </button>
+                </div>
+              )}
+            </Card>
+          ))}
+        </ul>
+        {more && (
+          <PillButton tone="outline" size="md" className="mt-3 w-full" disabled={busy} onClick={() => void showEarlier()}>
+            {busy ? 'Loading…' : 'Show earlier'}
+          </PillButton>
+        )}
         <p className="mt-2 text-[14px] text-wb-taupe" role="status">
           {note}
         </p>
-      )}
+      </div>
     </section>
   );
 }

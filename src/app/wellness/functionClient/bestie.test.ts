@@ -125,7 +125,9 @@ describe('bestie.complete, undo, photos and the Journal (#72)', () => {
       .toEqual({ ok: true, data: { outcome: 'deleted' } })
     const entries = [{ completionId: 'c1', title: 'Sunset walk', pillars: ['move'], reflection: null, completedAt: '2026-11-20T15:00:00Z', photoUrl: null }]
     expect(await client({ 'GET /bestie/journal': reply(200, { success: true, entries }) }).fc.bestie.journal())
-      .toEqual({ ok: true, data: { outcome: 'entries', entries } })
+      .toEqual({ ok: true, data: { outcome: 'entries', entries, earlier: false } })
+    expect(await client({ 'GET /bestie/journal?before=2026-11-20T15%3A00%3A00%2B00%3A00': reply(200, { success: true, entries, earlier: true }) }).fc.bestie.journal('2026-11-20T15:00:00+00:00'))
+      .toEqual({ ok: true, data: { outcome: 'entries', entries, earlier: true } })
     expect(await client({ 'GET /bestie/journal': reply(401, {}) }).fc.bestie.journal()).toEqual({ ok: true, data: { outcome: 'signedOut' } })
   })
 })

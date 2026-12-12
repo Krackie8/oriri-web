@@ -14,7 +14,7 @@ export const JOIN_PERKS = [
 export function JoinCard({ source, className }: { source: string; className?: string }) {
   return (
     <section className={cx('rounded-[20px] bg-wb-plum p-6 text-wb-paper', className)}>
-      <p className="text-[12px] uppercase tracking-[0.14em] text-wb-paper/80">Free to join</p>
+      <p className="text-[12px] uppercase tracking-[0.14em] text-wb-paper/80">Free for early Members</p>
       <h2 className="mt-2 text-[28px] text-wb-paper">Bestie, every day</h2>
       <GoldRule className="mt-4" />
       <ul className="mt-4 space-y-3">
