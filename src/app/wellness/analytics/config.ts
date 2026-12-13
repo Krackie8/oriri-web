@@ -37,7 +37,7 @@ export const SITE_CONFIG = {
   /** Oriri's own account: every Follow link. */
   INSTAGRAM_HANDLE: 'bestie.oriri',
   /** Ren's personal account: only beside her own words, and where she posts meetup dates. */
-  REN_INSTAGRAM_HANDLE: 'ren_reset',
+  REN_INSTAGRAM_HANDLE: 'itsbyrenee',
   SITE_URL: 'https://oriri.me',
   CONTACT_EMAIL: 'account@oriri.me',
 };

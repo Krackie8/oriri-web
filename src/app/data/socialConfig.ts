@@ -88,8 +88,8 @@ export const DEFAULT_SOCIAL_CONFIG: SocialConfig = {
   profiles: [
     {
       platform: 'instagram',
-      handle: '@ren_reset',
-      url: 'https://www.instagram.com/ren_reset/',
+      handle: '@itsbyrenee',
+      url: 'https://www.instagram.com/itsbyrenee/',
       isVisible: true,
     },
     {
@@ -155,8 +155,8 @@ export const DEFAULT_SOCIAL_CONFIG: SocialConfig = {
     {
       id: 'instagram',
       title: 'Follow on Instagram',
-      subtitle: '@ren_reset',
-      url: 'https://www.instagram.com/ren_reset/',
+      subtitle: '@itsbyrenee',
+      url: 'https://www.instagram.com/itsbyrenee/',
       emoji: '📷',
       isFeatured: false,
       isVisible: true,

@@ -9,7 +9,7 @@ const strip = read('./InstagramStrip.tsx')
 
 it('keeps the two accounts apart', () => {
   expect(INSTAGRAM_URL).toBe('https://instagram.com/bestie.oriri')
-  expect(REN_INSTAGRAM_URL).toBe('https://instagram.com/ren_reset')
+  expect(REN_INSTAGRAM_URL).toBe('https://instagram.com/itsbyrenee')
   expect(home).toMatch(/location="home_ren" account="ren"/)
   expect(strip).not.toMatch(/REN_INSTAGRAM/)
 })
