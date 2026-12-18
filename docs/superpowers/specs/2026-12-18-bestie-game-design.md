@@ -174,7 +174,8 @@ Order under B: **1** the daily game → **2** collect and show off → **3** Cir
   Completion she has made, ring closed or not. **It is tracked silently**: no counter on her Profile or anywhere
   she can see it, so the profile stays uncluttered and the milestones are a real surprise. At 10, 25, 50, 100 and
   250 hours a special badge drops (e.g. "100 hours with Bestie"), with its moment. The badge itself shows in her
-  badges like any other. Admin can see the totals. *(The milestone hours are Claude's
+  badges like any other. Admin can see the totals. Like the
+  Full day count, hours count from step 1's launch, with no backfill. *(Claude's call, 12-18 plan review.)* *(The milestone hours are Claude's
   call.)*
 - With no plan yet today, the ring is empty and the button says "Plan my day".
 - In step 3, the Circle line appears under the ring. It is not part of step 1.
