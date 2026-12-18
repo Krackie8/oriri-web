@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Cohort as CohortNumbers, Overview } from '../wellness/functionClient/admin'
-import { launchWord, rateWord, short, trendWord } from './view'
+import { hoursWord, launchWord, rateWord, short, trendWord } from './view'
 
 interface Props {
   state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; overview: Overview }
@@ -82,9 +82,12 @@ export default function OverviewScreen({ state, onRetry }: Props) {
           <Row label="Done" value={short(o.firstBreath.done)} />
         </Card>
         <Card title="Coming back">
-          <Row label="Launch" value={launchWord(o.returning.launch)} note="Counts only Members whose day 2 / day 7 has come" />
+          <Row label="Launch" value={launchWord(o.returning.launch)} note="Day 2: Members whose day 2 is today or earlier (today still filling in). Day 7: finished days only" />
           <Cohort name="Before launch" c={o.returning.before} />
           <Cohort name="Since launch" c={o.returning.after} />
+        </Card>
+        <Card title="Hours with Bestie (since launch)">
+          <Row label="Total" value={hoursWord(o.hours.totalMinutes)} note={`${short(o.hours.members10h)} Members at 10 h+`} />
         </Card>
         <Card title="Leads not yet Members">
           <Row label="Leads" value={short(o.leads)} />

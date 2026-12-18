@@ -23,6 +23,11 @@ export function rateWord(n: number, base: number): string {
   return base > 0 ? `${n} of ${base} (${Math.round((n / base) * 100)}%)` : '—'
 }
 
+/** 1190 minutes -> "19.8 h": hours with one decimal. */
+export function hoursWord(minutes: number): string {
+  return `${(minutes / 60).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`
+}
+
 /** "21 Dec" from a YYYY-MM-DD date. */
 export function launchWord(iso: string): string {
   const [, m, d] = iso.split('-').map(Number)

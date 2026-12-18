@@ -7,6 +7,7 @@ const row = {
   rings_light: '1', rings_full: 2n, rings_big: 3, first_breath_offered: '5', first_breath_done: 4n,
   returning_before_joined: '6', returning_before_day2: 3, returning_before_day2_base: '6', returning_before_day7: 2n, returning_before_day7_base: 4,
   returning_after_joined: 8, returning_after_day2: '4', returning_after_day2_base: 7, returning_after_day7: 1, returning_after_day7_base: '2',
+  hours_total_minutes: '1290', hours_members_10h: 1n,
 }
 const base = { today: '2026-11-22', dayVisits: {}, row, leadEmails: [], testEmails: new Set<string>() }
 
@@ -63,6 +64,7 @@ describe('buildOverview', () => {
       before: { joined: 6, day2: 3, day2Base: 6, day7: 2, day7Base: 4 },
       after: { joined: 8, day2: 4, day2Base: 7, day7: 1, day7Base: 2 },
     })
+    expect(o.hours).toEqual({ totalMinutes: 1290, members10h: 1 })
   })
   it('gives all zeros and paying null for empty input, with null non_lead_emails', () => {
     const o = buildOverview({ today: '2026-11-22', dayVisits: {}, row: { non_lead_emails: null, members_total: null, active_week: 'x' }, leadEmails: [], testEmails: new Set() })
@@ -76,6 +78,7 @@ describe('buildOverview', () => {
       ringsToday: { light: 0, full: 0, big: 0 },
       firstBreath: { offered: 0, done: 0 },
       returning: { launch: '2026-12-21', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
+      hours: { totalMinutes: 0, members10h: 0 },
     })
   })
 })

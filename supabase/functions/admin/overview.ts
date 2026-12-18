@@ -16,6 +16,11 @@ export interface Overview {
   firstBreath: { offered: number; done: number }
   /** Check-ins on day 2 and day 7 after joining, for Members who joined before and after the game's launch. */
   returning: { launch: string; before: Cohort; after: Cohort }
+  /**
+   * Hours with Bestie, Admin-only (never sent to a Member): live Completion minutes since the launch, the first breath
+   * left out, summed over Members, and how many Members have 10 hours (600 minutes) or more.
+   */
+  hours: { totalMinutes: number; members10h: number }
 }
 
 /**
@@ -53,6 +58,8 @@ export interface OverviewRow {
   returning_after_day2_base?: unknown
   returning_after_day7?: unknown
   returning_after_day7_base?: unknown
+  hours_total_minutes?: unknown
+  hours_members_10h?: unknown
 }
 
 export interface OverviewKv {
@@ -146,6 +153,7 @@ export function buildOverview(input: {
       before: cohort(row, 'before'),
       after: cohort(row, 'after'),
     },
+    hours: { totalMinutes: count(row.hours_total_minutes), members10h: count(row.hours_members_10h) },
   }
 }
 

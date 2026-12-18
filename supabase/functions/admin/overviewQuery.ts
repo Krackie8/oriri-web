@@ -6,6 +6,8 @@
  * rings_*: today's closed days by grade. first_breath_*: Members joined in the last 30 days who were offered / did the
  * first breath. returning_*: Check-in on the Dubai day after joining (day 2) and six days after (day 7), each counted
  * only inside its base: day2_base = joined at least 1 day ago (day 2 is today or earlier), day7_base = joined at least 7 days ago.
+ * hours_*: live Completion minutes on or after the launch, the first breath left out (Admin-only; never sent to a Member):
+ * the total over Members, and how many Members have 600 minutes (10 hours) or more.
  * non_lead_emails = every Member's email (nothing excluded) plus the excluded ids' emails (admins): none of them is a lead.
  * supabase/tests/admin_overview.test.sql embeds this text unchanged; overviewQuery.test.ts keeps them identical.
  */
@@ -25,6 +27,14 @@ export const OVERVIEW_SQL = `with d as (
     exists (select 1 from bestie.check_ins c where c.member_id = counted.id
       and (c.created_at at time zone 'Asia/Dubai')::date = counted.joined + 6) as day7
   from counted, d
+), member_minutes as (
+  select co.member_id, sum(ci.duration_min) as minutes
+  from bestie.completions co
+  join counted on counted.id = co.member_id
+  join bestie.suggestions s on s.id = co.suggestion_id
+  join bestie.catalogue_items ci on ci.id = s.catalogue_item_id
+  where co.undone_at is null and ci.slug is distinct from 'firstbreath' and co.completed_at >= $3::timestamptz
+  group by co.member_id
 )
 select
   (select count(*) from counted) as members_total,
@@ -56,6 +66,8 @@ select
   (select count(*) from returning_members where not before_launch and day2_base and day2) as returning_after_day2,
   (select count(*) from returning_members where not before_launch and day7_base) as returning_after_day7_base,
   (select count(*) from returning_members where not before_launch and day7_base and day7) as returning_after_day7,
+  (select coalesce(sum(minutes), 0) from member_minutes) as hours_total_minutes,
+  (select count(*) from member_minutes where minutes >= 600) as hours_members_10h,
   (select coalesce(array_agg(email) filter (where email is not null), '{}'::text[]) from (
     select lower(u.email) as email from bestie.members m join auth.users u on u.id = m.id
     union
