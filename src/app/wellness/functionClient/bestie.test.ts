@@ -193,3 +193,95 @@ describe('bestie.suggest', () => {
     expect((await client({ 'POST /bestie/suggest': reply(500, { success: false, error: 'boom' }) }).fc.bestie.suggest(input)).ok).toBe(false)
   })
 })
+
+describe('the daily game (step 1)', () => {
+  const ring = { closed: true, grade: 'full' as const }
+  const ringPlan: DayPlan = { ...plan, ring }
+  const badge = { key: 'full-1', name: 'First full day', line: 'A whole day, done.', earnedAt: '2026-12-18T10:00:00.000Z' }
+  const game = { ring, newBadges: [badge] }
+  const progress = { levelUps: [], moment: null }
+
+  it('check-in: the ring and offerFirstBreath come through; a reply without them still parses', async () => {
+    expect(await client({ 'POST /bestie/check-in': reply(200, { success: true, plan: ringPlan, offerFirstBreath: true }) }).fc.bestie.checkIn(input))
+      .toEqual({ ok: true, data: { outcome: 'planned', plan: ringPlan, offerFirstBreath: true } })
+    expect(await client({ 'POST /bestie/check-in': reply(200, { success: true, plan }) }).fc.bestie.checkIn(input))
+      .toEqual({ ok: true, data: { outcome: 'planned', plan } })
+  })
+  it('check-in: sawFirstBreath is sent only when true', async () => {
+    const a = client({ 'POST /bestie/check-in': reply(200, { success: true, plan }) })
+    await a.fc.bestie.checkIn({ ...input, sawFirstBreath: true })
+    expect(a.fake.calls[0].body).toEqual({ ...input, sawFirstBreath: true })
+    const b = client({ 'POST /bestie/check-in': reply(200, { success: true, plan }) })
+    await b.fc.bestie.checkIn({ ...input, sawFirstBreath: false })
+    expect(b.fake.calls[0].body).toEqual(input)
+  })
+  it('today: photoUrl rides beside the plan; absent when an older function does not send it', async () => {
+    expect(await client({ 'GET /bestie/plan/today': reply(200, { success: true, plan: ringPlan, photoUrl: 'https://x/p.jpg' }) }).fc.bestie.today())
+      .toEqual({ ok: true, data: { outcome: 'planned', plan: ringPlan, photoUrl: 'https://x/p.jpg' } })
+    expect(await client({ 'GET /bestie/plan/today': reply(200, { success: true, plan }) }).fc.bestie.today())
+      .toEqual({ ok: true, data: { outcome: 'planned', plan } })
+  })
+  it('complete, undo and skip pass the game through; without it they still parse', async () => {
+    expect(await client({ 'POST /bestie/suggestions/s1/complete': reply(200, { success: true, plan: ringPlan, progress, game }) }).fc.bestie.complete('s1'))
+      .toEqual({ ok: true, data: { outcome: 'planned', plan: ringPlan, progress, game } })
+    expect(await client({ 'POST /bestie/completions/c1/undo': reply(200, { success: true, plan: ringPlan, progress, game }) }).fc.bestie.undo('c1'))
+      .toEqual({ ok: true, data: { outcome: 'planned', plan: ringPlan, progress, game } })
+    expect(await client({ 'POST /bestie/suggestions/s1/skip': reply(200, { success: true, plan: ringPlan, game }) }).fc.bestie.skip('s1'))
+      .toEqual({ ok: true, data: { outcome: 'planned', plan: ringPlan, game } })
+  })
+  it('profile carries badges and photoUrl untouched', async () => {
+    const profile = { levels: {}, badges: [badge], photoUrl: null }
+    expect(await client({ 'GET /bestie/profile': reply(200, { success: true, profile }) }).fc.bestie.profile())
+      .toEqual({ ok: true, data: { outcome: 'profile', profile } })
+  })
+
+  describe('first breath', () => {
+    it('start: started or already; notJoined and signedOut are outcomes', async () => {
+      const a = client({ 'POST /bestie/first-breath/start': reply(200, { success: true, outcome: 'started' }) })
+      expect(await a.fc.bestie.firstBreathStart()).toEqual({ ok: true, data: { outcome: 'started' } })
+      expect(a.fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/first-breath/start', token: 'user-token' })
+      expect(await client({ 'POST /bestie/first-breath/start': reply(200, { success: true, outcome: 'already' }) }).fc.bestie.firstBreathStart())
+        .toEqual({ ok: true, data: { outcome: 'already' } })
+      expect(await client({ 'POST /bestie/first-breath/start': reply(409, {}) }).fc.bestie.firstBreathStart()).toEqual({ ok: true, data: { outcome: 'notJoined' } })
+      expect(await client({ 'POST /bestie/first-breath/start': reply(401, {}) }).fc.bestie.firstBreathStart()).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+      expect((await client({ 'POST /bestie/first-breath/start': reply(500, {}) }).fc.bestie.firstBreathStart()).ok).toBe(false)
+    })
+    it('done: returns the plan, progress and game like complete', async () => {
+      const a = client({ 'POST /bestie/first-breath/done': reply(200, { success: true, plan: ringPlan, progress, game }) })
+      expect(await a.fc.bestie.firstBreathDone()).toEqual({ ok: true, data: { outcome: 'planned', plan: ringPlan, progress, game } })
+      expect(a.fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/first-breath/done' })
+    })
+    it('done: tooSoon carries readyAt; notStarted is its own refusal; notFound maps to gone', async () => {
+      expect(await client({ 'POST /bestie/first-breath/done': reply(409, { success: false, reason: 'tooSoon', readyAt: '2026-12-18T10:01:00Z', error: 'Not quite yet' }) }).fc.bestie.firstBreathDone())
+        .toEqual({ ok: true, data: { outcome: 'refused', reason: 'tooSoon', message: 'Not quite yet', readyAt: '2026-12-18T10:01:00Z' } })
+      expect(await client({ 'POST /bestie/first-breath/done': reply(409, { success: false, reason: 'notStarted', error: 'Start your minute first.' }) }).fc.bestie.firstBreathDone())
+        .toEqual({ ok: true, data: { outcome: 'refused', reason: 'notStarted', message: 'Start your minute first.' } })
+      expect(await client({ 'POST /bestie/first-breath/done': reply(404, {}) }).fc.bestie.firstBreathDone()).toEqual({ ok: true, data: { outcome: 'gone' } })
+      expect(await client({ 'POST /bestie/first-breath/done': reply(401, {}) }).fc.bestie.firstBreathDone()).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+    })
+  })
+
+  describe('profile picture', () => {
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8])], { type: 'image/jpeg' })
+    it('setProfilePhoto: sends the blob; returns photoUrl and newBadges', async () => {
+      const a = client({ 'POST /bestie/me/photo': reply(200, { success: true, photoUrl: 'https://x/me.jpg', newBadges: [badge] }) })
+      expect(await a.fc.bestie.setProfilePhoto(jpeg)).toEqual({ ok: true, data: { outcome: 'saved', photoUrl: 'https://x/me.jpg', newBadges: [badge] } })
+      expect(a.fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/me/photo', blob: jpeg })
+    })
+    it('setProfilePhoto: an older reply without newBadges still saves; too large and not a JPEG are refusals', async () => {
+      expect(await client({ 'POST /bestie/me/photo': reply(200, { success: true, photoUrl: null }) }).fc.bestie.setProfilePhoto(jpeg))
+        .toEqual({ ok: true, data: { outcome: 'saved', photoUrl: null, newBadges: [] } })
+      expect(await client({ 'POST /bestie/me/photo': reply(413, { success: false, reason: 'tooLarge', error: 'Too big' }) }).fc.bestie.setProfilePhoto(jpeg))
+        .toEqual({ ok: true, data: { outcome: 'refused', message: 'Too big' } })
+      expect(await client({ 'POST /bestie/me/photo': reply(415, { success: false, reason: 'notJpeg', error: 'Please choose a photo.' }) }).fc.bestie.setProfilePhoto(jpeg))
+        .toEqual({ ok: true, data: { outcome: 'refused', message: 'Please choose a photo.' } })
+      expect(await client({ 'POST /bestie/me/photo': reply(409, {}) }).fc.bestie.setProfilePhoto(jpeg)).toEqual({ ok: true, data: { outcome: 'notJoined' } })
+    })
+    it('deleteProfilePhoto: deleted, or gone when there is none', async () => {
+      const a = client({ 'DELETE /bestie/me/photo': reply(200, { success: true }) })
+      expect(await a.fc.bestie.deleteProfilePhoto()).toEqual({ ok: true, data: { outcome: 'deleted' } })
+      expect(a.fake.calls[0]).toMatchObject({ method: 'DELETE', path: '/bestie/me/photo' })
+      expect(await client({ 'DELETE /bestie/me/photo': reply(404, {}) }).fc.bestie.deleteProfilePhoto()).toEqual({ ok: true, data: { outcome: 'gone' } })
+    })
+  })
+})
