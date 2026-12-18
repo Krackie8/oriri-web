@@ -1,24 +1,25 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Coffee, Flame, Footprints, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
 import { FEELS, FeelFaces, type Feel } from './FeelFaces';
 import { dayCopy, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
-import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, stats as trackerStats } from './tracker';
+import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, tickedToday } from './tracker';
 import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
-import { Card, Eyebrow, FooterBar, LoadingScreen, Meter, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
+import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
 import { pop, ripple, swipeStep } from '../design/motion';
-import { justPlanned } from './justPlanned';
+import { justPlanned, plannedState, withoutGame } from './justPlanned';
+import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
 import { getUnlocked, loadInputs } from './state';
-import { functionClient, type JournalEntry, type PillarNumbers, type Progress, type ServerDayPlan, type StatusView, type SuggestionChange, type SwapOption } from '../functionClient';
-import { levelUpLine, withArticle } from '../profile/progressView';
-import { ShareStatus } from '../profile/ShareStatus';
+import { functionClient, type JournalEntry, type GameProgress, type Progress, type RingState, type ServerDayPlan, type SuggestionChange, type SwapOption } from '../functionClient';
+import { GameMoment } from './GameMoment';
+import { momentsFrom, type Moment } from './momentQueue';
 import { itemMeta } from './swapView';
 import { fromServerPlan } from './serverPlan';
 import { toCleanJpeg } from './photo';
@@ -29,6 +30,8 @@ import { ReminderAsk } from '../reminders/Reminders';
 import { isWrapUpTime, wrapUpView } from './morningView';
 import { CHECK_IN_AGAIN } from './returning';
 import { useViewer } from './viewer';
+import { DayRing } from './DayRing';
+import { ringView } from './ringView';
 import { ctaClick, track } from '../analytics/track';
 import { withUtm } from '../analytics/utm';
 import { MEETUPS_PATH } from './meetupLinks';
@@ -40,12 +43,12 @@ export default function DayScreen() {
   if (viewer.kind === 'checking') return <LoadingScreen label="Loading your day…" />;
   if (viewer.kind === 'member') {
     if (!viewer.plan) return <Navigate to={withUtm('/plan/inputs')} replace />;
-    return <DayView server={viewer.plan} />;
+    return <DayView server={viewer.plan} photoUrl={viewer.photoUrl} />;
   }
   return <DayView />;
 }
 
-function DayView({ server }: { server?: ServerDayPlan }) {
+function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: string | null }) {
   const isMember = !!server;
   const inputs = useMemo(() => {
     if (!server) return loadInputs();
@@ -54,7 +57,17 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     return { energy: cap(c.energy), goals: c.goal ? [cap(c.goal)] : [], minutes: c.minutes, budget: c.budgetAed, area: c.area } as ReturnType<typeof loadInputs> & object;
   }, [server]);
   // The plan, plus any swaps the visitor made this session. A Member's plan comes from Bestie.
-  const [plan, setPlan] = useState<Plan | null>(() => (server ? fromServerPlan(server) : inputs ? loadSwapped(inputs) || buildPlan(inputs) : null));
+  // Straight from the Check-in it may carry her first minute with Bestie: a Member's `game`, or a visitor's tick.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const arrived = plannedState(location.state);
+  const [plan, setPlan] = useState<Plan | null>(() => {
+    if (server) return fromServerPlan(server);
+    const own = inputs ? loadSwapped(inputs) || buildPlan(inputs) : null;
+    return own && { ...own, items: withFirstBreath(own.items, !!arrived.firstBreathDone || tickedToday(FIRST_BREATH_ID)) };
+  });
+  // A Member's ring is the server's, from the newest reply; a visitor's is worked out in the browser.
+  const [ring, setRing] = useState<RingState | null>(arrived.game?.ring ?? server?.ring ?? null);
   const [swapNote, setSwapNote] = useState<{ id: string; text: string } | null>(null);
   const swap = (id: string) => {
     if (!inputs || !plan) return;
@@ -99,7 +112,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
       return null;
     }
     const next = fromServerPlan(d.plan);
+    showProgress(null, d.game);
     setPlan(next);
+    setRing(d.game?.ring ?? d.plan.ring ?? null);
     return next;
   };
   const pick = async (id: string, o: SwapOption) => {
@@ -124,15 +139,31 @@ function DayView({ server }: { server?: ServerDayPlan }) {
   // A Member completes with light Proof (#72): a tick. A Mindset's optional thought earns its points (DEC-052).
   // Bestie checks the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
-  // #73: a new Status is a moment she can share; a Level-up is a quiet line under the item.
-  const [moment, setMoment] = useState<StatusView | null>(null);
-  const showProgress = (id: string, p: Progress, undone = false) => {
-    setMoment(undone ? null : p.moment);
-    const line = undone ? null : levelUpLine(p.levelUps);
-    if (line) setSwapNote({ id, text: line });
+  // Moments (#73 and the daily game): the ring closing, a Level, a Status, a badge. Played one at a time, from every server reply.
+  const [moments, setMoments] = useState<{ id: number; queue: Moment[] } | null>(null);
+  const momentId = useRef(0);
+  const ringRef = useRef<RingState | null>(ring);
+  ringRef.current = ring;
+  const play = (queue: Moment[]) => {
+    if (queue.length) setMoments({ id: ++momentId.current, queue });
   };
-  const showServerPlan = (p: ServerDayPlan) => {
+  // Call before the reply's ring is shown: `ringRef` still holds the ring she had, so a ring moment plays only when it newly closes.
+  const showProgress = (p: Progress | null, game: GameProgress | undefined, undone = false) => {
+    if (!undone) play(momentsFrom(p, game ?? null, !!ringRef.current?.closed));
+  };
+  // The first minute with Bestie comes straight from the Check-in: play its moments (a badge) once.
+  const arrivalPlayed = useRef(false);
+  useEffect(() => {
+    if (arrivalPlayed.current) return;
+    arrivalPlayed.current = true;
+    play(momentsFrom(null, arrived.game ?? null, false));
+    // Played: take `game` out of this history entry, so a reload or Back does not play it again. The ring she holds now stays.
+    if (arrived.game) navigate(location.pathname + location.search + location.hash, { replace: true, state: withoutGame(location.state) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const showServerPlan = (p: ServerDayPlan, game?: GameProgress) => {
     setPlan(fromServerPlan(p));
+    setRing(game?.ring ?? p.ring ?? null);
     setJournalKey((k) => k + 1);
   };
   // Bestie has saved the tick: keep a copy in this device's log too, so the Journal week shows it.
@@ -147,8 +178,8 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     const d = r.data;
     if (d.outcome === 'planned') {
       mirror(d.plan, item.id, true);
-      showServerPlan(d.plan);
-      showProgress(item.id, d.progress);
+      showProgress(d.progress, d.game);
+      showServerPlan(d.plan, d.game);
       track('plan_item_done', { item: item.id, done: true });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
@@ -169,8 +200,8 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     if (!r.ok) return tryAgain(item.id, 'undo that');
     if (r.data.outcome === 'planned') {
       mirror(r.data.plan, item.id, false);
-      showServerPlan(r.data.plan);
-      showProgress(item.id, r.data.progress, true);
+      showProgress(r.data.progress, r.data.game, true);
+      showServerPlan(r.data.plan, r.data.game);
       track('plan_item_done', { item: item.id, done: false });
       return;
     }
@@ -191,9 +222,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     if (!r.ok) return tryAgain(item.id, 'save your thought');
     const d = r.data;
     if (d.outcome === 'planned') {
+      showProgress(d.progress, undefined);
       showServerPlan(d.plan);
       setSwapNote({ id: item.id, text: 'Saved. Points added to Mindset.' });
-      showProgress(item.id, d.progress);
       track('plan_item_thought', { item: item.id });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
@@ -298,7 +329,9 @@ function DayView({ server }: { server?: ServerDayPlan }) {
     );
   }
 
-  const allDone = plan.items.length > 0 && doneCount === plan.items.length;
+  const view = ringView(plan.items, (id) => !!doneMap[id], ring, isMember);
+  // A Member's ring is closed only when the server says so; a visitor's when every slice is done.
+  const ringShown = { ...view, closed: isMember ? !!ring?.closed : view.slices.length > 0 && view.doneCount === view.slices.length };
 
   return (
     <Screen className={settling ? 'wb-settling' : undefined}>
@@ -315,23 +348,12 @@ function DayView({ server }: { server?: ServerDayPlan }) {
         morningCard && <MorningCard card={morningCard} />
       )}
 
-      <Card className={cx('mt-3 px-4 py-3.5 transition-colors duration-500', allDone && 'border-wb-sage! bg-wb-sage-mist!')}>
-        <div className="mb-2.5 flex justify-between text-[14px] text-wb-soft">
-          <p>
-            <span className="block font-wb-serif text-[20px] text-wb-ink">{describeTime(plan.minutes)}</span>
-            in total
-          </p>
-          <p className="text-right">
-            <span className="block font-wb-serif text-[20px] tabular-nums text-wb-ink">
-              <span key={doneCount} className="wb-arrive inline-block">
-                {doneCount}
-              </span>
-              /{plan.items.length}
-            </span>
-            done
-          </p>
+      <Card className={cx('mt-3 flex items-center gap-4 px-4 py-3.5 transition-colors duration-500', ringShown.closed && 'border-wb-sage! bg-wb-sage-mist!')}>
+        <DayRing {...ringShown} photoUrl={isMember ? photoUrl : null} />
+        <div className="min-w-0 text-[14px] text-wb-soft">
+          <p className="font-wb-serif text-[20px] leading-snug text-wb-ink">{ringShown.line}</p>
+          <p className="mt-1">{describeTime(plan.minutes)} in total</p>
         </div>
-        <Meter pct={plan.items.length ? (doneCount / plan.items.length) * 100 : 0} className="h-1.5" />
       </Card>
 
       <h2 className="mt-8 text-[24px] text-wb-ink">{wrapUp ? 'Your day' : 'Today’s plan'}</h2>
@@ -370,9 +392,8 @@ function DayView({ server }: { server?: ServerDayPlan }) {
       {/* "Know a good spot?": only for signed-in Members, quiet, under the plan. */}
       {isMember && <SuggestSpot />}
 
-      {isMember && moment && <StatusMoment moment={moment} onClose={() => setMoment(null)} />}
+      {moments && <GameMoment key={moments.id} queue={moments.queue} onEmpty={() => setMoments(null)} />}
 
-      <Tracker items={plan.items} done={doneMap} isMember={isMember} />
 
       {/* DEC-029: marketing is asked once, after she completes her whole Day plan. */}
       {isMember && <MarketingAsk items={plan.items.map((i) => ({ done: !!doneMap[i.id] }))} />}
@@ -525,80 +546,6 @@ function Affirmation({ energy }: { energy: string }) {
     <Card className="wb-rise mt-5 rounded-l-[4px] border-l-[3px] border-l-wb-plum px-[18px] py-4">
       <Eyebrow>Today’s affirmation</Eyebrow>
       <p className="mt-1 font-wb-serif text-[19px] leading-[1.35] text-wb-ink">{AFFIRMATIONS[energy] || AFFIRMATIONS.Steady}</p>
-    </Card>
-  );
-}
-
-/** A thin progress ring with an icon in the middle (In Charge-style). */
-function Ring({ pct, size, stroke = 4, children, label }: { pct: number; size: number; stroke?: number; children: React.ReactNode; label: string }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="relative" style={{ width: size, height: size }} role="img" aria-label={label}>
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#EEE6DA" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="#8B9C7A"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - Math.min(1, pct))}
-          className="transition-[stroke-dashoffset] duration-500 ease-(--wb-ease-out) motion-reduce:transition-none"
-        />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center">{children}</span>
-    </div>
-  );
-}
-
-/** Tap & track: rings for today and each pillar, plus this week's totals (saved on this device). */
-function Tracker({ items, done, isMember }: { items: PlanItem[]; done: Record<string, boolean>; isMember: boolean }) {
-  const doneCount = items.filter((i) => done[i.id]).length;
-  const s = useMemo(() => trackerStats(), [doneCount]);
-  const pct = items.length ? doneCount / items.length : 0;
-  const pillars = (['move', 'meal', 'mindset'] as const).map((p) => {
-    const mine = items.filter((i) => i.pillar === p);
-    return { p, label: p === 'move' ? 'Move' : p === 'meal' ? 'Meal' : 'Mindset', total: mine.length, done: mine.filter((i) => done[i.id]).length };
-  });
-  return (
-    <Card as="section" className="mt-4 p-5" aria-label="Tap and track">
-      <Eyebrow>Tap &amp; track</Eyebrow>
-      <div className="mt-4 flex items-center gap-5">
-        <Ring pct={pct} size={104} stroke={6} label={`${Math.round(pct * 100)} percent of today done`}>
-          <span className="text-center">
-            <span className="block font-wb-serif text-[26px] leading-none text-wb-ink">{Math.round(pct * 100)}%</span>
-            <span className="mt-1 block text-[14px] text-wb-taupe">today</span>
-          </span>
-        </Ring>
-        <div className="grid flex-1 grid-cols-3 gap-2">
-          {pillars.map((x) => (
-            <div key={x.p} className="flex flex-col items-center">
-              <Ring pct={x.total ? x.done / x.total : 0} size={56} label={`${x.label}: ${x.done} of ${x.total} done`}>
-                <PillarIcon pillar={x.p} className="h-5 w-5 text-wb-plum" />
-              </Ring>
-              <span className="mt-1.5 text-[14px] text-wb-soft">{x.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-        {[
-          { icon: Flame, v: `${s.streak}`, l: 'day streak' },
-          { icon: Footprints, v: `${s.weekMoveMinutes}m`, l: 'moved this week' },
-          { icon: Coffee, v: `${s.weekMindMinutes}m`, l: 'mindset this week' },
-        ].map(({ icon: Icon, v, l }) => (
-          <div key={l} className="rounded-[14px] bg-wb-paper px-2 py-3">
-            <Icon className="mx-auto h-4 w-4 text-wb-plum" strokeWidth={1.6} />
-            <p className="mt-1 font-wb-serif text-[20px] text-wb-ink">{v}</p>
-            <p className="text-[14px] leading-tight text-wb-taupe">{l}</p>
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-[14px] leading-relaxed text-wb-taupe">{dayCopy(isMember).tracker}</p>
     </Card>
   );
 }
@@ -955,34 +902,6 @@ function PhotoAdd({ busy, onFile }: { busy?: boolean; onFile: (f: File) => void 
         }}
       />
     </label>
-  );
-}
-
-/** A new Status (#73): a moment she can share or save. Her Levels for the image come from her Profile. */
-function StatusMoment({ moment, onClose }: { moment: StatusView; onClose: () => void }) {
-  const [levels, setLevels] = useState<PillarNumbers | null>(null);
-  useEffect(() => {
-    let live = true;
-    functionClient.bestie.profile().then((r) => live && r.ok && r.data.outcome === 'profile' && setLevels(r.data.profile.levels));
-    return () => {
-      live = false;
-    };
-  }, [moment.name]);
-  return (
-    <Card as="section" className="wb-arrive mt-6 p-5 text-center" aria-live="polite">
-      <Sparkles className="mx-auto h-6 w-6 text-wb-plum" strokeWidth={1.4} aria-hidden />
-      <Eyebrow className="mt-2">A new Status</Eyebrow>
-      <h2 className="mt-1 font-wb-serif text-[26px] font-normal leading-tight text-wb-ink">You’re now {withArticle(moment.name)}</h2>
-      {levels && <ShareStatus name={moment.name} levels={levels} className="mt-4" />}
-      <div className="mt-4 flex items-center justify-center gap-4 text-[14px]">
-        <Link to="/profile" className="text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
-          See your Profile
-        </Link>
-        <button type="button" onClick={onClose} className="text-wb-soft underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
-          Close
-        </button>
-      </div>
-    </Card>
   );
 }
 

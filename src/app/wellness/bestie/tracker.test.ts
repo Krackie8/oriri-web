@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanItem } from './engine';
-import { dayKey, doneOn, mirrorTick, saveToday, setDone } from './tracker';
+import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
+import { dayKey, doneOn, mirrorTick, saveToday, setDone, tickedToday } from './tracker';
 
 const memoryStorage = () => {
   const m = new Map<string, string>();
@@ -40,5 +41,25 @@ describe('mirrorTick: a Member’s tick, cached on this device', () => {
     mirrorTick(items, ['Focus'], 'c', true);
     mirrorTick(items, ['Focus'], 'a', false);
     expect(doneOn(dayKey())).toEqual({ done: 1, total: 3 });
+  });
+});
+
+describe('the visitor first-breath tick across visits', () => {
+  it('re-adds the slice on a later visit the same day, and saveToday keeps its tick', () => {
+    setDone(FIRST_BREATH_ID, true); // she finished the minute on the Check-in screen
+    // A later visit with no navigate state: the plan is rebuilt, the slice comes back from the log.
+    const plan = withFirstBreath(items, tickedToday(FIRST_BREATH_ID));
+    expect(plan.map((i) => i.id)).toContain(FIRST_BREATH_ID);
+    expect(saveToday(plan, ['Recharge'])).toContain(FIRST_BREATH_ID);
+    // and it survives another round
+    expect(saveToday(withFirstBreath(items, tickedToday(FIRST_BREATH_ID)), ['Recharge'])).toContain(FIRST_BREATH_ID);
+    expect(doneOn(dayKey())).toEqual({ done: 1, total: 4 });
+  });
+
+  it('is not added on another day', () => {
+    setDone(FIRST_BREATH_ID, true);
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+    expect(tickedToday(FIRST_BREATH_ID, tomorrow)).toBe(false);
+    expect(withFirstBreath(items, tickedToday(FIRST_BREATH_ID, tomorrow))).toBe(items);
   });
 });

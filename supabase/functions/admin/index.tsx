@@ -117,8 +117,8 @@ const app = createAdminApp({
     kv,
     adminIds,
     // Runs as the connection user in a read-only transaction: service_role cannot select auth.users.
-    queryRow: async (ids, emails) => {
-      const rows = await db().begin('read only', (tx: any) => tx.unsafe(OVERVIEW_SQL, [ids, emails]))
+    queryRow: async (ids, emails, launch) => {
+      const rows = await db().begin('read only', (tx: any) => tx.unsafe(OVERVIEW_SQL, [ids, emails, launch.toISOString()]))
       return rows[0] as Record<string, unknown> | undefined
     },
   },

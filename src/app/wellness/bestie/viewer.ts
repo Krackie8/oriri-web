@@ -11,7 +11,9 @@ async function loadViewer(): Promise<Viewer> {
   if (!me.ok || me.data.outcome !== 'member') return { kind: 'visitor' };
   const today = await functionClient.bestie.today();
   if (!today.ok) return { kind: 'visitor' };
-  return { kind: 'member', plan: today.data.outcome === 'planned' ? today.data.plan : null };
+  return today.data.outcome === 'planned'
+    ? { kind: 'member', plan: today.data.plan, photoUrl: today.data.photoUrl ?? null }
+    : { kind: 'member', plan: null };
 }
 
 /** `checking` while a signed-in woman's status and today's plan load. Pass `skip` to not look at all. */

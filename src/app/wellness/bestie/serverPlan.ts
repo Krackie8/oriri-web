@@ -4,6 +4,7 @@
  * come from the engine's option with the same slug; an item without one shows its title only.
  */
 import { money, presentOption, type Plan, type PlanInputs, type PlanItem, type PlanPillar } from './engine';
+import { FIRST_BREATH_ID } from './firstBreath';
 import type { CheckInInput, ServerDayPlan } from '../functionClient';
 
 const PILLAR: Record<string, { key: PlanPillar; name: string }> = {
@@ -40,7 +41,7 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
       minutes: s.minutes,
       links: shown?.links ?? [],
       steps: shown?.steps,
-      proof: { readyAt: s.readyAt, needsReflection: s.pillars.includes('mindset'), done: s.done ?? null },
+      proof: { readyAt: s.readyAt, needsReflection: s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID, done: s.done ?? null },
     };
   });
   const total = items.reduce((t, x) => t + x.cost, 0);

@@ -6,7 +6,7 @@
  */
 import type { ServerDayPlan } from '../functionClient';
 /** A Member sees her Day plan from Bestie on the server (ADR-0003); anyone else is a visitor. */
-export type Viewer = { kind: 'checking' } | { kind: 'visitor' } | { kind: 'member'; plan: ServerDayPlan | null };
+export type Viewer = { kind: 'checking' } | { kind: 'visitor' } | { kind: 'member'; plan: ServerDayPlan | null; photoUrl?: string | null };
 
 /** The link from her day to the Check-in, when she wants a new plan. */
 export const CHECK_IN_AGAIN = '/plan/inputs?again=1';

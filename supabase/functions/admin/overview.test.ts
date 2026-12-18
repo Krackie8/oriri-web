@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { buildOverview, visitsForDay, loadOverview, daysBefore, type OverviewKv } from './overview'
+import { buildOverview, visitsForDay, loadOverview, daysBefore, GAME_LAUNCH, type OverviewKv } from './overview'
+import { GAME_LAUNCH as SERVER_GAME_LAUNCH } from '../server/game'
 
-const row = { members_total: '3', members_week: 1n, members_month: 2, active_week: '1', active_today: 2n, non_lead_emails: ['m@example.test'] }
+const row = {
+  members_total: '3', members_week: 1n, members_month: 2, active_week: '1', active_today: 2n, non_lead_emails: ['m@example.test'],
+  rings_light: '1', rings_full: 2n, rings_big: 3, first_breath_offered: '5', first_breath_done: 4n,
+  returning_before_joined: '6', returning_before_day2: 3, returning_before_day2_base: '6', returning_before_day7: 2n, returning_before_day7_base: 4,
+  returning_after_joined: 8, returning_after_day2: '4', returning_after_day2_base: 7, returning_after_day7: 1, returning_after_day7_base: '2',
+  hours_total_minutes: '1290', hours_members_10h: 1n,
+}
 const base = { today: '2026-11-22', dayVisits: {}, row, leadEmails: [], testEmails: new Set<string>() }
 
 describe('buildOverview', () => {
@@ -48,6 +55,17 @@ describe('buildOverview', () => {
     expect(buildOverview(base).activeWeek).toBe(1)
     expect(buildOverview(base).activeToday).toBe(2)
   })
+  it('reads the daily game numbers from the row', () => {
+    const o = buildOverview(base)
+    expect(o.ringsToday).toEqual({ light: 1, full: 2, big: 3 })
+    expect(o.firstBreath).toEqual({ offered: 5, done: 4 })
+    expect(o.returning).toEqual({
+      launch: '2026-12-21',
+      before: { joined: 6, day2: 3, day2Base: 6, day7: 2, day7Base: 4 },
+      after: { joined: 8, day2: 4, day2Base: 7, day7: 1, day7Base: 2 },
+    })
+    expect(o.hours).toEqual({ totalMinutes: 1290, members10h: 1 })
+  })
   it('gives all zeros and paying null for empty input, with null non_lead_emails', () => {
     const o = buildOverview({ today: '2026-11-22', dayVisits: {}, row: { non_lead_emails: null, members_total: null, active_week: 'x' }, leadEmails: [], testEmails: new Set() })
     expect(o).toEqual({
@@ -57,6 +75,10 @@ describe('buildOverview', () => {
       activeToday: 0,
       leads: 0,
       paying: null,
+      ringsToday: { light: 0, full: 0, big: 0 },
+      firstBreath: { offered: 0, done: 0 },
+      returning: { launch: '2026-12-21', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
+      hours: { totalMinutes: 0, members10h: 0 },
     })
   })
 })
@@ -108,10 +130,10 @@ describe('loadOverview', () => {
     const o = await loadOverview({
       kv,
       adminIds: async () => ['admin-1'],
-      queryRow: async (ids, emails) => { args = [ids, emails]; return { ...row, non_lead_emails: ['s@example.test'] } },
+      queryRow: async (ids, emails, launch) => { args = [ids, emails, launch]; return { ...row, non_lead_emails: ['s@example.test'] } },
       now: () => new Date('2026-11-22T20:30:00Z'),
     })
-    expect(args).toEqual([['admin-1'], ['t@example.test']])
+    expect(args).toEqual([['admin-1'], ['t@example.test'], GAME_LAUNCH])
     expect(o.visits.week).toBe(1) // "today" is the 23rd
     expect(o.visits.weekBefore).toBe(1)
     expect(o.leads).toBe(2) // w and n; s is a Member
@@ -120,5 +142,12 @@ describe('loadOverview', () => {
     const o = await loadOverview({ kv: fakeKv({}).kv, adminIds: async () => [], queryRow: async () => undefined })
     expect(o.visits).toEqual({ week: 0, weekBefore: 0, month: 0, monthBefore: 0 })
     expect(o.leads).toBe(0)
+  })
+})
+
+// The admin function is deployed separately and cannot import the server's game.ts, so it keeps its own copy.
+describe('GAME_LAUNCH', () => {
+  it('is the same instant as the server game rules use', () => {
+    expect(GAME_LAUNCH.getTime()).toBe(SERVER_GAME_LAUNCH.getTime())
   })
 })

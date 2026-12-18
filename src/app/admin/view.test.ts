@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AFTER_SIGN_IN_KEY, checkInWord, consentWord, countWord, CONSENT_LABELS, dayWord, decideScreen, greeting, lastSignInWord, memberLoadProblem, signsInWithWord, summaryLine, teamProblemWord, timeWord, trendWord } from './view'
+import { AFTER_SIGN_IN_KEY, rateWord, launchWord, hoursWord, checkInWord, consentWord, countWord, CONSENT_LABELS, dayWord, decideScreen, greeting, lastSignInWord, memberLoadProblem, signsInWithWord, summaryLine, teamProblemWord, timeWord, trendWord } from './view'
 import type { Overview } from '../wellness/functionClient/admin'
 
 const overview = (o: Partial<{ members: number; week: number }> = {}): Overview => ({
@@ -9,6 +9,10 @@ const overview = (o: Partial<{ members: number; week: number }> = {}): Overview 
   activeToday: 0,
   leads: 0,
   paying: null,
+  ringsToday: { light: 0, full: 0, big: 0 },
+  firstBreath: { offered: 0, done: 0 },
+  returning: { launch: '2026-12-21', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
+  hours: { totalMinutes: 0, members10h: 0 },
 })
 
 describe('greeting', () => {
@@ -206,5 +210,35 @@ describe('kindLabel', () => {
     expect(kindLabel({ kind: 'moment', type: 'recap' })).toBe('Stepsisters recap')
     expect(kindLabel({ kind: 'event', partner: 'Studio X' })).toBe('Studio X')
     expect(kindLabel({ kind: 'event' })).toBe('Partner event')
+  })
+})
+
+describe('rateWord', () => {
+  it('shows the count, the base and a rounded percentage', () => {
+    expect(rateWord(3, 8)).toBe('3 of 8 (38%)')
+    expect(rateWord(1, 2)).toBe('1 of 2 (50%)')
+    expect(rateWord(0, 5)).toBe('0 of 5 (0%)')
+  })
+  it('shows a dash when nobody is in the base yet', () => {
+    expect(rateWord(0, 0)).toBe('—')
+  })
+})
+
+describe('hoursWord', () => {
+  it('turns minutes into hours with one decimal', () => {
+    expect(hoursWord(0)).toBe('0.0 h')
+    expect(hoursWord(90)).toBe('1.5 h')
+    expect(hoursWord(1190)).toBe('19.8 h')
+    expect(hoursWord(600)).toBe('10.0 h')
+  })
+  it('groups thousands of hours', () => {
+    expect(hoursWord(123_456)).toBe('2,057.6 h')
+  })
+})
+
+describe('launchWord', () => {
+  it('writes the launch day as day and month', () => {
+    expect(launchWord('2026-12-21')).toBe('21 Dec')
+    expect(launchWord('2027-01-05')).toBe('5 Jan')
   })
 })

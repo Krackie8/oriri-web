@@ -21,6 +21,9 @@ import { YourChoices } from './Choices';
 import { ReminderSwitch } from '../reminders/Reminders';
 import { InstallCard } from '../reminders/InstallCard';
 import { Invite } from './Invite';
+import { ProfilePhoto } from './ProfilePhoto';
+import { Badges } from './Badges';
+import { withNewBadges } from './badgesView';
 
 export default function ProfilePage() {
   const [r, setR] = useState<Result<ProfileOutcome> | null>(null);
@@ -49,6 +52,8 @@ const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: 'nu
 function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSignedOut: () => void }) {
   const [invite, setInvite] = useState<InviteView | null>(null);
   const [plan, setPlan] = useState(() => planLink(null));
+  // Badges earned here (That's me, from the photo) join the shelf without a reload.
+  const [badges, setBadges] = useState(() => p.badges ?? []);
   useEffect(() => {
     let live = true;
     functionClient.bestie.today().then((x) => live && setPlan(planLink(x)));
@@ -67,7 +72,10 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
     <Screen className="pb-16">
       <div className="pt-24">
         <Eyebrow>Your Profile</Eyebrow>
-        <h1 className="mt-3 text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
+        <div className="mt-3 flex items-start justify-between gap-4">
+          <h1 className="text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
+          <ProfilePhoto initial={p.photoUrl} className="shrink-0" onBadges={(b) => setBadges((s) => withNewBadges(s, b))} />
+        </div>
         <p className="mt-4 text-[16px] leading-relaxed text-wb-soft">
           Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
         </p>
@@ -81,6 +89,8 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
           {plan.label}
         </PillLink>
       </div>
+
+      <Badges badges={badges} className="mt-6" />
 
       <Card className="mt-6 p-4">
         <SpiderChart levels={p.levels} levels30={p.levels30} className="mx-auto block w-full max-w-[320px]" />

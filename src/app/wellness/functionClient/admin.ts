@@ -14,7 +14,17 @@ export interface Overview {
   activeToday: number
   leads: number
   paying: null
+  ringsToday: { light: number; full: number; big: number }
+  /** Members who joined in the last 30 days. */
+  firstBreath: { offered: number; done: number }
+  /** launch is the Dubai date (YYYY-MM-DD) the game goes live. */
+  returning: { launch: string; before: Cohort; after: Cohort }
+  /** Hours with Bestie since the launch (Admin-only): total minutes over Members, and Members with 600+ minutes. */
+  hours: { totalMinutes: number; members10h: number }
 }
+
+/** day2 and day7 count only Members inside day2Base (joined 1+ days ago) and day7Base (joined 7+ days ago). */
+export interface Cohort { joined: number; day2: number; day2Base: number; day7: number; day7Base: number }
 
 export type MemberTag = 'team' | 'test'
 

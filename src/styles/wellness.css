@@ -211,6 +211,12 @@ html.wb-site body {
 }
 .wb-waiting { animation: wb-waiting 0.9s ease-in-out infinite; }
 
+/* A moment card (ring closed, badge, Level, Status): it settles in. It leaves with the queue, so there is no exit move. */
+@keyframes wb-moment {
+  from { opacity: 0; transform: scale(0.94); }
+}
+.wb-moment { animation: wb-moment 0.26s var(--wb-ease-out) backwards; }
+
 /* Her Levels open out from the middle of the chart. */
 @keyframes wb-bloom {
   from { opacity: 0; transform: scale(0.7); }
@@ -244,6 +250,7 @@ html.wb-site body {
   .wb-rise, .wb-next, .wb-back, .wb-bloom, .wb-fresh > li {
     animation: wb-fade 0.2s ease backwards;
   }
+  .wb-moment { animation: wb-fade 0.2s ease backwards; }
   .wb-settle, .wb-waiting { animation: none; }
   .wb-arrive { transition: opacity 200ms ease; }
   .wb-reveal { transition: opacity 200ms ease; }

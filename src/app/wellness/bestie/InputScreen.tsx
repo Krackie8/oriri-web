@@ -3,7 +3,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { Chip, Eyebrow, FooterBar, LoadingScreen, PillButton, ProgressBars, Tile, cx, selectedClass } from './kit';
-import { JUST_PLANNED } from './justPlanned';
+import { JUST_PLANNED, type PlannedState } from './justPlanned';
+import { FirstBreath } from './FirstBreathSheet';
+import { finishMemberBreath, markVisitorSeen, shouldOfferFirstBreath, visitorSeen } from './firstBreath';
+import { setDone as tickDone } from './tracker';
 import { ENERGIES, GOALS, TIME_CHIPS, describeTime, type Goal, type PlanInputs } from './engine';
 import { loadInputs, saveInputs } from './state';
 import { LOCALE, money } from './config';
@@ -113,14 +116,44 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
     // is built in her browser, so a signed-out or not-yet-joined answer just carries on.
     setError('');
     const session = await supabase.auth.getSession().then(({ data }) => data.session).catch(() => null);
+    const seen = visitorSeen();
     if (session) {
       setBusy(true);
-      const r = await functionClient.bestie.checkIn(toServerCheckIn(inputs));
+      // She took or skipped the minute as a visitor on this device: tell Bestie, so she is not offered it again.
+      const r = await functionClient.bestie.checkIn({ ...toServerCheckIn(inputs), ...(seen ? { sawFirstBreath: true } : {}) });
       setBusy(false);
       if (!r.ok) return setError('Bestie could not plan your day right now. Please try again.');
       if (r.data.outcome === 'invalid') return setError(r.data.message);
+      if (r.data.outcome === 'planned' && shouldOfferFirstBreath({ isMember: true, offerFromServer: r.data.offerFirstBreath, visitorSeen: seen })) {
+        return setBreath('member');
+      }
+    } else if (shouldOfferFirstBreath({ isMember: false, visitorSeen: seen })) {
+      return setBreath('visitor');
     }
-    navigate(withUtm('/plan/day'), { state: JUST_PLANNED });
+    toDay();
+  };
+  const toDay = (state: PlannedState = JUST_PLANNED) => navigate(withUtm('/plan/day'), { state });
+
+  // Her one minute with Bestie, before her day. Starting it records that she was offered it; leaving it never blocks her.
+  const [breath, setBreath] = useState<'member' | 'visitor' | null>(null);
+  useEffect(() => {
+    if (breath === 'member') void functionClient.bestie.firstBreathStart();
+    if (breath === 'visitor') markVisitorSeen();
+  }, [breath]);
+  const breathDone = async () => {
+    const who = breath;
+    setBreath(null);
+    if (who === 'visitor') {
+      tickDone('firstbreath', true);
+      return toDay({ ...JUST_PLANNED, firstBreathDone: true });
+    }
+    // Busy until she is on her day: a second "Curate my day" meanwhile would replace the plan and lose the arrival game.
+    await finishMemberBreath(setBusy, () => functionClient.bestie.firstBreathDone(), (game) => toDay({ ...JUST_PLANNED, game }));
+  };
+
+  const breathSkip = () => {
+    setBreath(null);
+    toDay();
   };
 
   if (gate === 'day') return <Navigate to={withUtm('/plan/day')} replace />;
@@ -326,6 +359,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
           {step < 3 ? 'Continue' : busy ? 'Bestie is planning…' : 'Curate my day'}
         </PillButton>
       </FooterBar>
+      {breath && <FirstBreath onDone={breathDone} onSkip={breathSkip} />}
     </form>
   );
 }

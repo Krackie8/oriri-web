@@ -115,7 +115,7 @@ describe('profile', () => {
     store.seedPoints('m1', 'meal', 300, '2026-09-01T08:00:00.000Z') // before the 30-day cut-off
     store.seedPoints('m1', 'move', 40, '2026-11-15T08:00:00.000Z')
     store.seedPoints('m1', 'mindset', 30, '2026-11-15T08:00:00.000Z')
-    const r = await profile(store, MEMBER, dubai('09:00'))
+    const r = await profile(store, createMemoryPhotoStore(), MEMBER, dubai('09:00'))
     if (r.outcome !== 'profile') throw new Error(r.outcome)
     expect(r.profile.levels).toEqual({ move: 2, meal: 5, mindset: 2, meet_up: 1 })
     expect(r.profile.levels30).toEqual({ move: 1, meal: 5, mindset: 1, meet_up: 1 })
@@ -126,7 +126,7 @@ describe('profile', () => {
 
   it('a new Member is Rising Balanced at Level 1 everywhere', async () => {
     const { store } = setup()
-    const r = await profile(store, MEMBER, dubai('09:00'))
+    const r = await profile(store, createMemoryPhotoStore(), MEMBER, dubai('09:00'))
     if (r.outcome !== 'profile') throw new Error(r.outcome)
     expect(r.profile.status.name).toBe('Rising Balanced')
     expect(r.profile.levels30).toEqual({ move: 1, meal: 1, mindset: 1, meet_up: 1 })
@@ -137,10 +137,10 @@ describe('profile', () => {
     const { store } = setup()
     store.levelRows.push({ id: 1, member_id: 'm1', kind: 'status', pillar: null, level: null, status_shape: 'meal', status_tier: 'glowing', reached_at: '2026-11-01T08:00:00.000Z' })
     store.levelRows.push({ id: 2, member_id: 'm1', kind: 'status', pillar: null, level: null, status_shape: 'meal+meet_up', status_tier: 'glowing', reached_at: '2026-11-10T08:00:00.000Z' })
-    const r = await profile(store, MEMBER, dubai('09:00'))
+    const r = await profile(store, createMemoryPhotoStore(), MEMBER, dubai('09:00'))
     if (r.outcome !== 'profile') throw new Error(r.outcome)
     expect(r.profile.moments.map((m) => m.name)).toEqual(['Glowing Table Setter', 'Glowing Nourisher'])
-    expect((await profile(store, { id: 'nobody' }, dubai('09:00'))).outcome).toBe('notJoined')
+    expect((await profile(store, createMemoryPhotoStore(), { id: 'nobody' }, dubai('09:00'))).outcome).toBe('notJoined')
   })
 })
 

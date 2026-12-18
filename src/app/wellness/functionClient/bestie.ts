@@ -17,6 +17,8 @@ export interface CheckInInput {
   goal: Goal | null
   /** One of the Check-in's areas; her Home area when left out. */
   area?: string
+  /** A visitor who already took or skipped the first minute: sent only when true, so it is not offered again. */
+  sawFirstBreath?: boolean
 }
 
 export interface Suggestion {
@@ -53,16 +55,26 @@ export interface SwapOption {
   why: string
 }
 
+/** How well a day went: by the minutes she completed that Dubai day. */
+export type Grade = 'light' | 'full' | 'big'
+/** Today's ring as the server works it out; the browser only draws it. `grade` is null until she completes something. */
+export interface RingState { closed: boolean; grade: Grade | null }
+export interface BadgeView { key: string; name: string; line: string; earnedAt: string }
+/** What a Completion, undo or skip did to her game: the ring now, and any badges just earned. */
+export interface GameProgress { ring: RingState; newBadges: BadgeView[] }
+
 export interface DayPlan {
   id: string
   date: string
   engineVersion: string
   checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; area: string }
   suggestions: Suggestion[]
+  /** Optional: a function from before the daily game does not send it. */
+  ring?: RingState
 }
 
 export type CheckInOutcome =
-  | { outcome: 'planned'; plan: DayPlan }
+  | { outcome: 'planned'; plan: DayPlan; /** Her first minute with Bestie has not been offered yet. */ offerFirstBreath?: boolean }
   | { outcome: 'invalid'; message: string }
   | { outcome: 'notJoined' }
   | { outcome: 'signedOut' }
@@ -70,14 +82,14 @@ export type CheckInOutcome =
 export type OptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 /** `gone`: the Suggestion is no longer open in today's plan. `notOffered`: the pick is not among her choices any more. */
 export type ChangeOutcome =
-  | { outcome: 'planned'; plan: DayPlan }
+  | { outcome: 'planned'; plan: DayPlan; game?: GameProgress }
   | { outcome: 'gone' }
   | { outcome: 'notOffered' }
   | { outcome: 'notJoined' }
   | { outcome: 'signedOut' }
 
 /** Why a Completion was refused (#72). The message is Bestie's, gentle, and never accuses. */
-export type RefusalReason = 'tooSoon' | 'reflectionNeeded' | 'reflectionTooLong' | 'mealCapped' | 'reachOutCapped'
+export type RefusalReason = 'tooSoon' | 'notStarted' | 'reflectionNeeded' | 'reflectionTooLong' | 'mealCapped' | 'reachOutCapped'
 export type Tier = 'rising' | 'glowing' | 'radiant' | 'iconic'
 /** A Status: shape and tier keys plus its (placeholder) display name. */
 export interface StatusView { shape: string; tier: Tier; name: string }
@@ -99,16 +111,20 @@ export interface Profile {
   moments: (StatusView & { at: string })[]
   /** Her Streak (#74). Optional: a function from before #74 does not send it. */
   streak?: StreakView
+  /** Her badges, newest first. Optional: a function from before the daily game does not send it. */
+  badges?: BadgeView[]
+  /** A short-lived link to her profile picture, or null. */
+  photoUrl?: string | null
 }
 export type ProfileOutcome = { outcome: 'profile'; profile: Profile } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 
 export type CompleteOutcome =
-  | { outcome: 'planned'; plan: DayPlan; progress: Progress }
+  | { outcome: 'planned'; plan: DayPlan; progress: Progress; game?: GameProgress }
   | { outcome: 'refused'; reason: RefusalReason; message: string; readyAt?: string }
   | { outcome: 'gone' }
   | { outcome: 'notJoined' }
   | { outcome: 'signedOut' }
-export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
+export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress; game?: GameProgress } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 export type PhotoOutcome = { outcome: 'saved' } | { outcome: 'deleted' } | { outcome: 'refused'; message: string } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 
 /** Her Streak (#74, DEC-013): days with a Completion, one free rest day a week. Never affects Levels. */
@@ -149,13 +165,27 @@ export type SuggestOutcome =
   | { outcome: 'invalid'; message: string }
   | { outcome: 'signedOut' }
 
-export type TodayOutcome = { outcome: 'planned'; plan: DayPlan } | { outcome: 'none' } | { outcome: 'signedOut' }
+/** Her profile picture: `saved` carries its link and any badge it earned (That's me). */
+export type ProfilePhotoOutcome =
+  | { outcome: 'saved'; photoUrl: string | null; newBadges: BadgeView[] }
+  | { outcome: 'deleted' }
+  | { outcome: 'refused'; message: string }
+  | { outcome: 'gone' }
+  | { outcome: 'notJoined' }
+  | { outcome: 'signedOut' }
+/** `already`: the minute was started or skipped before. */
+export type FirstBreathStartOutcome = { outcome: 'started' } | { outcome: 'already' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
+
+/** `photoUrl` rides beside the plan: her profile picture's link for the Day ring. */
+export type TodayOutcome = { outcome: 'planned'; plan: DayPlan; photoUrl?: string | null } | { outcome: 'none' } | { outcome: 'signedOut' }
 
 export function createBestie(core: Core) {
   return {
     async checkIn(input: CheckInInput): Promise<Result<CheckInOutcome>> {
-      const r = await core.request<{ plan: DayPlan }>('POST', '/bestie/check-in', { body: input })
-      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
+      const { sawFirstBreath, ...rest } = input
+      const body = sawFirstBreath ? { ...rest, sawFirstBreath: true } : rest
+      const r = await core.request<{ plan: DayPlan; offerFirstBreath?: boolean }>('POST', '/bestie/check-in', { body })
+      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, ...(r.data.offerFirstBreath === undefined ? {} : { offerFirstBreath: r.data.offerFirstBreath }) } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 409) return { ok: true, data: { outcome: 'notJoined' } }
       if (r.error.status === 400) return { ok: true, data: { outcome: 'invalid', message: r.error.message } }
@@ -163,8 +193,8 @@ export function createBestie(core: Core) {
     },
 
     async today(): Promise<Result<TodayOutcome>> {
-      const r = await core.request<{ plan: DayPlan | null }>('GET', '/bestie/plan/today')
-      if (r.ok) return { ok: true, data: r.data.plan ? { outcome: 'planned', plan: r.data.plan } : { outcome: 'none' } }
+      const r = await core.request<{ plan: DayPlan | null; photoUrl?: string | null }>('GET', '/bestie/plan/today')
+      if (r.ok) return { ok: true, data: r.data.plan ? { outcome: 'planned', plan: r.data.plan, ...(r.data.photoUrl === undefined ? {} : { photoUrl: r.data.photoUrl }) } : { outcome: 'none' } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       return r
     },
@@ -185,27 +215,35 @@ export function createBestie(core: Core) {
     },
 
     async skip(suggestionId: string): Promise<Result<ChangeOutcome>> {
-      const r = await core.request<{ plan: DayPlan }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/skip`)
-      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
+      const r = await core.request<{ plan: DayPlan; game?: GameProgress }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/skip`)
+      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, ...(r.data.game ? { game: r.data.game } : {}) } }
       return changeError(r)
     },
 
     /** She ticks a Suggestion off (#72). A Mindset may carry her thought, which earns its points (DEC-052). */
     async complete(suggestionId: string, reflection?: string): Promise<Result<CompleteOutcome>> {
-      const r = await core.request<{ plan: DayPlan; progress?: Progress }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/complete`,
-        { body: reflection === undefined ? {} : { reflection } })
-      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, progress: r.data.progress ?? NO_PROGRESS } }
-      const d = (r.error.details ?? {}) as { reason?: RefusalReason; readyAt?: string }
-      if ((r.error.status === 400 || r.error.status === 409) && d.reason) {
-        return { ok: true, data: { outcome: 'refused', reason: d.reason, message: r.error.message, ...(d.readyAt ? { readyAt: d.readyAt } : {}) } }
-      }
-      return changeError(r)
+      return completionResult(await core.request<CompletionReply>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/complete`,
+        { body: reflection === undefined ? {} : { reflection } }))
+    },
+
+    /** Her one minute with Bestie, offered once: starting it (or skipping it) records that she was offered it. */
+    async firstBreathStart(): Promise<Result<FirstBreathStartOutcome>> {
+      const r = await core.request<{ outcome: 'started' | 'already' }>('POST', '/bestie/first-breath/start')
+      if (r.ok) return { ok: true, data: { outcome: r.data.outcome } }
+      if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
+      if (r.error.status === 409) return { ok: true, data: { outcome: 'notJoined' } }
+      return r
+    },
+
+    /** The minute is up: it joins today's plan as a slice. Refused as `tooSoon` (with `readyAt`) or `notStarted`. */
+    async firstBreathDone(): Promise<Result<CompleteOutcome>> {
+      return completionResult(await core.request<CompletionReply>('POST', '/bestie/first-breath/done'))
     },
 
     /** Her thought on a Mindset she ticked today without one (DEC-052). It earns that Mindset's points. */
     async reflect(completionId: string, reflection: string): Promise<Result<CompleteOutcome>> {
-      const r = await core.request<{ plan: DayPlan; progress?: Progress }>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/reflection`, { body: { reflection } })
-      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, progress: r.data.progress ?? NO_PROGRESS } }
+      const r = await core.request<CompletionReply>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/reflection`, { body: { reflection } })
+      if (r.ok) return { ok: true, data: planned(r.data) }
       const d = (r.error.details ?? {}) as { reason?: RefusalReason }
       if (r.error.status === 400 && d.reason) return { ok: true, data: { outcome: 'refused', reason: d.reason, message: r.error.message } }
       return changeError(r)
@@ -213,8 +251,8 @@ export function createBestie(core: Core) {
 
     /** She undoes a mis-tap, the same day. */
     async undo(completionId: string): Promise<Result<UndoOutcome>> {
-      const r = await core.request<{ plan: DayPlan; progress?: Progress }>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/undo`)
-      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, progress: r.data.progress ?? NO_PROGRESS } }
+      const r = await core.request<CompletionReply>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/undo`)
+      if (r.ok) return { ok: true, data: planned(r.data) }
       return changeError(r)
     },
 
@@ -228,6 +266,20 @@ export function createBestie(core: Core) {
 
     async deletePhoto(completionId: string): Promise<Result<PhotoOutcome>> {
       const r = await core.request('DELETE', `/bestie/completions/${encodeURIComponent(completionId)}/photo`)
+      if (r.ok) return { ok: true, data: { outcome: 'deleted' } }
+      return changeError(r)
+    },
+
+    /** Her profile picture, already redrawn as a JPEG in the browser; the server strips its metadata too. */
+    async setProfilePhoto(jpeg: Blob): Promise<Result<ProfilePhotoOutcome>> {
+      const r = await core.request<{ photoUrl?: string | null; newBadges?: BadgeView[] }>('POST', '/bestie/me/photo', { blob: jpeg })
+      if (r.ok) return { ok: true, data: { outcome: 'saved', photoUrl: r.data.photoUrl ?? null, newBadges: r.data.newBadges ?? [] } }
+      if (r.error.status === 413 || r.error.status === 415) return { ok: true, data: { outcome: 'refused', message: r.error.message } }
+      return changeError(r)
+    },
+
+    async deleteProfilePhoto(): Promise<Result<ProfilePhotoOutcome>> {
+      const r = await core.request('DELETE', '/bestie/me/photo')
       if (r.ok) return { ok: true, data: { outcome: 'deleted' } }
       return changeError(r)
     },
@@ -268,6 +320,20 @@ export function createBestie(core: Core) {
       return r
     },
   }
+}
+
+/** What complete, first breath, reflect and undo answer with. Everything after `plan` is optional for an older function. */
+type CompletionReply = { plan: DayPlan; progress?: Progress; game?: GameProgress }
+const planned = (d: CompletionReply) => ({ outcome: 'planned' as const, plan: d.plan, progress: d.progress ?? NO_PROGRESS, ...(d.game ? { game: d.game } : {}) })
+
+/** A Completion's reply: planned, or refused with its reason (tooSoon carries when it opens). */
+function completionResult(r: Result<CompletionReply>): Result<CompleteOutcome> {
+  if (r.ok) return { ok: true, data: planned(r.data) }
+  const d = (r.error.details ?? {}) as { reason?: RefusalReason; readyAt?: string }
+  if ((r.error.status === 400 || r.error.status === 409) && d.reason) {
+    return { ok: true, data: { outcome: 'refused', reason: d.reason, message: r.error.message, ...(d.readyAt ? { readyAt: d.readyAt } : {}) } }
+  }
+  return changeError(r)
 }
 
 /** The outcomes a swap, skip or options call shares; anything else stays an error. */

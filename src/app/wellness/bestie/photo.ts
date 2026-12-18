@@ -29,3 +29,28 @@ export async function toCleanJpeg(file: Blob): Promise<Blob | null> {
     return null
   }
 }
+
+/** The centred square to cut from a photo of this size. */
+export function squareCrop(width: number, height: number): { sx: number; sy: number; side: number } {
+  const side = Math.min(width, height)
+  return { sx: Math.floor((width - side) / 2), sy: Math.floor((height - side) / 2), side }
+}
+
+/** A profile picture: the chosen photo cut to a centred square, redrawn as a clean JPEG at most `side` px; null if unreadable. */
+export async function toCleanSquareJpeg(file: Blob, side = 800): Promise<Blob | null> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions)
+    const crop = squareCrop(bitmap.width, bitmap.height)
+    const out = Math.min(side, crop.side)
+    const canvas = document.createElement('canvas')
+    canvas.width = out
+    canvas.height = out
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(bitmap, crop.sx, crop.sy, crop.side, crop.side, 0, 0, out, out)
+    bitmap.close?.()
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY))
+  } catch {
+    return null
+  }
+}

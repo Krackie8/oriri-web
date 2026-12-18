@@ -18,6 +18,22 @@ export function short(n: number): string {
   return `${parseFloat((n / 1000).toFixed(1))}k`
 }
 
+/** "3 of 8 (38%)", or a dash while nobody is in the base yet. */
+export function rateWord(n: number, base: number): string {
+  return base > 0 ? `${n} of ${base} (${Math.round((n / base) * 100)}%)` : '—'
+}
+
+/** 1190 minutes -> "19.8 h": hours with one decimal. */
+export function hoursWord(minutes: number): string {
+  return `${(minutes / 60).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`
+}
+
+/** "21 Dec" from a YYYY-MM-DD date. */
+export function launchWord(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number)
+  return `${d} ${MONTHS[m - 1]}`
+}
+
 export function summaryLine(o: Overview): string {
   return `${short(o.members.total)} Members · ${short(o.visits.week)} visits this week`
 }

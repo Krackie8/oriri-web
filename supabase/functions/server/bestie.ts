@@ -24,9 +24,10 @@
  * The Postgres store lives in index.tsx (its SQL is replayed in supabase/tests/day_plan_store.test.sql).
  */
 import { HOME_AREAS } from './join.ts'
-import { CATALOGUE_SEED, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
+import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { streakOf, type StreakView } from './streak.ts'
+import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
 import {
   emptySums, levelsFrom, nextAt, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
@@ -34,6 +35,7 @@ import {
 } from './progress.ts'
 
 export type { Energy, Goal, Pillar }
+export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
 export const BESTIE_ENGINE_VERSION = 'bestie-7'
@@ -160,6 +162,20 @@ export interface NewCompletion {
   points: { pillar: Pillar; amount: number }[]
 }
 
+/** How a Dubai day ended: by minutes completed that day (game rules decide the cut-offs). Order matters: light < full < big. */
+export type Grade = 'light' | 'full' | 'big'
+/** A day her ring closed (Dubai date, YYYY-MM-DD) and the best grade it reached. */
+export interface ClosedDay {
+  day: string
+  grade: Grade
+}
+/** A live badge: the Completion that dropped it, for surprise drops, otherwise null. */
+export interface EarnedBadge {
+  key: string
+  earnedAt: string
+  completionId: string | null
+}
+
 /** What her ledger and member_levels hold, as progressChanges reads them. */
 export interface ProgressInputs {
   sums: Sums
@@ -201,8 +217,8 @@ export interface BestieStore {
   completion(memberId: string, completionId: string): Promise<CompletionRow | null>
   /**
    * In one transaction: set undone_at (only if still live) and move its Suggestion from completed back
-   * to shown, or to replaced when its plan has been replaced since, and write one negative ledger row
-   * per award (reason 'undo'). False if it was not live.
+   * to shown, or to replaced when its plan has been replaced since, write one negative ledger row
+   * per award (reason 'undo') and take back the surprise badge that Completion dropped. False if it was not live.
    */
   undoCompletion(memberId: string, completionId: string, at: string): Promise<boolean>
   /**
@@ -233,6 +249,37 @@ export interface BestieStore {
   morningSignals(memberId: string): Promise<{ joinedOn: string; personal: boolean; lastCheckIn: { energy: Energy; goal: Goal | null } | null }>
   /** Her latest personalisation Consent, if it is a yes: the Dubai date she gave it. Null for a no or none (#102). */
   personalisation(memberId: string): Promise<{ since: string } | null>
+  /** Her Dubai days that closed, oldest first (the day as YYYY-MM-DD text). */
+  closedDays(memberId: string): Promise<ClosedDay[]>
+  /** Records the day, or raises its grade (never lowers it); returns the grade stored. */
+  upsertClosedDay(memberId: string, day: string, grade: Grade, at: Date): Promise<Grade>
+  /** Her live badges. */
+  badges(memberId: string): Promise<EarnedBadge[]>
+  /**
+   * Awards each badge she does not hold live; returns the keys it added. A drop whose Completion is undone
+   * (or missing) is not awarded. Meant to run under her member-row lock, like the other writers.
+   */
+  awardBadges(memberId: string, awards: { key: string; completionId: string | null }[], at: Date): Promise<string[]>
+  /** Records the one roll of the surprise-drop dice for a Suggestion; true only for the first roll. */
+  recordRoll(suggestionId: string, badgeKey: string | null, at: Date): Promise<boolean>
+  /** Minutes of her live Completions in [from, to), the first breath and undone ones left out. */
+  todayMinutes(memberId: string, from: Date, to: Date): Promise<number>
+  /** Minutes of her live Completions from `since` on, the first breath and undone ones left out. */
+  minutesSince(memberId: string, since: Date): Promise<number>
+  /** When the first breath was offered to her (ISO), or null. */
+  firstBreathOfferedAt(memberId: string): Promise<string | null>
+  /** Marks the first breath offered; only the first mark is kept. */
+  markFirstBreathOffered(memberId: string, at: Date): Promise<void>
+  /** Her profile photo path in the private bucket, or null. */
+  profilePhotoPath(memberId: string): Promise<string | null>
+  setProfilePhotoPath(memberId: string, path: string | null): Promise<void>
+  /**
+   * Adds a shown Suggestion to her active plan, under her member-row lock; the plan's member and Check-in
+   * come from the plan. Null (nothing written) when the plan is not hers or no longer active, or when it is
+   * the first-breath item and she has ever had one (on any plan, any day, undone or not): checked under the
+   * same lock, so two finishes at once add one.
+   */
+  appendSuggestion(memberId: string, planId: string, s: NewSuggestion): Promise<{ id: string } | null>
 }
 
 /** Where this week's Meet ups come from: the Stepsisters moments and events in the key-value store. */
@@ -271,6 +318,8 @@ export interface DayPlan {
   engineVersion: string
   checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; area: string }
   suggestions: SuggestionView[]
+  /** Today's ring (the daily game): the server decides it, the browser only shows it. */
+  ring: RingState
 }
 
 /** One of the swap choices: a Catalogue item, not yet a Suggestion. */
@@ -287,12 +336,13 @@ export interface SwapOption {
 }
 
 export type CheckInOutcome =
-  | { outcome: 'planned'; plan: DayPlan }
+  | { outcome: 'planned'; plan: DayPlan; offerFirstBreath: boolean }
   | { outcome: 'notJoined' }
   | { outcome: 'invalid'; message: string }
 
 export type SwapOptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'notJoined' } | { outcome: 'notFound' }
-export type ChangeOutcome = { outcome: 'planned'; plan: DayPlan } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notOffered' }
+/** `game` comes with a skip, which can close the ring; a swap never does. */
+export type ChangeOutcome = { outcome: 'planned'; plan: DayPlan; game?: GameProgress } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notOffered' }
 /** What a Completion or undo did to her Levels and Status. */
 export interface Progress {
   levelUps: { pillar: Pillar; level: number }[]
@@ -310,6 +360,10 @@ export interface ProfileView {
   moments: (Status & { name: string; at: string })[]
   /** Her Streak (#74): it never affects her Levels. */
   streak: StreakView
+  /** Her live badges, newest first. Never the hours or minutes behind them. */
+  badges: BadgeView[]
+  /** Her profile picture, a short-lived signed link; null without one. */
+  photoUrl: string | null
 }
 /** Morning with Bestie (#74, DEC-013). */
 export interface MorningCard {
@@ -322,7 +376,7 @@ export interface MorningCard {
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' }
 export type ProfileOutcome = { outcome: 'profile'; profile: ProfileView } | { outcome: 'notJoined' }
 export type CompleteOutcome =
-  | { outcome: 'planned'; plan: DayPlan; progress: Progress }
+  | { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress }
   | { outcome: 'notJoined' }
   | { outcome: 'notFound' }
   | { outcome: 'tooSoon'; readyAt: string }
@@ -330,7 +384,7 @@ export type CompleteOutcome =
   | { outcome: 'reflectionTooLong' }
   | { outcome: 'mealCapped'; mealtime: Mealtime }
   | { outcome: 'reachOutCapped' }
-export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress } | { outcome: 'notJoined' } | { outcome: 'notFound' }
+export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress } | { outcome: 'notJoined' } | { outcome: 'notFound' }
 export type ReflectOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress }
   | { outcome: 'notJoined' }
@@ -448,9 +502,11 @@ interface Ctx {
 }
 
 async function context(store: BestieStore, memberId: string, input: Input, today: string) {
-  const [catalogue, history, ever, consent] = await Promise.all([
+  const [full, history, ever, consent] = await Promise.all([
     store.catalogue('dubai'), store.history(memberId, addDays(today, -FADE_DAYS)), store.everShown(memberId), store.personalisation(memberId),
   ])
+  // The first breath is never picked or offered as a swap; `full` stays for looking Suggestions up (view()).
+  const catalogue = full.filter((i) => i.slug !== FIRST_BREATH_SLUG)
   const yesterday = addDays(today, -1)
   // What Bestie may learn from: nothing without her yes, and only from the day she gave it (DEC-019).
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
@@ -464,7 +520,7 @@ async function context(store: BestieStore, memberId: string, input: Input, today
     doneToday,
     resting: restOf(history, today),
   }
-  return { catalogue, history, learnFrom, ever: new Set(ever), ctx }
+  return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx }
 }
 
 /* ── Fitting ────────────────────────────────────────────────────────────── */
@@ -649,7 +705,7 @@ const IN_PLAN: Outcome[] = ['shown', 'accepted', 'completed']
 /** What she can still swap or skip. */
 const OPEN: Outcome[] = ['shown', 'accepted']
 
-function view(stored: StoredPlan, byId: Map<string, CatalogueItem>): DayPlan {
+function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingState): DayPlan {
   const c = stored.checkIn
   // A Suggestion whose item was retired since (DEC-052 retired the Stepsisters meetup) drops out of the view
   // instead of failing the whole plan.
@@ -674,6 +730,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>): DayPlan {
         done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
       }
     }),
+    ring,
   }
 }
 
@@ -686,7 +743,8 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
   if (typeof input === 'string') return { outcome: 'invalid', message: input }
 
   const today = dubaiDate(now)
-  const { catalogue, learnFrom, ever, ctx } = await context(store, member.id, input, today)
+  if (sawFirstBreath(raw)) await store.markFirstBreathOffered(member.id, now)
+  const { catalogue, full, learnFrom, ever, ctx } = await context(store, member.id, input, today)
   const quick = isQuick(catalogue, input)
   const fitted = quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
   const lean = leaningPillar(learnFrom, today)
@@ -701,15 +759,19 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
       reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick), engine_version: BESTIE_ENGINE_VERSION,
     })),
   })
-  return { outcome: 'planned', plan: view(stored, new Map(catalogue.map((i) => [i.id, i]))) }
+  return {
+    outcome: 'planned',
+    plan: view(stored, new Map(full.map((i) => [i.id, i])), await ringFrom(store, member.id, stored, now)),
+    offerFirstBreath: (await store.firstBreathOfferedAt(member.id)) === null,
+  }
 }
 
 /** Her active Day plan for today (Dubai date), or null. */
 export async function todayPlan(store: BestieStore, user: { id: string }, now: Date): Promise<DayPlan | null> {
   const stored = await store.activePlan(user.id, dubaiDate(now))
   if (!stored) return null
-  const catalogue = await store.catalogue('dubai')
-  return view(stored, new Map(catalogue.map((i) => [i.id, i])))
+  const [catalogue, ring] = await Promise.all([store.catalogue('dubai'), ringFrom(store, user.id, stored, now)])
+  return view(stored, new Map(catalogue.map((i) => [i.id, i])), ring)
 }
 
 /* ── Swap and skip ──────────────────────────────────────────────────────── */
@@ -731,8 +793,8 @@ async function openSuggestion(store: BestieStore, user: { id: string }, suggesti
 
 async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'open' }>) {
   const input = inputOf(o.stored.checkIn)
-  const { catalogue, history, ctx } = await context(store, o.memberId, input, o.today)
-  const byId = new Map(catalogue.map((i) => [i.id, i]))
+  const { catalogue, full, history, ctx } = await context(store, o.memberId, input, o.today)
+  const byId = new Map(full.map((i) => [i.id, i]))
   const old = byId.get(o.target.catalogue_item_id)
   const quick = isQuick(catalogue, input)
   if (!old) return { options: [] as CatalogueItem[], input, byId, quick }
@@ -786,7 +848,7 @@ export async function swapSuggestion(store: BestieStore, user: { id: string }, s
     picked: row(pick), passedOn: options.filter((i) => i !== pick).map(row),
   })
   if (!stored) return { outcome: 'notFound' }
-  return { outcome: 'planned', plan: view(stored, byId) }
+  return { outcome: 'planned', plan: view(stored, byId, await ringFrom(store, o.memberId, stored, now)) }
 }
 
 /** She doesn't want this one today. */
@@ -794,8 +856,9 @@ export async function skipSuggestion(store: BestieStore, user: { id: string }, s
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
   if (!(await store.setOutcome(o.memberId, o.target.id, OPEN, 'skipped', now.toISOString()))) return { outcome: 'notFound' }
+  const game = await settleGame(store, o.memberId, now, null)
   const plan = await todayPlan(store, user, now)
-  return plan ? { outcome: 'planned', plan } : { outcome: 'notFound' }
+  return plan ? { outcome: 'planned', plan, game } : { outcome: 'notFound' }
 }
 
 /* ── Completing with Proof (#72, DEC-003) ───────────────────────────────── */
@@ -824,7 +887,9 @@ const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveComplet
  * because checking in again replaces the open ones, so two taps cannot race past a cap; two taps
  * on the same Suggestion are stopped by the one-live-Completion index.
  */
-export async function complete(store: BestieStore, user: { id: string }, suggestionId: string, proof: { reflection?: unknown }, now: Date): Promise<CompleteOutcome> {
+export async function complete(
+  store: BestieStore, user: { id: string }, suggestionId: string, proof: { reflection?: unknown }, now: Date, rand: () => number = Math.random,
+): Promise<CompleteOutcome> {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const target = await store.suggestionToComplete(member.id, suggestionId)
@@ -837,7 +902,9 @@ export async function complete(store: BestieStore, user: { id: string }, suggest
   const readyAt = gateOpensAt(target.suggestion.created_at, item.durationMin)
   if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
 
-  let kind = proofKindOf(item)
+  // The first breath never takes a Reflection or earns points, even re-completed by hand after an undo.
+  const firstBreath = item.slug === FIRST_BREATH_SLUG
+  let kind: ProofKind = firstBreath ? 'tick' : proofKindOf(item)
   let reflection: string | null = null
   if (kind === 'reflection') {
     reflection = typeof proof.reflection === 'string' ? proof.reflection.trim() || null : null
@@ -845,7 +912,7 @@ export async function complete(store: BestieStore, user: { id: string }, suggest
     if (!reflection) kind = 'tick'
   }
   // A Mindset ticked without a thought is a completion record only: no points until she writes one.
-  const points = item.pillars.includes('mindset') && !reflection ? [] : pointsFor(item, kind)
+  const points = firstBreath || (item.pillars.includes('mindset') && !reflection) ? [] : pointsFor(item, kind)
 
   const { from, to } = dubaiDayBounds(now)
   const today = await store.liveCompletionsBetween(member.id, from, to)
@@ -868,8 +935,15 @@ export async function complete(store: BestieStore, user: { id: string }, suggest
   })
   if (!id) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
+  const game = await settleGame(store, member.id, now, {
+    suggestionId, completionId: id,
+    ctx: {
+      completedAt: now, pillars: item.pillars, outdoor: item.outdoor, newForYou: target.suggestion.is_new_for_you,
+      earnsPoints: points.length > 0, slug: item.slug,
+    },
+  }, rand)
   const plan = await todayPlan(store, user, now)
-  return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
+  return plan ? { outcome: 'planned', plan, progress, game } : { outcome: 'notFound' }
 }
 
 /**
@@ -897,11 +971,17 @@ const floorOf = (rows: RecordedRow[]): Partial<Levels> => {
 }
 
 /** Her Profile: Levels on the spider chart (now and 30 days ago), her Status and her moments. Private to her. */
-export async function profile(store: BestieStore, user: { id: string }, now: Date): Promise<ProfileOutcome> {
+export async function profile(store: BestieStore, photos: PhotoStore, user: { id: string }, now: Date): Promise<ProfileOutcome> {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const cut = new Date(now.getTime() - PROFILE_LAYER_DAYS * DAY_MS).toISOString()
-  const [nowIn, thenIn, days] = await Promise.all([store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id)])
+  const [nowIn, thenIn, days, earned, photoUrl] = await Promise.all([
+    store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id),
+    store.badges(member.id), profilePhotoUrl(store, photos, member.id),
+  ])
+  const badges = [...earned]
+    .sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))
+    .flatMap((b) => badgeViews([b.key], new Date(b.earnedAt)))
   const levels = levelsFrom(nowIn.sums, floorOf(nowIn.recorded))
   const status = statusOf(levels, nowIn.sums)
   const next = {} as Record<Pillar, number | null>
@@ -915,7 +995,7 @@ export async function profile(store: BestieStore, user: { id: string }, now: Dat
     outcome: 'profile',
     profile: {
       levels, levels30: levelsFrom(thenIn.sums, floorOf(thenIn.recorded)), points: { ...emptySums(), ...nowIn.sums },
-      nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)),
+      nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)), badges, photoUrl,
     },
   }
 }
@@ -978,8 +1058,65 @@ export async function undoCompletion(store: BestieStore, photos: PhotoStore, use
   if (!c || !(await store.undoCompletion(member.id, c.id, now.toISOString()))) return { outcome: 'notFound' }
   if (c.photo_path) await photos.remove(c.photo_path)
   const progress = await settle(store, member.id, now)
+  const game = await settleGame(store, member.id, now, null)
   const plan = await todayPlan(store, user, now)
-  return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
+  return plan ? { outcome: 'planned', plan, progress, game } : { outcome: 'notFound' }
+}
+
+/* ── One minute with Bestie (the first breath) ─────────────────────────── */
+/** The shortest a minute can be told, with a little give for the phone's clock. */
+const FIRST_BREATH_MIN_MS = 55_000
+const sawFirstBreath = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).sawFirstBreath === true
+
+/** She starts, or skips, her first breath: it is marked offered, and never offered again. */
+export async function firstBreathStart(store: BestieStore, user: { id: string }, now: Date): Promise<{ outcome: 'started' } | { outcome: 'already' } | { outcome: 'notJoined' }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  if ((await store.firstBreathOfferedAt(member.id)) !== null) return { outcome: 'already' }
+  await store.markFirstBreathOffered(member.id, now)
+  return { outcome: 'started' }
+}
+
+/**
+ * She finished the minute: once, and only after it could have passed. It joins today's plan as one more
+ * Suggestion, done, with no points, and earns Hello, Bestie. Its minute counts toward neither the grade nor her hours.
+ */
+export async function firstBreathDone(
+  store: BestieStore, user: { id: string }, now: Date, rand: () => number = Math.random,
+): Promise<CompleteOutcome | { outcome: 'notStarted' }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const offeredAt = await store.firstBreathOfferedAt(member.id)
+  if (offeredAt === null) return { outcome: 'notStarted' }
+  const readyAt = new Date(Date.parse(offeredAt) + FIRST_BREATH_MIN_MS)
+  if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
+
+  const stored = await store.activePlan(member.id, dubaiDate(now))
+  const item = (await store.catalogue('dubai')).find((i) => i.slug === FIRST_BREATH_SLUG)
+  if (!stored || !item || stored.suggestions.some((s) => s.catalogue_item_id === item.id)) return { outcome: 'notFound' }
+  const added = await store.appendSuggestion(member.id, stored.plan.id, {
+    catalogue_item_id: item.id, pillar: 'mindset', is_light: true, is_new_for_you: false,
+    reason: 'One minute with Bestie', engine_version: BESTIE_ENGINE_VERSION,
+  })
+  if (!added) return { outcome: 'notFound' }
+  const completionId = await store.recordCompletion({
+    memberId: member.id, suggestionId: added.id, proofKind: 'tick', reflection: null, at: now.toISOString(),
+    flagNew: false, flagIds: [], flagReason: 'too_fast', points: [],
+  })
+  if (!completionId) return { outcome: 'notFound' }
+  const progress = await settle(store, member.id, now)
+  let hello: BadgeView[] = []
+  try {
+    hello = badgeViews(await store.awardBadges(member.id, [{ key: 'hello_bestie', completionId: null }], now), now)
+  } catch (e) {
+    console.log(`bestie hello_bestie failed for a member: ${e}`)
+  }
+  const game = await settleGame(store, member.id, now, {
+    suggestionId: added.id, completionId,
+    ctx: { completedAt: now, pillars: item.pillars, outdoor: item.outdoor, newForYou: false, earnsPoints: false, slug: item.slug },
+  }, rand)
+  const plan = await todayPlan(store, user, now)
+  return plan ? { outcome: 'planned', plan, progress, game: { ...game, newBadges: [...hello, ...game.newBadges] } } : { outcome: 'notFound' }
 }
 
 /**
@@ -995,7 +1132,7 @@ export async function reflect(store: BestieStore, user: { id: string }, completi
   const c = await todaysCompletion(store, member.id, completionId, now)
   if (!c || c.reflection) return { outcome: 'notFound' }
   const item = (await store.catalogue('dubai')).find((i) => i.id === c.catalogue_item_id)
-  if (!item || !item.pillars.includes('mindset')) return { outcome: 'notFound' }
+  if (!item || item.slug === FIRST_BREATH_SLUG || !item.pillars.includes('mindset')) return { outcome: 'notFound' }
   if (!(await store.addReflection(member.id, c.id, reflection, pointsFor(item, 'reflection'), now.toISOString()))) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
   const plan = await todayPlan(store, user, now)
@@ -1028,6 +1165,57 @@ export async function deletePhoto(store: BestieStore, photos: PhotoStore, user: 
   if (!c || c.undone_at || !c.photo_path) return { outcome: 'notFound' }
   await photos.remove(c.photo_path)
   await store.setPhoto(member.id, c.id, null)
+  return { outcome: 'deleted' }
+}
+
+/**
+ * Her profile picture's signed link (the Bestie tab's avatar and the Profile), or null without one.
+ * A link that cannot be signed is null too: a missing avatar must never fail her plan, Profile or upload.
+ */
+export async function profilePhotoUrl(store: BestieStore, photos: PhotoStore, memberId: string): Promise<string | null> {
+  const path = await store.profilePhotoPath(memberId)
+  if (!path) return null
+  try {
+    return await photos.signedUrl(path, PHOTO_URL_SECONDS)
+  } catch (e) {
+    // The path holds her member id; keep it out of the log.
+    console.log(`bestie profile photo link failed: ${String(e).split(memberId).join('<member>')}`)
+    return null
+  }
+}
+
+/**
+ * She chooses her profile picture: JPEG only, metadata stripped, one file per Member (a new one
+ * overwrites). Her first earns That's me.
+ */
+export async function setProfilePhoto(
+  store: BestieStore, photos: PhotoStore, user: { id: string }, bytes: Uint8Array, now: Date,
+): Promise<PhotoOutcome & { newBadges?: BadgeView[] }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  if (bytes.length > MAX_PHOTO_BYTES) return { outcome: 'tooLarge' }
+  const clean = stripJpegMetadata(bytes)
+  if (!clean) return { outcome: 'notJpeg' }
+  const path = `${member.id}/profile.jpg`
+  await photos.put(path, clean)
+  await store.setProfilePhotoPath(member.id, path)
+  let newBadges: BadgeView[] = []
+  try {
+    newBadges = badgeViews(await store.awardBadges(member.id, [{ key: 'thats_me', completionId: null }], now), now)
+  } catch (e) {
+    console.log(`bestie thats_me failed for a member: ${e}`)
+  }
+  return { outcome: 'saved', newBadges }
+}
+
+/** She removes her profile picture. The badge stays. */
+export async function deleteProfilePhoto(store: BestieStore, photos: PhotoStore, user: { id: string }): Promise<PhotoOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const path = await store.profilePhotoPath(member.id)
+  if (!path) return { outcome: 'notFound' }
+  await photos.remove(path)
+  await store.setProfilePhotoPath(member.id, null)
   return { outcome: 'deleted' }
 }
 
@@ -1075,13 +1263,26 @@ export function createMemoryBestieStore(opts: {
     consents.filter((c) => c.memberId === memberId && c.purpose === 'personalisation').sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1)
   const memberLines: { memberId: string; lineId: string; shownOn: string }[] = []
   const members = new Map((opts.members ?? []).map((m) => [m.id, m]))
-  const items = opts.catalogue ?? CATALOGUE_SEED.map((i) => ({ ...i, id: `cat-${i.slug}` }))
+  const items = opts.catalogue ?? [...CATALOGUE_SEED, FIRST_BREATH_ITEM].map((i) => ({ ...i, id: `cat-${i.slug}` }))
   const checkIns: CheckInRow[] = []
   const plans: (DayPlanRow & { status: 'active' | 'replaced' })[] = []
   const suggestions: (SuggestionRow & { day_plan_id: string; member_id: string })[] = []
   const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at'>)[] = []
   const points: { id: number; member_id: string; pillar: Pillar; amount: number; reason: 'completion' | 'undo'; completion_id: string | null; created_at: string }[] = []
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
+  const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
+  const badgeRows: { member_id: string; badge_key: string; completion_id: string | null; earned_at: string; undone_at: string | null }[] = []
+  const rolls = new Map<string, string | null>()
+  const firstBreath = new Map<string, string>()
+  const photoPaths = new Map<string, string>()
+  const GRADES: Grade[] = ['light', 'full', 'big']
+  const liveMinutes = (memberId: string, from: number, to: number) =>
+    completions
+      .filter((c) => c.member_id === memberId && !c.undone_at && Date.parse(c.completed_at) >= from && Date.parse(c.completed_at) < to)
+      .reduce((sum, c) => {
+        const item = items.find((i) => i.id === suggestions.find((x) => x.id === c.suggestion_id)?.catalogue_item_id)
+        return item && item.slug !== FIRST_BREATH_SLUG ? sum + item.durationMin : sum
+      }, 0)
   let rowId = 1000
   const inputs = (memberId: string, before: string | null): ProgressInputs => {
     const sums = emptySums()
@@ -1214,6 +1415,7 @@ export function createMemoryBestieStore(opts: {
         points.push({ ...x, id: ++rowId, amount: -x.amount, reason: 'undo', created_at: at })
       const s = suggestions.find((x) => x.id === c.suggestion_id && x.outcome === 'completed')
       if (s) s.outcome = plans.find((p) => p.id === s.day_plan_id)!.status === 'active' ? 'shown' : 'replaced'
+      for (const b of badgeRows) if (b.completion_id === c.id && b.member_id === memberId && !b.undone_at) b.undone_at = at
       return true
     },
     async addReflection(memberId, completionId, reflection, award, at) {
@@ -1263,6 +1465,66 @@ export function createMemoryBestieStore(opts: {
     async personalisation(memberId) {
       const c = latestPersonalisation(memberId)
       return c?.granted ? { since: dubaiDate(new Date(c.at)) } : null
+    },
+    async closedDays(memberId) {
+      return closed.filter((r) => r.member_id === memberId).map(({ day, grade }) => ({ day, grade })).sort((a, b) => (a.day < b.day ? -1 : 1))
+    },
+    async upsertClosedDay(memberId, day, grade, at) {
+      const row = closed.find((r) => r.member_id === memberId && r.day === day)
+      if (!row) {
+        closed.push({ member_id: memberId, day, grade, closed_at: at.toISOString() })
+        return grade
+      }
+      if (GRADES.indexOf(grade) > GRADES.indexOf(row.grade)) row.grade = grade
+      return row.grade
+    },
+    async badges(memberId) {
+      return badgeRows
+        .filter((r) => r.member_id === memberId && !r.undone_at)
+        .map((r) => ({ key: r.badge_key, earnedAt: r.earned_at, completionId: r.completion_id }))
+    },
+    async awardBadges(memberId, awards, at) {
+      const added: string[] = []
+      for (const a of awards) {
+        if (badgeRows.some((r) => r.member_id === memberId && r.badge_key === a.key && !r.undone_at)) continue
+        if (a.completionId && !completions.some((c) => c.id === a.completionId && c.member_id === memberId && !c.undone_at)) continue
+        badgeRows.push({ member_id: memberId, badge_key: a.key, completion_id: a.completionId, earned_at: at.toISOString(), undone_at: null })
+        added.push(a.key)
+      }
+      return added
+    },
+    async recordRoll(suggestionId, badgeKey) {
+      if (rolls.has(suggestionId)) return false
+      rolls.set(suggestionId, badgeKey)
+      return true
+    },
+    async todayMinutes(memberId, from, to) {
+      return liveMinutes(memberId, from.getTime(), to.getTime())
+    },
+    async minutesSince(memberId, since) {
+      return liveMinutes(memberId, since.getTime(), Infinity)
+    },
+    async firstBreathOfferedAt(memberId) {
+      return firstBreath.get(memberId) ?? null
+    },
+    async markFirstBreathOffered(memberId, at) {
+      if (!firstBreath.has(memberId)) firstBreath.set(memberId, at.toISOString())
+    },
+    async profilePhotoPath(memberId) {
+      return photoPaths.get(memberId) ?? null
+    },
+    async setProfilePhotoPath(memberId, path) {
+      if (path === null) photoPaths.delete(memberId)
+      else photoPaths.set(memberId, path)
+    },
+    async appendSuggestion(memberId, planId, ns) {
+      const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
+      if (!plan) return null
+      const isFirstBreath = (itemId: string) => items.some((i) => i.id === itemId && i.slug === FIRST_BREATH_SLUG)
+      if (isFirstBreath(ns.catalogue_item_id) && suggestions.some((x) => x.member_id === memberId && isFirstBreath(x.catalogue_item_id))) return null
+      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
+      suggestions.push(row)
+      return { id: row.id }
     },
   }
   return store

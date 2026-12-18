@@ -29,6 +29,9 @@ export function doneOn(key: string): { done: number; total: number } | null {
   return day ? { done: day.done.length, total: day.items.length } : null;
 }
 
+/** Whether this device has that item ticked today (the log's day, not a later one). */
+export const tickedToday = (id: string, now = new Date()): boolean => !!read()[dayKey(now)]?.done.includes(id);
+
 function write(log: Log) {
   try {
     localStorage.setItem(KEY, JSON.stringify(log));

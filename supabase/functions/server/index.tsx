@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, reflect as bestieReflect, undoCompletion, attachPhoto,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8433,6 +8433,10 @@ const postgresBestieStore: BestieStore = {
         insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
         select member_id, pillar, -amount, 'undo', completion_id, ${at} from bestie.points
         where completion_id = ${completionId} and member_id = ${memberId} and reason = 'completion'`;
+      // The surprise drop this Completion made goes back with it, so the badge can drop again (daily_game_store.test.sql).
+      await tx`
+        update bestie.member_badges set undone_at = ${at}
+        where completion_id = ${completionId} and member_id = ${memberId} and undone_at is null`;
       return true;
     });
   },
@@ -8572,6 +8576,138 @@ const postgresBestieStore: BestieStore = {
     const r: any = rows[0];
     return r?.granted === true ? { since: String(r.since) } : null;
   },
+  // Bestie game, step 1: the daily game's store. Every statement is replayed in supabase/tests/daily_game_store.test.sql.
+  // Dates come back as text (to_char), never as a postgres.js Date; writes run under her member-row lock.
+  async closedDays(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select to_char(day, 'YYYY-MM-DD') as day, grade::text as grade from bestie.closed_days
+        where member_id = ${memberId} order by day`;
+    });
+    return rows.map((r: any) => ({ day: r.day as string, grade: r.grade }));
+  },
+  async upsertClosedDay(memberId, day, grade, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      return tx`
+        insert into bestie.closed_days (member_id, day, grade, closed_at)
+        values (${memberId}, ${day}::date, ${grade}::bestie.day_grade, ${at.toISOString()}::timestamptz)
+        on conflict (member_id, day) do update set grade = greatest(bestie.closed_days.grade, excluded.grade)
+        returning grade::text as grade`;
+    });
+    return rows[0].grade;
+  },
+  async badges(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select badge_key, to_char(earned_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as earned_at, completion_id from bestie.member_badges
+        where member_id = ${memberId} and undone_at is null order by member_badges.earned_at, badge_key`;
+    });
+    return rows.map((r: any) => ({ key: r.badge_key as string, earnedAt: r.earned_at as string, completionId: (r.completion_id as string | null) ?? null }));
+  },
+  async awardBadges(memberId, awards, at) {
+    if (!awards.length) return [];
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      return tx`
+        insert into bestie.member_badges (member_id, badge_key, completion_id, earned_at)
+        select ${memberId}::uuid, a.key, a."completionId", ${at.toISOString()}::timestamptz
+        from jsonb_to_recordset(${tx.json(awards)}::jsonb) as a(key text, "completionId" uuid)
+        where a."completionId" is null
+           or exists (select 1 from bestie.completions c where c.id = a."completionId" and c.member_id = ${memberId} and c.undone_at is null)
+        on conflict (member_id, badge_key) where undone_at is null do nothing
+        returning badge_key`;
+    });
+    return rows.map((r: any) => r.badge_key as string);
+  },
+  async recordRoll(suggestionId, badgeKey, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        insert into bestie.drop_rolls (suggestion_id, badge_key, rolled_at)
+        values (${suggestionId}, ${badgeKey}, ${at.toISOString()}::timestamptz)
+        on conflict (suggestion_id) do nothing
+        returning suggestion_id`;
+    });
+    return rows.length === 1;
+  },
+  async todayMinutes(memberId, from, to) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select coalesce(sum(i.duration_min), 0)::int as minutes
+        from bestie.completions c
+        join bestie.suggestions s on s.id = c.suggestion_id
+        join bestie.catalogue_items i on i.id = s.catalogue_item_id
+        where c.member_id = ${memberId} and c.undone_at is null and i.slug is distinct from 'firstbreath'
+          and c.completed_at >= ${from.toISOString()}::timestamptz and c.completed_at < ${to.toISOString()}::timestamptz`;
+    });
+    return Number(rows[0].minutes);
+  },
+  async minutesSince(memberId, since) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select coalesce(sum(i.duration_min), 0)::int as minutes
+        from bestie.completions c
+        join bestie.suggestions s on s.id = c.suggestion_id
+        join bestie.catalogue_items i on i.id = s.catalogue_item_id
+        where c.member_id = ${memberId} and c.undone_at is null and i.slug is distinct from 'firstbreath'
+          and c.completed_at >= ${since.toISOString()}::timestamptz`;
+    });
+    return Number(rows[0].minutes);
+  },
+  async firstBreathOfferedAt(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select to_char(first_breath_offered_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at from bestie.members where id = ${memberId}`;
+    });
+    return (rows[0]?.at as string | null) ?? null;
+  },
+  async markFirstBreathOffered(memberId, at) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`
+        update bestie.members set first_breath_offered_at = ${at.toISOString()}::timestamptz
+        where id = ${memberId} and first_breath_offered_at is null`;
+    });
+  },
+  async profilePhotoPath(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select photo_path from bestie.members where id = ${memberId}`;
+    });
+    return (rows[0]?.photo_path as string | null) ?? null;
+  },
+  async setProfilePhotoPath(memberId, path) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`update bestie.members set photo_path = ${path} where id = ${memberId}`;
+    });
+  },
+  async appendSuggestion(memberId, planId, s) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      const [row] = await tx`
+        insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
+                                        outcome, engine_version)
+        select p.member_id, p.id, p.check_in_id, ${s.catalogue_item_id}::uuid, ${s.pillar}::bestie.pillar, ${s.is_light}, ${s.is_new_for_you},
+               ${s.reason}, 'shown', ${s.engine_version}
+        from bestie.day_plans p
+        where p.id = ${planId} and p.member_id = ${memberId} and p.status = 'active'
+          and not exists (
+            select 1 from bestie.suggestions x
+            join bestie.catalogue_items i on i.id = x.catalogue_item_id
+            where x.member_id = p.member_id and i.slug = 'firstbreath' and i.id = ${s.catalogue_item_id}::uuid)
+        returning id`;
+      return row ? { id: row.id as string } : null;
+    });
+  },
 };
 
 /** This week's Meet ups (#74): the Stepsisters moments and wellness events Ren keeps in the key-value store. */
@@ -8615,7 +8751,7 @@ const insertSuggestions = async (tx: any, rows: Record<string, unknown>[]) => {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const changeReply = (c: any, r: ChangeOutcome) => {
-  if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan });
+  if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, game: r.game });
   if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
   if (r.outcome === 'notOffered') return c.json({ success: false, error: 'That one is not among your choices any more.' }, 400);
   return c.json({ success: false, error: 'That Suggestion is no longer in your plan.' }, 404);
@@ -8669,7 +8805,7 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/skip', async (c) => {
 const MEALTIME_NAME = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' } as const;
 const completeReply = (c: any, r: CompleteOutcome) => {
   switch (r.outcome) {
-    case 'planned': return c.json({ success: true, plan: r.plan, progress: r.progress });
+    case 'planned': return c.json({ success: true, plan: r.plan, progress: r.progress, game: r.game });
     case 'notJoined': return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
     case 'tooSoon': return c.json({ success: false, reason: 'tooSoon', readyAt: r.readyAt, error: 'Not quite yet: give it the time it takes, then tick it off.' }, 409);
     case 'reflectionNeeded': return c.json({ success: false, reason: 'reflectionNeeded', error: 'Write one line: what stayed with you?' }, 400);
@@ -8690,6 +8826,33 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/complete', async (c) => {
     return completeReply(c, r);
   } catch (e) {
     console.log(`bestie/complete failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+// One minute with Bestie: offered once. `start` also serves a skip; `done` adds the slice to today's plan.
+app.post('/make-server-a278ea32/bestie/first-breath/start', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await firstBreathStart(postgresBestieStore, { id: user.id }, new Date());
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
+    return c.json({ success: true, outcome: r.outcome });
+  } catch (e) {
+    console.log(`bestie/first-breath/start failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/first-breath/done', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await firstBreathDone(postgresBestieStore, { id: user.id }, new Date());
+    if (r.outcome === 'notStarted') return c.json({ success: false, reason: 'notStarted', error: 'Start your minute first.' }, 409);
+    return completeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/first-breath/done failed: ${e}`);
     return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
   }
 });
@@ -8719,7 +8882,7 @@ app.post('/make-server-a278ea32/bestie/completions/:id/undo', async (c) => {
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
     const id = c.req.param('id');
     const r = UUID.test(id) ? await undoCompletion(postgresBestieStore, supabasePhotoStore, { id: user.id }, id, new Date()) : { outcome: 'notFound' as const };
-    if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, progress: r.progress });
+    if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, progress: r.progress, game: r.game });
     if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
     return c.json({ success: false, error: 'That can only be undone on the day you ticked it.' }, 404);
   } catch (e) {
@@ -8764,12 +8927,47 @@ app.delete('/make-server-a278ea32/bestie/completions/:id/photo', async (c) => {
   }
 });
 
+// Her profile picture: the raw JPEG body, metadata stripped before it is stored; her first earns That's me.
+app.post('/make-server-a278ea32/bestie/me/photo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const declared = Number(c.req.header('content-length') || 0);
+    if (declared > MAX_PHOTO_BYTES) return c.json({ success: false, reason: 'tooLarge', error: 'That photo is too big (5 MB at most).' }, 413);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const r = await setProfilePhoto(postgresBestieStore, supabasePhotoStore, { id: user.id }, bytes, new Date());
+    if (r.outcome === 'saved') {
+      return c.json({ success: true, photoUrl: await profilePhotoUrl(postgresBestieStore, supabasePhotoStore, user.id), newBadges: r.newBadges ?? [] });
+    }
+    if (r.outcome === 'tooLarge') return c.json({ success: false, reason: 'tooLarge', error: 'That photo is too big (5 MB at most).' }, 413);
+    if (r.outcome === 'notJpeg') return c.json({ success: false, reason: 'notJpeg', error: 'Please choose a photo.' }, 415);
+    return c.json({ success: false, error: 'Join Oriri to add a picture.' }, 409);
+  } catch (e) {
+    console.log(`bestie/me/photo failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save your picture right now. Please try again.' }, 500);
+  }
+});
+
+app.delete('/make-server-a278ea32/bestie/me/photo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await deleteProfilePhoto(postgresBestieStore, supabasePhotoStore, { id: user.id });
+    if (r.outcome === 'deleted') return c.json({ success: true });
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to add a picture.' }, 409);
+    return c.json({ success: false, error: 'You have no picture to remove.' }, 404);
+  } catch (e) {
+    console.log(`bestie/me/photo delete failed: ${e}`);
+    return c.json({ success: false, error: 'Could not remove your picture right now. Please try again.' }, 500);
+  }
+});
+
 // Her Profile (#73): Levels, the 30-days-ago layer, Status and moments. Private to her.
 app.get('/make-server-a278ea32/bestie/profile', async (c) => {
   try {
     const user = await socialUser(c);
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
-    const r = await bestieProfile(postgresBestieStore, { id: user.id }, new Date());
+    const r = await bestieProfile(postgresBestieStore, supabasePhotoStore, { id: user.id }, new Date());
     if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to see your Profile.' }, 409);
     return c.json({ success: true, profile: r.profile });
   } catch (e) {
@@ -8814,7 +9012,7 @@ app.post('/make-server-a278ea32/bestie/check-in', async (c) => {
     const r = await bestieCheckIn(postgresBestieStore, { id: user.id }, body, new Date());
     if (r.outcome === 'invalid') return c.json({ success: false, error: r.message }, 400);
     if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
-    return c.json({ success: true, plan: r.plan });
+    return c.json({ success: true, plan: r.plan, offerFirstBreath: r.offerFirstBreath });
   } catch (e) {
     console.log(`bestie/check-in failed: ${e}`);
     return c.json({ success: false, error: 'Bestie could not plan your day right now. Please try again.' }, 500);
@@ -8825,7 +9023,9 @@ app.get('/make-server-a278ea32/bestie/plan/today', async (c) => {
   try {
     const user = await socialUser(c);
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
-    return c.json({ success: true, plan: await todayPlan(postgresBestieStore, { id: user.id }, new Date()) });
+    // The avatar's link rides beside the plan, not inside it.
+    const [plan, photoUrl] = await Promise.all([todayPlan(postgresBestieStore, { id: user.id }, new Date()), profilePhotoUrl(postgresBestieStore, supabasePhotoStore, user.id)]);
+    return c.json({ success: true, plan, photoUrl });
   } catch (e) {
     console.log(`bestie/plan/today failed: ${e}`);
     return c.json({ success: false, error: 'Could not load your Day plan.' }, 500);

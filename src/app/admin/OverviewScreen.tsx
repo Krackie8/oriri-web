@@ -1,10 +1,20 @@
 import React from 'react'
-import type { Overview } from '../wellness/functionClient/admin'
-import { short, trendWord } from './view'
+import type { Cohort as CohortNumbers, Overview } from '../wellness/functionClient/admin'
+import { hoursWord, launchWord, rateWord, short, trendWord } from './view'
 
 interface Props {
   state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; overview: Overview }
   onRetry: () => void
+}
+
+function Cohort({ name, c }: { name: string; c: CohortNumbers }) {
+  return (
+    <>
+      <Row label={`${name}: joined`} value={short(c.joined)} />
+      <Row label="Day 2" value={rateWord(c.day2, c.day2Base)} />
+      <Row label="Day 7" value={rateWord(c.day7, c.day7Base)} />
+    </>
+  )
 }
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -61,6 +71,23 @@ export default function OverviewScreen({ state, onRetry }: Props) {
         <Card title="Checked in">
           <Row label="Today" value={short(o.activeToday)} />
           <Row label="Last 7 days" value={short(o.activeWeek)} />
+        </Card>
+        <Card title="Rings closed today">
+          <Row label="Light" value={short(o.ringsToday.light)} />
+          <Row label="Full" value={short(o.ringsToday.full)} />
+          <Row label="Big" value={short(o.ringsToday.big)} />
+        </Card>
+        <Card title="First breath (joined in the last 30 days)">
+          <Row label="Offered" value={short(o.firstBreath.offered)} />
+          <Row label="Done" value={short(o.firstBreath.done)} />
+        </Card>
+        <Card title="Coming back">
+          <Row label="Launch" value={launchWord(o.returning.launch)} note="Day 2: Members whose day 2 is today or earlier (today still filling in). Day 7: finished days only" />
+          <Cohort name="Before launch" c={o.returning.before} />
+          <Cohort name="Since launch" c={o.returning.after} />
+        </Card>
+        <Card title="Hours with Bestie (since launch)">
+          <Row label="Total" value={hoursWord(o.hours.totalMinutes)} note={`${short(o.hours.members10h)} Members at 10 h+`} />
         </Card>
         <Card title="Leads not yet Members">
           <Row label="Leads" value={short(o.leads)} />
