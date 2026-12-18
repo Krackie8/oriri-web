@@ -8433,6 +8433,10 @@ const postgresBestieStore: BestieStore = {
         insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
         select member_id, pillar, -amount, 'undo', completion_id, ${at} from bestie.points
         where completion_id = ${completionId} and member_id = ${memberId} and reason = 'completion'`;
+      // The surprise drop this Completion made goes back with it, so the badge can drop again (daily_game_store.test.sql).
+      await tx`
+        update bestie.member_badges set undone_at = ${at}
+        where completion_id = ${completionId} and member_id = ${memberId} and undone_at is null`;
       return true;
     });
   },
@@ -8571,6 +8575,134 @@ const postgresBestieStore: BestieStore = {
     });
     const r: any = rows[0];
     return r?.granted === true ? { since: String(r.since) } : null;
+  },
+  // Bestie game, step 1: the daily game's store. Every statement is replayed in supabase/tests/daily_game_store.test.sql.
+  // Dates come back as text (to_char), never as a postgres.js Date; writes run under her member-row lock.
+  async closedDays(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select to_char(day, 'YYYY-MM-DD') as day, grade::text as grade from bestie.closed_days
+        where member_id = ${memberId} order by day`;
+    });
+    return rows.map((r: any) => ({ day: r.day as string, grade: r.grade }));
+  },
+  async upsertClosedDay(memberId, day, grade, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      return tx`
+        insert into bestie.closed_days (member_id, day, grade, closed_at)
+        values (${memberId}, ${day}::date, ${grade}::bestie.day_grade, ${at.toISOString()}::timestamptz)
+        on conflict (member_id, day) do update set grade = greatest(bestie.closed_days.grade, excluded.grade)
+        returning grade::text as grade`;
+    });
+    return rows[0].grade;
+  },
+  async badges(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select badge_key, to_json(earned_at) #>> '{}' as earned_at, completion_id from bestie.member_badges
+        where member_id = ${memberId} and undone_at is null order by earned_at, badge_key`;
+    });
+    return rows.map((r: any) => ({ key: r.badge_key as string, earnedAt: r.earned_at as string, completionId: (r.completion_id as string | null) ?? null }));
+  },
+  async awardBadges(memberId, awards, at) {
+    if (!awards.length) return [];
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      return tx`
+        insert into bestie.member_badges (member_id, badge_key, completion_id, earned_at)
+        select ${memberId}::uuid, a.key, a."completionId", ${at.toISOString()}::timestamptz
+        from json_to_recordset(${tx.json(awards)}) as a(key text, "completionId" uuid)
+        where a."completionId" is null
+           or exists (select 1 from bestie.completions c where c.id = a."completionId" and c.member_id = ${memberId} and c.undone_at is null)
+        on conflict (member_id, badge_key) where undone_at is null do nothing
+        returning badge_key`;
+    });
+    return rows.map((r: any) => r.badge_key as string);
+  },
+  async recordRoll(suggestionId, badgeKey, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        insert into bestie.drop_rolls (suggestion_id, badge_key, rolled_at)
+        values (${suggestionId}, ${badgeKey}, ${at.toISOString()}::timestamptz)
+        on conflict (suggestion_id) do nothing
+        returning suggestion_id`;
+    });
+    return rows.length === 1;
+  },
+  async todayMinutes(memberId, from, to) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select coalesce(sum(i.duration_min), 0)::int as minutes
+        from bestie.completions c
+        join bestie.suggestions s on s.id = c.suggestion_id
+        join bestie.catalogue_items i on i.id = s.catalogue_item_id
+        where c.member_id = ${memberId} and c.undone_at is null and i.slug is distinct from 'firstbreath'
+          and c.completed_at >= ${from.toISOString()}::timestamptz and c.completed_at < ${to.toISOString()}::timestamptz`;
+    });
+    return Number(rows[0].minutes);
+  },
+  async minutesSince(memberId, since) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select coalesce(sum(i.duration_min), 0)::int as minutes
+        from bestie.completions c
+        join bestie.suggestions s on s.id = c.suggestion_id
+        join bestie.catalogue_items i on i.id = s.catalogue_item_id
+        where c.member_id = ${memberId} and c.undone_at is null and i.slug is distinct from 'firstbreath'
+          and c.completed_at >= ${since.toISOString()}::timestamptz`;
+    });
+    return Number(rows[0].minutes);
+  },
+  async firstBreathOfferedAt(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select to_json(first_breath_offered_at) #>> '{}' as at from bestie.members where id = ${memberId}`;
+    });
+    return (rows[0]?.at as string | null) ?? null;
+  },
+  async markFirstBreathOffered(memberId, at) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`
+        update bestie.members set first_breath_offered_at = ${at.toISOString()}::timestamptz
+        where id = ${memberId} and first_breath_offered_at is null`;
+    });
+  },
+  async profilePhotoPath(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select photo_path from bestie.members where id = ${memberId}`;
+    });
+    return (rows[0]?.photo_path as string | null) ?? null;
+  },
+  async setProfilePhotoPath(memberId, path) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`update bestie.members set photo_path = ${path} where id = ${memberId}`;
+    });
+  },
+  async appendSuggestion(memberId, planId, s) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      const [row] = await tx`
+        insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
+                                        outcome, engine_version)
+        select p.member_id, p.id, p.check_in_id, ${s.catalogue_item_id}::uuid, ${s.pillar}::bestie.pillar, ${s.is_light}, ${s.is_new_for_you},
+               ${s.reason}, 'shown', ${s.engine_version}
+        from bestie.day_plans p
+        where p.id = ${planId} and p.member_id = ${memberId} and p.status = 'active'
+        returning id`;
+      return row ? { id: row.id as string } : null;
+    });
   },
 };
 

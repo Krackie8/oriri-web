@@ -24,7 +24,7 @@
  * The Postgres store lives in index.tsx (its SQL is replayed in supabase/tests/day_plan_store.test.sql).
  */
 import { HOME_AREAS } from './join.ts'
-import { CATALOGUE_SEED, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
+import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
@@ -160,6 +160,20 @@ export interface NewCompletion {
   points: { pillar: Pillar; amount: number }[]
 }
 
+/** How a Dubai day ended: by minutes completed that day (game rules decide the cut-offs). Order matters: light < full < big. */
+export type Grade = 'light' | 'full' | 'big'
+/** A day her ring closed (Dubai date, YYYY-MM-DD) and the best grade it reached. */
+export interface ClosedDay {
+  day: string
+  grade: Grade
+}
+/** A live badge: the Completion that dropped it, for surprise drops, otherwise null. */
+export interface EarnedBadge {
+  key: string
+  earnedAt: string
+  completionId: string | null
+}
+
 /** What her ledger and member_levels hold, as progressChanges reads them. */
 export interface ProgressInputs {
   sums: Sums
@@ -201,8 +215,8 @@ export interface BestieStore {
   completion(memberId: string, completionId: string): Promise<CompletionRow | null>
   /**
    * In one transaction: set undone_at (only if still live) and move its Suggestion from completed back
-   * to shown, or to replaced when its plan has been replaced since, and write one negative ledger row
-   * per award (reason 'undo'). False if it was not live.
+   * to shown, or to replaced when its plan has been replaced since, write one negative ledger row
+   * per award (reason 'undo') and take back the surprise badge that Completion dropped. False if it was not live.
    */
   undoCompletion(memberId: string, completionId: string, at: string): Promise<boolean>
   /**
@@ -233,6 +247,35 @@ export interface BestieStore {
   morningSignals(memberId: string): Promise<{ joinedOn: string; personal: boolean; lastCheckIn: { energy: Energy; goal: Goal | null } | null }>
   /** Her latest personalisation Consent, if it is a yes: the Dubai date she gave it. Null for a no or none (#102). */
   personalisation(memberId: string): Promise<{ since: string } | null>
+  /** Her Dubai days that closed, oldest first (the day as YYYY-MM-DD text). */
+  closedDays(memberId: string): Promise<ClosedDay[]>
+  /** Records the day, or raises its grade (never lowers it); returns the grade stored. */
+  upsertClosedDay(memberId: string, day: string, grade: Grade, at: Date): Promise<Grade>
+  /** Her live badges. */
+  badges(memberId: string): Promise<EarnedBadge[]>
+  /**
+   * Awards each badge she does not hold live; returns the keys it added. A drop whose Completion is undone
+   * (or missing) is not awarded. Meant to run under her member-row lock, like the other writers.
+   */
+  awardBadges(memberId: string, awards: { key: string; completionId: string | null }[], at: Date): Promise<string[]>
+  /** Records the one roll of the surprise-drop dice for a Suggestion; true only for the first roll. */
+  recordRoll(suggestionId: string, badgeKey: string | null, at: Date): Promise<boolean>
+  /** Minutes of her live Completions in [from, to), the first breath and undone ones left out. */
+  todayMinutes(memberId: string, from: Date, to: Date): Promise<number>
+  /** Minutes of her live Completions from `since` on, the first breath and undone ones left out. */
+  minutesSince(memberId: string, since: Date): Promise<number>
+  /** When the first breath was offered to her (ISO), or null. */
+  firstBreathOfferedAt(memberId: string): Promise<string | null>
+  /** Marks the first breath offered; only the first mark is kept. */
+  markFirstBreathOffered(memberId: string, at: Date): Promise<void>
+  /** Her profile photo path in the private bucket, or null. */
+  profilePhotoPath(memberId: string): Promise<string | null>
+  setProfilePhotoPath(memberId: string, path: string | null): Promise<void>
+  /**
+   * Adds a shown Suggestion to her active plan, under her member-row lock; the plan's member and Check-in
+   * come from the plan. Null (nothing written) when the plan is not hers or no longer active.
+   */
+  appendSuggestion(memberId: string, planId: string, s: NewSuggestion): Promise<{ id: string } | null>
 }
 
 /** Where this week's Meet ups come from: the Stepsisters moments and events in the key-value store. */
@@ -1075,13 +1118,26 @@ export function createMemoryBestieStore(opts: {
     consents.filter((c) => c.memberId === memberId && c.purpose === 'personalisation').sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1)
   const memberLines: { memberId: string; lineId: string; shownOn: string }[] = []
   const members = new Map((opts.members ?? []).map((m) => [m.id, m]))
-  const items = opts.catalogue ?? CATALOGUE_SEED.map((i) => ({ ...i, id: `cat-${i.slug}` }))
+  const items = opts.catalogue ?? [...CATALOGUE_SEED, FIRST_BREATH_ITEM].map((i) => ({ ...i, id: `cat-${i.slug}` }))
   const checkIns: CheckInRow[] = []
   const plans: (DayPlanRow & { status: 'active' | 'replaced' })[] = []
   const suggestions: (SuggestionRow & { day_plan_id: string; member_id: string })[] = []
   const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at'>)[] = []
   const points: { id: number; member_id: string; pillar: Pillar; amount: number; reason: 'completion' | 'undo'; completion_id: string | null; created_at: string }[] = []
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
+  const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
+  const badgeRows: { member_id: string; badge_key: string; completion_id: string | null; earned_at: string; undone_at: string | null }[] = []
+  const rolls = new Map<string, string | null>()
+  const firstBreath = new Map<string, string>()
+  const photoPaths = new Map<string, string>()
+  const GRADES: Grade[] = ['light', 'full', 'big']
+  const liveMinutes = (memberId: string, from: number, to: number) =>
+    completions
+      .filter((c) => c.member_id === memberId && !c.undone_at && Date.parse(c.completed_at) >= from && Date.parse(c.completed_at) < to)
+      .reduce((sum, c) => {
+        const item = items.find((i) => i.id === suggestions.find((x) => x.id === c.suggestion_id)?.catalogue_item_id)
+        return item && item.slug !== FIRST_BREATH_SLUG ? sum + item.durationMin : sum
+      }, 0)
   let rowId = 1000
   const inputs = (memberId: string, before: string | null): ProgressInputs => {
     const sums = emptySums()
@@ -1214,6 +1270,7 @@ export function createMemoryBestieStore(opts: {
         points.push({ ...x, id: ++rowId, amount: -x.amount, reason: 'undo', created_at: at })
       const s = suggestions.find((x) => x.id === c.suggestion_id && x.outcome === 'completed')
       if (s) s.outcome = plans.find((p) => p.id === s.day_plan_id)!.status === 'active' ? 'shown' : 'replaced'
+      for (const b of badgeRows) if (b.completion_id === c.id && b.member_id === memberId && !b.undone_at) b.undone_at = at
       return true
     },
     async addReflection(memberId, completionId, reflection, award, at) {
@@ -1263,6 +1320,64 @@ export function createMemoryBestieStore(opts: {
     async personalisation(memberId) {
       const c = latestPersonalisation(memberId)
       return c?.granted ? { since: dubaiDate(new Date(c.at)) } : null
+    },
+    async closedDays(memberId) {
+      return closed.filter((r) => r.member_id === memberId).map(({ day, grade }) => ({ day, grade })).sort((a, b) => (a.day < b.day ? -1 : 1))
+    },
+    async upsertClosedDay(memberId, day, grade, at) {
+      const row = closed.find((r) => r.member_id === memberId && r.day === day)
+      if (!row) {
+        closed.push({ member_id: memberId, day, grade, closed_at: at.toISOString() })
+        return grade
+      }
+      if (GRADES.indexOf(grade) > GRADES.indexOf(row.grade)) row.grade = grade
+      return row.grade
+    },
+    async badges(memberId) {
+      return badgeRows
+        .filter((r) => r.member_id === memberId && !r.undone_at)
+        .map((r) => ({ key: r.badge_key, earnedAt: r.earned_at, completionId: r.completion_id }))
+    },
+    async awardBadges(memberId, awards, at) {
+      const added: string[] = []
+      for (const a of awards) {
+        if (badgeRows.some((r) => r.member_id === memberId && r.badge_key === a.key && !r.undone_at)) continue
+        if (a.completionId && !completions.some((c) => c.id === a.completionId && c.member_id === memberId && !c.undone_at)) continue
+        badgeRows.push({ member_id: memberId, badge_key: a.key, completion_id: a.completionId, earned_at: at.toISOString(), undone_at: null })
+        added.push(a.key)
+      }
+      return added
+    },
+    async recordRoll(suggestionId, badgeKey) {
+      if (rolls.has(suggestionId)) return false
+      rolls.set(suggestionId, badgeKey)
+      return true
+    },
+    async todayMinutes(memberId, from, to) {
+      return liveMinutes(memberId, from.getTime(), to.getTime())
+    },
+    async minutesSince(memberId, since) {
+      return liveMinutes(memberId, since.getTime(), Infinity)
+    },
+    async firstBreathOfferedAt(memberId) {
+      return firstBreath.get(memberId) ?? null
+    },
+    async markFirstBreathOffered(memberId, at) {
+      if (!firstBreath.has(memberId)) firstBreath.set(memberId, at.toISOString())
+    },
+    async profilePhotoPath(memberId) {
+      return photoPaths.get(memberId) ?? null
+    },
+    async setProfilePhotoPath(memberId, path) {
+      if (path === null) photoPaths.delete(memberId)
+      else photoPaths.set(memberId, path)
+    },
+    async appendSuggestion(memberId, planId, ns) {
+      const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
+      if (!plan) return null
+      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
+      suggestions.push(row)
+      return { id: row.id }
     },
   }
   return store

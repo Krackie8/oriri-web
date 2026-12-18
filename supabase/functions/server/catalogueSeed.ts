@@ -128,6 +128,20 @@ export const catalogueSeedSql = (): string => insertSql(FIRST_SEED)
 /** The insert the quick-items migration runs, generated from QUICK_SEED. */
 export const quickSeedSql = (): string => insertSql(QUICK_SEED)
 
+/**
+ * The first-breath minute (Bestie game, step 1): a one-minute Mindset Suggestion offered once, on a Member's
+ * first day. It is a Catalogue row so it rides the ordinary Suggestion and Completion path, but it is
+ * not in QUICK_SEED or CATALOGUE_SEED (the seed counts stay), its minute counts toward neither a day's grade
+ * nor her hours, and it earns no points. Added by the daily-game migration; a test checks it is `firstBreathSql()`.
+ */
+export const FIRST_BREATH_SLUG = 'firstbreath'
+export const FIRST_BREATH_ITEM: SeedItem = item(
+  FIRST_BREATH_SLUG, 'One minute to breathe', ['mindset'], 'mindset', 0, 1, ALL, ['recharge', 'unwind', 'focus'], { light: true },
+)
+
+/** The insert the daily-game migration runs for the first-breath item. */
+export const firstBreathSql = (): string => insertSql([FIRST_BREATH_ITEM])
+
 /** The shape migration's updates: each first-seed item's activity fields, in seed order, then a drift guard. */
 export function catalogueShapeSql(): string {
   const updates = FIRST_SEED.map((i) =>
