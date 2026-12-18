@@ -17,11 +17,12 @@ export interface Overview {
   ringsToday: { light: number; full: number; big: number }
   /** Members who joined in the last 30 days. */
   firstBreath: { offered: number; done: number }
-  /** day7 only counts Members who joined at least 7 days ago. */
-  returning: { before: Cohort; after: Cohort }
+  /** launch is the Dubai date (YYYY-MM-DD) the game goes live. */
+  returning: { launch: string; before: Cohort; after: Cohort }
 }
 
-export interface Cohort { joined: number; day2: number; day7: number }
+/** day2 and day7 count only Members inside day2Base (joined 1+ days ago) and day7Base (joined 7+ days ago). */
+export interface Cohort { joined: number; day2: number; day2Base: number; day7: number; day7Base: number }
 
 export type MemberTag = 'team' | 'test'
 

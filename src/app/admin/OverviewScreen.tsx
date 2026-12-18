@@ -1,14 +1,21 @@
 import React from 'react'
-import type { Cohort, Overview } from '../wellness/functionClient/admin'
-import { short, trendWord } from './view'
+import type { Cohort as CohortNumbers, Overview } from '../wellness/functionClient/admin'
+import { launchWord, rateWord, short, trendWord } from './view'
 
 interface Props {
   state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; overview: Overview }
   onRetry: () => void
 }
 
-/** Day 7 leaves out Members who joined under 7 days ago. */
-const comeBack = (c: Cohort): string => `day 2: ${short(c.day2)}, day 7: ${short(c.day7)}`
+function Cohort({ name, c }: { name: string; c: CohortNumbers }) {
+  return (
+    <>
+      <Row label={`${name}: joined`} value={short(c.joined)} />
+      <Row label="Day 2" value={rateWord(c.day2, c.day2Base)} />
+      <Row label="Day 7" value={rateWord(c.day7, c.day7Base)} />
+    </>
+  )
+}
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -75,8 +82,9 @@ export default function OverviewScreen({ state, onRetry }: Props) {
           <Row label="Done" value={short(o.firstBreath.done)} />
         </Card>
         <Card title="Coming back">
-          <Row label={`Joined before launch (${short(o.returning.before.joined)})`} value={comeBack(o.returning.before)} />
-          <Row label={`Joined since launch (${short(o.returning.after.joined)})`} value={comeBack(o.returning.after)} />
+          <Row label="Launch" value={launchWord(o.returning.launch)} note="Counts only Members whose day 2 / day 7 has come" />
+          <Cohort name="Before launch" c={o.returning.before} />
+          <Cohort name="Since launch" c={o.returning.after} />
         </Card>
         <Card title="Leads not yet Members">
           <Row label="Leads" value={short(o.leads)} />

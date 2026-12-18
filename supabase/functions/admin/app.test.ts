@@ -56,7 +56,7 @@ describe('GET /admin/overview', () => {
         paying: null,
         ringsToday: { light: 0, full: 1, big: 0 },
         firstBreath: { offered: 0, done: 0 },
-        returning: { before: { joined: 0, day2: 0, day7: 0 }, after: { joined: 0, day2: 0, day7: 0 } },
+        returning: { launch: '2026-12-21', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
       },
     })
   })

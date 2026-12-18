@@ -15,11 +15,14 @@ export interface Overview {
   /** Members who joined in the last 30 days: offered the first breath, and done it. */
   firstBreath: { offered: number; done: number }
   /** Check-ins on day 2 and day 7 after joining, for Members who joined before and after the game's launch. */
-  returning: { before: Cohort; after: Cohort }
+  returning: { launch: string; before: Cohort; after: Cohort }
 }
 
-/** day7 only counts Members who joined at least 7 days ago. */
-export interface Cohort { joined: number; day2: number; day7: number }
+/**
+ * day2 and day7 count Members who checked in on that day, only inside their base: day2Base = joined at least 1 Dubai day
+ * ago (day 2 is today or earlier), day7Base = joined at least 7 days ago.
+ */
+export interface Cohort { joined: number; day2: number; day2Base: number; day7: number; day7Base: number }
 
 /**
  * When the daily game launches. The admin function is deployed on its own and cannot import the server's game.ts,
@@ -42,10 +45,14 @@ export interface OverviewRow {
   first_breath_done?: unknown
   returning_before_joined?: unknown
   returning_before_day2?: unknown
+  returning_before_day2_base?: unknown
   returning_before_day7?: unknown
+  returning_before_day7_base?: unknown
   returning_after_joined?: unknown
   returning_after_day2?: unknown
+  returning_after_day2_base?: unknown
   returning_after_day7?: unknown
+  returning_after_day7_base?: unknown
 }
 
 export interface OverviewKv {
@@ -100,7 +107,9 @@ const sumDays = (dayVisits: Record<string, number>, today: string, from: number,
 const cohort = (row: OverviewRow, which: 'before' | 'after'): Cohort => ({
   joined: count(row[`returning_${which}_joined`]),
   day2: count(row[`returning_${which}_day2`]),
+  day2Base: count(row[`returning_${which}_day2_base`]),
   day7: count(row[`returning_${which}_day7`]),
+  day7Base: count(row[`returning_${which}_day7_base`]),
 })
 
 export function buildOverview(input: {
@@ -133,6 +142,7 @@ export function buildOverview(input: {
     ringsToday: { light: count(row.rings_light), full: count(row.rings_full), big: count(row.rings_big) },
     firstBreath: { offered: count(row.first_breath_offered), done: count(row.first_breath_done) },
     returning: {
+      launch: dubaiDate(GAME_LAUNCH),
       before: cohort(row, 'before'),
       after: cohort(row, 'after'),
     },

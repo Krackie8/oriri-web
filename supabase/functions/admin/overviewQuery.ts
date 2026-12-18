@@ -4,8 +4,8 @@
  * $3::timestamptz = the game's launch (GAME_LAUNCH): Members who joined before it are the "before" cohort.
  * Days are Dubai days: "this week" is the last 7 including today, "this month" the last 30, "today" today.
  * rings_*: today's closed days by grade. first_breath_*: Members joined in the last 30 days who were offered / did the
- * first breath. returning_*: Check-in on the Dubai day after joining (day 2) and six days after (day 7); day 7 only
- * for Members who joined at least 7 days ago.
+ * first breath. returning_*: Check-in on the Dubai day after joining (day 2) and six days after (day 7), each counted
+ * only inside its base: day2_base = joined at least 1 day ago (day 2 is today or earlier), day7_base = joined at least 7 days ago.
  * non_lead_emails = every Member's email (nothing excluded) plus the excluded ids' emails (admins): none of them is a lead.
  * supabase/tests/admin_overview.test.sql embeds this text unchanged; overviewQuery.test.ts keeps them identical.
  */
@@ -19,7 +19,7 @@ export const OVERVIEW_SQL = `with d as (
   where m.id <> all($1::uuid[])
     and lower(coalesce(u.email, '')) <> all($2::text[])
 ), returning_members as (
-  select counted.before_launch, counted.joined <= d.today - 7 as old_enough,
+  select counted.before_launch, counted.joined <= d.today - 1 as day2_base, counted.joined <= d.today - 7 as day7_base,
     exists (select 1 from bestie.check_ins c where c.member_id = counted.id
       and (c.created_at at time zone 'Asia/Dubai')::date = counted.joined + 1) as day2,
     exists (select 1 from bestie.check_ins c where c.member_id = counted.id
@@ -47,11 +47,15 @@ select
     join bestie.catalogue_items ci on ci.id = s.catalogue_item_id
     where co.member_id = counted.id and co.undone_at is null and ci.slug = 'firstbreath')) as first_breath_done,
   (select count(*) from returning_members where before_launch) as returning_before_joined,
-  (select count(*) from returning_members where before_launch and day2) as returning_before_day2,
-  (select count(*) from returning_members where before_launch and old_enough and day7) as returning_before_day7,
+  (select count(*) from returning_members where before_launch and day2_base) as returning_before_day2_base,
+  (select count(*) from returning_members where before_launch and day2_base and day2) as returning_before_day2,
+  (select count(*) from returning_members where before_launch and day7_base) as returning_before_day7_base,
+  (select count(*) from returning_members where before_launch and day7_base and day7) as returning_before_day7,
   (select count(*) from returning_members where not before_launch) as returning_after_joined,
-  (select count(*) from returning_members where not before_launch and day2) as returning_after_day2,
-  (select count(*) from returning_members where not before_launch and old_enough and day7) as returning_after_day7,
+  (select count(*) from returning_members where not before_launch and day2_base) as returning_after_day2_base,
+  (select count(*) from returning_members where not before_launch and day2_base and day2) as returning_after_day2,
+  (select count(*) from returning_members where not before_launch and day7_base) as returning_after_day7_base,
+  (select count(*) from returning_members where not before_launch and day7_base and day7) as returning_after_day7,
   (select coalesce(array_agg(email) filter (where email is not null), '{}'::text[]) from (
     select lower(u.email) as email from bestie.members m join auth.users u on u.id = m.id
     union

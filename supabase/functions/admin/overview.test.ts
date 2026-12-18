@@ -5,8 +5,8 @@ import { GAME_LAUNCH as SERVER_GAME_LAUNCH } from '../server/game'
 const row = {
   members_total: '3', members_week: 1n, members_month: 2, active_week: '1', active_today: 2n, non_lead_emails: ['m@example.test'],
   rings_light: '1', rings_full: 2n, rings_big: 3, first_breath_offered: '5', first_breath_done: 4n,
-  returning_before_joined: '6', returning_before_day2: 3, returning_before_day7: 2n,
-  returning_after_joined: 8, returning_after_day2: '4', returning_after_day7: 1,
+  returning_before_joined: '6', returning_before_day2: 3, returning_before_day2_base: '6', returning_before_day7: 2n, returning_before_day7_base: 4,
+  returning_after_joined: 8, returning_after_day2: '4', returning_after_day2_base: 7, returning_after_day7: 1, returning_after_day7_base: '2',
 }
 const base = { today: '2026-11-22', dayVisits: {}, row, leadEmails: [], testEmails: new Set<string>() }
 
@@ -59,8 +59,9 @@ describe('buildOverview', () => {
     expect(o.ringsToday).toEqual({ light: 1, full: 2, big: 3 })
     expect(o.firstBreath).toEqual({ offered: 5, done: 4 })
     expect(o.returning).toEqual({
-      before: { joined: 6, day2: 3, day7: 2 },
-      after: { joined: 8, day2: 4, day7: 1 },
+      launch: '2026-12-21',
+      before: { joined: 6, day2: 3, day2Base: 6, day7: 2, day7Base: 4 },
+      after: { joined: 8, day2: 4, day2Base: 7, day7: 1, day7Base: 2 },
     })
   })
   it('gives all zeros and paying null for empty input, with null non_lead_emails', () => {
@@ -74,7 +75,7 @@ describe('buildOverview', () => {
       paying: null,
       ringsToday: { light: 0, full: 0, big: 0 },
       firstBreath: { offered: 0, done: 0 },
-      returning: { before: { joined: 0, day2: 0, day7: 0 }, after: { joined: 0, day2: 0, day7: 0 } },
+      returning: { launch: '2026-12-21', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
     })
   })
 })

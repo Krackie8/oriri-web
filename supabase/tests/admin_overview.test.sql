@@ -32,7 +32,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000a0008', 'e29@example.test'),
   ('00000000-0000-0000-0000-0000000a0009', 'e30@example.test'),
   ('00000000-0000-0000-0000-0000000a000a', 'edge@example.test'),
-  ('00000000-0000-0000-0000-0000000a000b', 'adminonly@example.test'); -- an admin who is not a Member
+  ('00000000-0000-0000-0000-0000000a000b', 'adminonly@example.test'), -- an admin who is not a Member
+  ('00000000-0000-0000-0000-0000000a000c', 'new0@example.test'),
+  ('00000000-0000-0000-0000-0000000a000d', 'new1@example.test');
 -- a 3 days, b 20, c 40; e6 6 days, e7 7, e29 29, e30 30; edge = 01:00 Dubai 6 days ago (UTC date: 7 days ago).
 -- admin (by id) and test (by email) are excluded from the counts.
 insert into bestie.members (id, created_at) values
@@ -45,7 +47,9 @@ insert into bestie.members (id, created_at) values
   ('00000000-0000-0000-0000-0000000a0007', pg_temp.d(7)),
   ('00000000-0000-0000-0000-0000000a0008', pg_temp.d(29)),
   ('00000000-0000-0000-0000-0000000a0009', pg_temp.d(30)),
-  ('00000000-0000-0000-0000-0000000a000a', pg_temp.utc_edge(6));
+  ('00000000-0000-0000-0000-0000000a000a', pg_temp.utc_edge(6)),
+  ('00000000-0000-0000-0000-0000000a000c', pg_temp.d(0)),  -- joined today: too new for day 2
+  ('00000000-0000-0000-0000-0000000a000d', pg_temp.d(1));  -- joined yesterday: day 2 is today
 -- Active: a (twice, counts once), b, e6 (6 days) and edge (UTC date 7 days ago, Dubai 6). Not: c (10), e7 (7), the excluded.
 insert into bestie.check_ins (member_id, energy, time_min, budget_aed, created_at) values
   ('00000000-0000-0000-0000-0000000a0001', 'low', 60, 0, pg_temp.d(1)),
@@ -71,7 +75,10 @@ insert into bestie.check_ins (member_id, energy, time_min, budget_aed, created_a
   ('00000000-0000-0000-0000-0000000a0002', 'low', 60, 0, pg_temp.d(19)),
   ('00000000-0000-0000-0000-0000000a0002', 'low', 60, 0, pg_temp.d(14)),
   ('00000000-0000-0000-0000-0000000a0003', 'low', 60, 0, pg_temp.d(39)),
-  ('00000000-0000-0000-0000-0000000a0008', 'low', 60, 0, pg_temp.d(23));
+  ('00000000-0000-0000-0000-0000000a0008', 'low', 60, 0, pg_temp.d(23)),
+  -- new1 (joined yesterday) checks in today: its day 2. e30's only Check-in is exactly 7 days ago: not in active_week.
+  ('00000000-0000-0000-0000-0000000a000d', 'low', 60, 0, pg_temp.d(0)),
+  ('00000000-0000-0000-0000-0000000a0009', 'low', 60, 0, pg_temp.d(7));
 
 -- Rings today: a full, b big, e6 light, e7 full, the admin big (excluded). c's big day was yesterday.
 insert into bestie.closed_days (member_id, day, grade, closed_at) values
@@ -113,7 +120,7 @@ with d as (
   where m.id <> all($1::uuid[])
     and lower(coalesce(u.email, '')) <> all($2::text[])
 ), returning_members as (
-  select counted.before_launch, counted.joined <= d.today - 7 as old_enough,
+  select counted.before_launch, counted.joined <= d.today - 1 as day2_base, counted.joined <= d.today - 7 as day7_base,
     exists (select 1 from bestie.check_ins c where c.member_id = counted.id
       and (c.created_at at time zone 'Asia/Dubai')::date = counted.joined + 1) as day2,
     exists (select 1 from bestie.check_ins c where c.member_id = counted.id
@@ -141,11 +148,15 @@ select
     join bestie.catalogue_items ci on ci.id = s.catalogue_item_id
     where co.member_id = counted.id and co.undone_at is null and ci.slug = 'firstbreath')) as first_breath_done,
   (select count(*) from returning_members where before_launch) as returning_before_joined,
-  (select count(*) from returning_members where before_launch and day2) as returning_before_day2,
-  (select count(*) from returning_members where before_launch and old_enough and day7) as returning_before_day7,
+  (select count(*) from returning_members where before_launch and day2_base) as returning_before_day2_base,
+  (select count(*) from returning_members where before_launch and day2_base and day2) as returning_before_day2,
+  (select count(*) from returning_members where before_launch and day7_base) as returning_before_day7_base,
+  (select count(*) from returning_members where before_launch and day7_base and day7) as returning_before_day7,
   (select count(*) from returning_members where not before_launch) as returning_after_joined,
-  (select count(*) from returning_members where not before_launch and day2) as returning_after_day2,
-  (select count(*) from returning_members where not before_launch and old_enough and day7) as returning_after_day7,
+  (select count(*) from returning_members where not before_launch and day2_base) as returning_after_day2_base,
+  (select count(*) from returning_members where not before_launch and day2_base and day2) as returning_after_day2,
+  (select count(*) from returning_members where not before_launch and day7_base) as returning_after_day7_base,
+  (select count(*) from returning_members where not before_launch and day7_base and day7) as returning_after_day7,
   (select coalesce(array_agg(email) filter (where email is not null), '{}'::text[]) from (
     select lower(u.email) as email from bestie.members m join auth.users u on u.id = m.id
     union
@@ -160,15 +171,15 @@ create temp table r as execute q(
 );
 
 select pg_temp.check((select count(*) from r) = 1, 'one row');
-select pg_temp.check((select members_total from r) = 8, 'members_total leaves out the excluded id and email');
-select pg_temp.check((select members_week from r) = 3,
-  'members_week: 3, 6 days ago and the 01:00 Dubai edge count; 7 days ago does not');
-select pg_temp.check((select members_month from r) = 6,
+select pg_temp.check((select members_total from r) = 10, 'members_total leaves out the excluded id and email');
+select pg_temp.check((select members_week from r) = 5,
+  'members_week: 3, 6 days ago, the 01:00 Dubai edge, today and yesterday count; 7 days ago does not');
+select pg_temp.check((select members_month from r) = 8,
   'members_month: 29 days counts, 30 days and 40 days do not');
-select pg_temp.check((select active_week from r) = 5,
-  'active_week: 6 days ago counts, 7 days ago only through e7 yesterday; the Dubai-day edge counts; excluded do not');
-select pg_temp.check((select active_today from r) = 2,
-  'active_today: a and e6 checked in today; yesterday and the excluded do not count');
+select pg_temp.check((select active_week from r) = 6,
+  'active_week: 6 days ago counts, 7 days ago only through e7 yesterday (and a Check-in exactly 7 days ago does not count); the Dubai-day edge counts; excluded do not');
+select pg_temp.check((select active_today from r) = 3,
+  'active_today: a, e6 and new1 checked in today; yesterday and the excluded do not count');
 select pg_temp.check(
   (select non_lead_emails from r) @> array['a@example.test', 'c@example.test', 'e30@example.test', 'admin@example.test', 'test@example.test', 'adminonly@example.test'],
   'non_lead_emails has every Member, the excluded Members and the admin even when not a Member');
@@ -183,24 +194,28 @@ select pg_temp.check((select first_breath_offered from r) = 4,
 select pg_temp.check((select first_breath_done from r) = 2,
   'first_breath_done: a and e6 live; b undone and c too old do not count');
 select pg_temp.check((select returning_before_joined from r) = 4, 'before the launch: b, c, e29, e30 joined');
+select pg_temp.check((select returning_before_day2_base from r) = 4, 'before day 2 base: all four joined at least a day ago');
 select pg_temp.check((select returning_before_day2 from r) = 2, 'before day 2: b and c');
+select pg_temp.check((select returning_before_day7_base from r) = 4, 'before day 7 base: all four');
 select pg_temp.check((select returning_before_day7 from r) = 2, 'before day 7: b and e29');
-select pg_temp.check((select returning_after_joined from r) = 4, 'after the launch: a, e6, e7, edge joined');
-select pg_temp.check((select returning_after_day2 from r) = 3, 'after day 2: a, e6 and edge (Dubai day, not the UTC date)');
-select pg_temp.check((select returning_after_day7 from r) = 1, 'after day 7: e7 only; e6 is under 7 days old and left out');
+select pg_temp.check((select returning_after_joined from r) = 6, 'after the launch: a, e6, e7, edge, new0, new1 joined');
+select pg_temp.check((select returning_after_day2_base from r) = 5, 'after day 2 base: new0 (joined today) is left out, new1 (yesterday) is in');
+select pg_temp.check((select returning_after_day2 from r) = 4, 'after day 2: a, e6, edge (Dubai day, not the UTC date) and new1 (day 2 is today)');
+select pg_temp.check((select returning_after_day7_base from r) = 1, 'after day 7 base: e7 (7 days ago) only; e6 (6 days ago) is left out');
+select pg_temp.check((select returning_after_day7 from r) = 1, 'after day 7: e7; e6 checked in on its day 7 but is not in the base');
 
 -- A launch in the future: everybody is before it. A launch long ago: everybody is after it.
 create temp table r3 as execute q(array[]::uuid[], array[]::text[], now() + interval '1 day');
-select pg_temp.check((select returning_after_joined from r3) = 0 and (select returning_before_joined from r3) = 10, 'future launch: all before');
+select pg_temp.check((select returning_after_joined from r3) = 0 and (select returning_before_joined from r3) = 12, 'future launch: all before');
 create temp table r4 as execute q(array[]::uuid[], array[]::text[], now() - interval '100 days');
-select pg_temp.check((select returning_before_joined from r4) = 0 and (select returning_after_joined from r4) = 10, 'old launch: all after');
+select pg_temp.check((select returning_before_joined from r4) = 0 and (select returning_after_joined from r4) = 12, 'old launch: all after');
 
 create temp table r2 as execute q(array[]::uuid[], array[]::text[], now());
-select pg_temp.check((select members_total from r2) = 10, 'with nothing excluded all 10 count');
+select pg_temp.check((select members_total from r2) = 12, 'with nothing excluded all 12 count');
 -- No Members at all: every count is 0, one row.
 delete from bestie.members;
 create temp table r5 as execute q(array[]::uuid[], array[]::text[], now());
-select pg_temp.check((select count(*) from r5) = 1 and (select rings_light + first_breath_done + returning_before_joined + returning_after_day7 from r5) = 0, 'no Members: one row of zeros');
+select pg_temp.check((select count(*) from r5) = 1 and (select rings_light + first_breath_done + returning_before_joined + returning_after_day7 + returning_after_day2_base + returning_before_day7_base from r5) = 0, 'no Members: one row of zeros');
 select pg_temp.check(not ((select non_lead_emails from r2) @> array['adminonly@example.test']), 'with no ids, a non-Member is not in non_lead_emails');
 
 rollback;
