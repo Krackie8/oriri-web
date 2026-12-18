@@ -58,3 +58,18 @@ describe('toServerCheckIn', () => {
       .toEqual({ energy: 'high', minutes: 60, budgetAed: 100, goal: 'focus' })
   })
 })
+
+describe('fromServerPlan, the first breath', () => {
+  it('never asks for a Reflection on its Mindset slice', () => {
+    const p = fromServerPlan({
+      ...plan,
+      suggestions: [
+        plan.suggestions[3],
+        { id: 'fb1', slug: 'firstbreath', title: 'One minute to breathe', pillars: ['mindset'], minutes: 0, costAed: 0, light: false, outdoor: false,
+          energyFit: ['low', 'steady', 'high'], why: 'Your first minute.', newForYou: false },
+      ],
+    })
+    expect(p.items[0].proof?.needsReflection).toBe(true)
+    expect(p.items[1].proof?.needsReflection).toBe(false)
+  })
+})

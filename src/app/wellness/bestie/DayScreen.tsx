@@ -11,7 +11,8 @@ import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
 import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
 import { pop, ripple, swipeStep } from '../design/motion';
-import { justPlanned } from './justPlanned';
+import { justPlanned, plannedState } from './justPlanned';
+import { withFirstBreath } from './firstBreath';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -56,9 +57,15 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     return { energy: cap(c.energy), goals: c.goal ? [cap(c.goal)] : [], minutes: c.minutes, budget: c.budgetAed, area: c.area } as ReturnType<typeof loadInputs> & object;
   }, [server]);
   // The plan, plus any swaps the visitor made this session. A Member's plan comes from Bestie.
-  const [plan, setPlan] = useState<Plan | null>(() => (server ? fromServerPlan(server) : inputs ? loadSwapped(inputs) || buildPlan(inputs) : null));
+  // Straight from the Check-in it may carry her first minute with Bestie: a Member's `game`, or a visitor's tick.
+  const arrived = plannedState(useLocation().state);
+  const [plan, setPlan] = useState<Plan | null>(() => {
+    if (server) return fromServerPlan(server);
+    const own = inputs ? loadSwapped(inputs) || buildPlan(inputs) : null;
+    return own && { ...own, items: withFirstBreath(own.items, !!arrived.firstBreathDone) };
+  });
   // A Member's ring is the server's, from the newest reply; a visitor's is worked out in the browser.
-  const [ring, setRing] = useState<RingState | null>(server?.ring ?? null);
+  const [ring, setRing] = useState<RingState | null>(arrived.game?.ring ?? server?.ring ?? null);
   const [swapNote, setSwapNote] = useState<{ id: string; text: string } | null>(null);
   const swap = (id: string) => {
     if (!inputs || !plan) return;
