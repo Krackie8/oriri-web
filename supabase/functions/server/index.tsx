@@ -8603,8 +8603,8 @@ const postgresBestieStore: BestieStore = {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select badge_key, to_json(earned_at) #>> '{}' as earned_at, completion_id from bestie.member_badges
-        where member_id = ${memberId} and undone_at is null order by earned_at, badge_key`;
+        select badge_key, to_char(earned_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as earned_at, completion_id from bestie.member_badges
+        where member_id = ${memberId} and undone_at is null order by member_badges.earned_at, badge_key`;
     });
     return rows.map((r: any) => ({ key: r.badge_key as string, earnedAt: r.earned_at as string, completionId: (r.completion_id as string | null) ?? null }));
   },
@@ -8616,7 +8616,7 @@ const postgresBestieStore: BestieStore = {
       return tx`
         insert into bestie.member_badges (member_id, badge_key, completion_id, earned_at)
         select ${memberId}::uuid, a.key, a."completionId", ${at.toISOString()}::timestamptz
-        from json_to_recordset(${tx.json(awards)}) as a(key text, "completionId" uuid)
+        from jsonb_to_recordset(${tx.json(awards)}::jsonb) as a(key text, "completionId" uuid)
         where a."completionId" is null
            or exists (select 1 from bestie.completions c where c.id = a."completionId" and c.member_id = ${memberId} and c.undone_at is null)
         on conflict (member_id, badge_key) where undone_at is null do nothing
@@ -8664,7 +8664,7 @@ const postgresBestieStore: BestieStore = {
   async firstBreathOfferedAt(memberId) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
-      return tx`select to_json(first_breath_offered_at) #>> '{}' as at from bestie.members where id = ${memberId}`;
+      return tx`select to_char(first_breath_offered_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at from bestie.members where id = ${memberId}`;
     });
     return (rows[0]?.at as string | null) ?? null;
   },

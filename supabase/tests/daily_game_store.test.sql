@@ -79,14 +79,14 @@ select pg_temp.check((select string_agg(day || ':' || grade, ',' order by day) f
 commit;
 
 -- 2. awardBadges: one live badge per Member and key; a drop needs a live Completion.
-create or replace function pg_temp.award(member uuid, awards json, at timestamptz) returns text[] language plpgsql as $$
+create or replace function pg_temp.award(member uuid, awards jsonb, at timestamptz) returns text[] language plpgsql as $$
 declare keys text[];
 begin
   perform 1 from bestie.members where id = member for update;
   with ins as (
     insert into bestie.member_badges (member_id, badge_key, completion_id, earned_at)
     select member, a.key, a."completionId", at
-    from json_to_recordset(awards) as a(key text, "completionId" uuid)
+    from jsonb_to_recordset(awards::jsonb) as a(key text, "completionId" uuid)
     where a."completionId" is null
        or exists (select 1 from bestie.completions c where c.id = a."completionId" and c.member_id = member and c.undone_at is null)
     on conflict (member_id, badge_key) where undone_at is null do nothing
@@ -107,9 +107,9 @@ select pg_temp.check(pg_temp.award('00000000-0000-0000-0000-0000000009a1', '[{"k
   'a drop cannot point at another Member''s Completion');
 -- badges reads live rows only.
 create temp table badges_read on commit drop as
-  select badge_key, to_json(earned_at) #>> '{}' as earned_at, completion_id from bestie.member_badges
-  where member_id = '00000000-0000-0000-0000-0000000009a1' and undone_at is null order by earned_at, badge_key;
-select pg_temp.check((select count(*) from badges_read) = 3 and (select earned_at::timestamptz = '2026-12-20T09:00:00Z' from badges_read limit 1), 'badges reads her live rows with an ISO earned_at');
+  select badge_key, to_char(earned_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as earned_at, completion_id from bestie.member_badges
+  where member_id = '00000000-0000-0000-0000-0000000009a1' and undone_at is null order by member_badges.earned_at, badge_key;
+select pg_temp.check((select count(*) from badges_read) = 3 and (select bool_and(earned_at = '2026-12-20T09:00:00.000Z') from badges_read), 'badges reads her live rows with the same ISO string toISOString() gives');
 commit;
 do $$ begin
   insert into bestie.member_badges (member_id, badge_key, earned_at) values ('00000000-0000-0000-0000-0000000009a1', 'full1', now());
@@ -198,7 +198,7 @@ update bestie.members set first_breath_offered_at = '2026-12-20T06:00:00Z'::time
   where id = '00000000-0000-0000-0000-0000000009a1' and first_breath_offered_at is null;
 update bestie.members set first_breath_offered_at = '2026-12-25T06:00:00Z'::timestamptz
   where id = '00000000-0000-0000-0000-0000000009a1' and first_breath_offered_at is null;
-select pg_temp.check((select (to_json(first_breath_offered_at) #>> '{}')::timestamptz = '2026-12-20T06:00:00Z'
+select pg_temp.check((select to_char(first_breath_offered_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = '2026-12-20T06:00:00.000Z'
   from bestie.members where id = '00000000-0000-0000-0000-0000000009a1'), 'markFirstBreathOffered keeps the first mark');
 select pg_temp.check((select first_breath_offered_at is null from bestie.members where id = '00000000-0000-0000-0000-0000000009a2'), 'and touches no one else');
 update bestie.members set photo_path = '00000000-0000-0000-0000-0000000009a1/profile.jpg' where id = '00000000-0000-0000-0000-0000000009a1';

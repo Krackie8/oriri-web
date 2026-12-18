@@ -20,7 +20,7 @@ describe('the Postgres store binds JSON the way postgres.js expects', () => {
   it('the points and Level inserts use tx.json (a floor, so the guard cannot pass on nothing)', () => {
     expect(src).toContain('jsonb_to_recordset(${tx.json(nc.points)}::jsonb)')
     expect(src).toContain('jsonb_to_recordset(${tx.json(ch.newLevelRows)}::jsonb)')
-    expect(src).toContain('json_to_recordset(${tx.json(awards)})')
+    expect(src).toContain('jsonb_to_recordset(${tx.json(awards)}::jsonb)')
   })
 })
 
