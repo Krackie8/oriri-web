@@ -358,6 +358,10 @@ export interface ProfileView {
   moments: (Status & { name: string; at: string })[]
   /** Her Streak (#74): it never affects her Levels. */
   streak: StreakView
+  /** Her live badges, newest first. Never the hours or minutes behind them. */
+  badges: BadgeView[]
+  /** Her profile picture, a short-lived signed link; null without one. */
+  photoUrl: string | null
 }
 /** Morning with Bestie (#74, DEC-013). */
 export interface MorningCard {
@@ -963,11 +967,17 @@ const floorOf = (rows: RecordedRow[]): Partial<Levels> => {
 }
 
 /** Her Profile: Levels on the spider chart (now and 30 days ago), her Status and her moments. Private to her. */
-export async function profile(store: BestieStore, user: { id: string }, now: Date): Promise<ProfileOutcome> {
+export async function profile(store: BestieStore, photos: PhotoStore, user: { id: string }, now: Date): Promise<ProfileOutcome> {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const cut = new Date(now.getTime() - PROFILE_LAYER_DAYS * DAY_MS).toISOString()
-  const [nowIn, thenIn, days] = await Promise.all([store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id)])
+  const [nowIn, thenIn, days, earned, photoUrl] = await Promise.all([
+    store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id),
+    store.badges(member.id), profilePhotoUrl(store, photos, member.id),
+  ])
+  const badges = [...earned]
+    .sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))
+    .flatMap((b) => badgeViews([b.key], new Date(b.earnedAt)))
   const levels = levelsFrom(nowIn.sums, floorOf(nowIn.recorded))
   const status = statusOf(levels, nowIn.sums)
   const next = {} as Record<Pillar, number | null>
@@ -981,7 +991,7 @@ export async function profile(store: BestieStore, user: { id: string }, now: Dat
     outcome: 'profile',
     profile: {
       levels, levels30: levelsFrom(thenIn.sums, floorOf(thenIn.recorded)), points: { ...emptySums(), ...nowIn.sums },
-      nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)),
+      nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)), badges, photoUrl,
     },
   }
 }
@@ -1151,6 +1161,47 @@ export async function deletePhoto(store: BestieStore, photos: PhotoStore, user: 
   if (!c || c.undone_at || !c.photo_path) return { outcome: 'notFound' }
   await photos.remove(c.photo_path)
   await store.setPhoto(member.id, c.id, null)
+  return { outcome: 'deleted' }
+}
+
+/** Her profile picture's signed link (the Bestie tab's avatar and the Profile), or null without one. */
+export async function profilePhotoUrl(store: BestieStore, photos: PhotoStore, memberId: string): Promise<string | null> {
+  const path = await store.profilePhotoPath(memberId)
+  return path ? photos.signedUrl(path, PHOTO_URL_SECONDS) : null
+}
+
+/**
+ * She chooses her profile picture: JPEG only, metadata stripped, one file per Member (a new one
+ * overwrites). Her first earns That's me.
+ */
+export async function setProfilePhoto(
+  store: BestieStore, photos: PhotoStore, user: { id: string }, bytes: Uint8Array, now: Date,
+): Promise<PhotoOutcome & { newBadges?: BadgeView[] }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  if (bytes.length > MAX_PHOTO_BYTES) return { outcome: 'tooLarge' }
+  const clean = stripJpegMetadata(bytes)
+  if (!clean) return { outcome: 'notJpeg' }
+  const path = `${member.id}/profile.jpg`
+  await photos.put(path, clean)
+  await store.setProfilePhotoPath(member.id, path)
+  let newBadges: BadgeView[] = []
+  try {
+    newBadges = badgeViews(await store.awardBadges(member.id, [{ key: 'thats_me', completionId: null }], now), now)
+  } catch (e) {
+    console.log(`bestie thats_me failed for a member: ${e}`)
+  }
+  return { outcome: 'saved', newBadges }
+}
+
+/** She removes her profile picture. The badge stays. */
+export async function deleteProfilePhoto(store: BestieStore, photos: PhotoStore, user: { id: string }): Promise<PhotoOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const path = await store.profilePhotoPath(member.id)
+  if (!path) return { outcome: 'notFound' }
+  await photos.remove(path)
+  await store.setProfilePhotoPath(member.id, null)
   return { outcome: 'deleted' }
 }
 

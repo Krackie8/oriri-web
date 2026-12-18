@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8923,12 +8923,47 @@ app.delete('/make-server-a278ea32/bestie/completions/:id/photo', async (c) => {
   }
 });
 
+// Her profile picture: the raw JPEG body, metadata stripped before it is stored; her first earns That's me.
+app.post('/make-server-a278ea32/bestie/me/photo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const declared = Number(c.req.header('content-length') || 0);
+    if (declared > MAX_PHOTO_BYTES) return c.json({ success: false, reason: 'tooLarge', error: 'That photo is too big (5 MB at most).' }, 413);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const r = await setProfilePhoto(postgresBestieStore, supabasePhotoStore, { id: user.id }, bytes, new Date());
+    if (r.outcome === 'saved') {
+      return c.json({ success: true, photoUrl: await profilePhotoUrl(postgresBestieStore, supabasePhotoStore, user.id), newBadges: r.newBadges ?? [] });
+    }
+    if (r.outcome === 'tooLarge') return c.json({ success: false, reason: 'tooLarge', error: 'That photo is too big (5 MB at most).' }, 413);
+    if (r.outcome === 'notJpeg') return c.json({ success: false, reason: 'notJpeg', error: 'Please choose a photo.' }, 415);
+    return c.json({ success: false, error: 'Join Oriri to add a picture.' }, 409);
+  } catch (e) {
+    console.log(`bestie/me/photo failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save your picture right now. Please try again.' }, 500);
+  }
+});
+
+app.delete('/make-server-a278ea32/bestie/me/photo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await deleteProfilePhoto(postgresBestieStore, supabasePhotoStore, { id: user.id });
+    if (r.outcome === 'deleted') return c.json({ success: true });
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to add a picture.' }, 409);
+    return c.json({ success: false, error: 'You have no picture to remove.' }, 404);
+  } catch (e) {
+    console.log(`bestie/me/photo delete failed: ${e}`);
+    return c.json({ success: false, error: 'Could not remove your picture right now. Please try again.' }, 500);
+  }
+});
+
 // Her Profile (#73): Levels, the 30-days-ago layer, Status and moments. Private to her.
 app.get('/make-server-a278ea32/bestie/profile', async (c) => {
   try {
     const user = await socialUser(c);
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
-    const r = await bestieProfile(postgresBestieStore, { id: user.id }, new Date());
+    const r = await bestieProfile(postgresBestieStore, supabasePhotoStore, { id: user.id }, new Date());
     if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to see your Profile.' }, 409);
     return c.json({ success: true, profile: r.profile });
   } catch (e) {
@@ -8984,7 +9019,9 @@ app.get('/make-server-a278ea32/bestie/plan/today', async (c) => {
   try {
     const user = await socialUser(c);
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
-    return c.json({ success: true, plan: await todayPlan(postgresBestieStore, { id: user.id }, new Date()) });
+    // The avatar's link rides beside the plan, not inside it.
+    const [plan, photoUrl] = await Promise.all([todayPlan(postgresBestieStore, { id: user.id }, new Date()), profilePhotoUrl(postgresBestieStore, supabasePhotoStore, user.id)]);
+    return c.json({ success: true, plan, photoUrl });
   } catch (e) {
     console.log(`bestie/plan/today failed: ${e}`);
     return c.json({ success: false, error: 'Could not load your Day plan.' }, 500);
