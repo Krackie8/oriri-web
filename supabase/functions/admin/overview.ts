@@ -10,7 +10,22 @@ export interface Overview {
   activeToday: number
   leads: number
   paying: null
+  /** Closed rings today (Dubai day), by grade. */
+  ringsToday: { light: number; full: number; big: number }
+  /** Members who joined in the last 30 days: offered the first breath, and done it. */
+  firstBreath: { offered: number; done: number }
+  /** Check-ins on day 2 and day 7 after joining, for Members who joined before and after the game's launch. */
+  returning: { before: Cohort; after: Cohort }
 }
+
+/** day7 only counts Members who joined at least 7 days ago. */
+export interface Cohort { joined: number; day2: number; day7: number }
+
+/**
+ * When the daily game launches. The admin function is deployed on its own and cannot import the server's game.ts,
+ * so this is a copy; overview.test.ts keeps the two equal.
+ */
+export const GAME_LAUNCH = new Date('2026-12-21T00:00:00+04:00')
 
 /** What OVERVIEW_SQL returns. Counts may arrive as strings or bigints from the driver. */
 export interface OverviewRow {
@@ -20,6 +35,17 @@ export interface OverviewRow {
   active_week?: unknown
   active_today?: unknown
   non_lead_emails?: string[] | null
+  rings_light?: unknown
+  rings_full?: unknown
+  rings_big?: unknown
+  first_breath_offered?: unknown
+  first_breath_done?: unknown
+  returning_before_joined?: unknown
+  returning_before_day2?: unknown
+  returning_before_day7?: unknown
+  returning_after_joined?: unknown
+  returning_after_day2?: unknown
+  returning_after_day7?: unknown
 }
 
 export interface OverviewKv {
@@ -32,8 +58,8 @@ export interface OverviewDeps {
   kv: OverviewKv
   /** User ids that hold a live admin row; they are left out of every count. */
   adminIds(): Promise<string[]>
-  /** Runs OVERVIEW_SQL with ($1 ids, $2 emails) and returns its one row. */
-  queryRow(ids: string[], emails: string[]): Promise<OverviewRow | undefined>
+  /** Runs OVERVIEW_SQL with ($1 ids, $2 emails, $3 launch) and returns its one row. */
+  queryRow(ids: string[], emails: string[], launch: Date): Promise<OverviewRow | undefined>
   now?: () => Date
 }
 
@@ -71,6 +97,12 @@ const sumDays = (dayVisits: Record<string, number>, today: string, from: number,
   return total
 }
 
+const cohort = (row: OverviewRow, which: 'before' | 'after'): Cohort => ({
+  joined: count(row[`returning_${which}_joined`]),
+  day2: count(row[`returning_${which}_day2`]),
+  day7: count(row[`returning_${which}_day7`]),
+})
+
 export function buildOverview(input: {
   today: string
   dayVisits: Record<string, number>
@@ -98,6 +130,12 @@ export function buildOverview(input: {
     activeToday: count(row.active_today),
     leads: leads.size,
     paying: null,
+    ringsToday: { light: count(row.rings_light), full: count(row.rings_full), big: count(row.rings_big) },
+    firstBreath: { offered: count(row.first_breath_offered), done: count(row.first_breath_done) },
+    returning: {
+      before: cohort(row, 'before'),
+      after: cohort(row, 'after'),
+    },
   }
 }
 
@@ -125,7 +163,7 @@ export async function loadOverview(deps: OverviewDeps): Promise<Overview> {
     kv.getByPrefix('plan:signup:'),
     kv.getByPrefix('nourish:lead:'),
   ])
-  const row = (await deps.queryRow(adminIds, [...testEmails])) ?? {}
+  const row = (await deps.queryRow(adminIds, [...testEmails], GAME_LAUNCH)) ?? {}
   const dates = Array.from({ length: 60 }, (_, i) => daysBefore(today, i))
   const dayVisits: Record<string, number> = {}
   const counts = await Promise.all(dates.map((d) => visitsForDay(d, kv)))

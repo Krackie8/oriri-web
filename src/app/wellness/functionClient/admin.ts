@@ -14,7 +14,14 @@ export interface Overview {
   activeToday: number
   leads: number
   paying: null
+  ringsToday: { light: number; full: number; big: number }
+  /** Members who joined in the last 30 days. */
+  firstBreath: { offered: number; done: number }
+  /** day7 only counts Members who joined at least 7 days ago. */
+  returning: { before: Cohort; after: Cohort }
 }
+
+export interface Cohort { joined: number; day2: number; day7: number }
 
 export type MemberTag = 'team' | 'test'
 

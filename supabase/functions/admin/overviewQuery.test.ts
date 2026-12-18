@@ -12,6 +12,10 @@ describe('the Overview query', () => {
     expect(OVERVIEW_SQL).not.toMatch(/\b(insert|update|delete|drop|alter|create|truncate)\b/i)
     expect(OVERVIEW_SQL).not.toContain(';')
   })
+  it('takes the launch as its third parameter and no more', () => {
+    expect(OVERVIEW_SQL).toContain('$3::timestamptz')
+    expect(OVERVIEW_SQL).not.toContain('$4')
+  })
   it('is embedded unchanged in the twin test', () => {
     expect(read('supabase/tests/admin_overview.test.sql')).toContain(OVERVIEW_SQL.replace(/\r\n/g, '\n'))
   })

@@ -1,11 +1,14 @@
 import React from 'react'
-import type { Overview } from '../wellness/functionClient/admin'
+import type { Cohort, Overview } from '../wellness/functionClient/admin'
 import { short, trendWord } from './view'
 
 interface Props {
   state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; overview: Overview }
   onRetry: () => void
 }
+
+/** Day 7 leaves out Members who joined under 7 days ago. */
+const comeBack = (c: Cohort): string => `day 2: ${short(c.day2)}, day 7: ${short(c.day7)}`
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -61,6 +64,19 @@ export default function OverviewScreen({ state, onRetry }: Props) {
         <Card title="Checked in">
           <Row label="Today" value={short(o.activeToday)} />
           <Row label="Last 7 days" value={short(o.activeWeek)} />
+        </Card>
+        <Card title="Rings closed today">
+          <Row label="Light" value={short(o.ringsToday.light)} />
+          <Row label="Full" value={short(o.ringsToday.full)} />
+          <Row label="Big" value={short(o.ringsToday.big)} />
+        </Card>
+        <Card title="First breath (joined in the last 30 days)">
+          <Row label="Offered" value={short(o.firstBreath.offered)} />
+          <Row label="Done" value={short(o.firstBreath.done)} />
+        </Card>
+        <Card title="Coming back">
+          <Row label={`Joined before launch (${short(o.returning.before.joined)})`} value={comeBack(o.returning.before)} />
+          <Row label={`Joined since launch (${short(o.returning.after.joined)})`} value={comeBack(o.returning.after)} />
         </Card>
         <Card title="Leads not yet Members">
           <Row label="Leads" value={short(o.leads)} />

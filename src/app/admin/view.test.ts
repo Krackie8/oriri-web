@@ -9,6 +9,9 @@ const overview = (o: Partial<{ members: number; week: number }> = {}): Overview 
   activeToday: 0,
   leads: 0,
   paying: null,
+  ringsToday: { light: 0, full: 0, big: 0 },
+  firstBreath: { offered: 0, done: 0 },
+  returning: { before: { joined: 0, day2: 0, day7: 0 }, after: { joined: 0, day2: 0, day7: 0 } },
 })
 
 describe('greeting', () => {
