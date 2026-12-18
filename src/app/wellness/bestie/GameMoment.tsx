@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { Card, Eyebrow } from './kit';
-import { MOMENT_MS, momentText, type Moment } from './momentQueue';
+import { momentPlayer, momentText, type Moment } from './momentQueue';
 import { functionClient, type PillarNumbers, type StatusView } from '../functionClient';
 import { withArticle } from '../profile/progressView';
 import { ShareStatus } from '../profile/ShareStatus';
@@ -13,18 +13,21 @@ import { ShareStatus } from '../profile/ShareStatus';
  * `onEmpty` runs once, after the last card. Give it a new `key` for a new queue.
  */
 export function GameMoment({ queue, onEmpty }: { queue: Moment[]; onEmpty: () => void }) {
-  const [at, setAt] = useState(0);
-  const current = queue[at];
+  const [current, setCurrent] = useState<Moment | null>(null);
   const finish = useRef(onEmpty);
   finish.current = onEmpty;
-  const next = () => setAt((i) => i + 1);
+  const player = useRef<ReturnType<typeof momentPlayer> | null>(null);
+  const next = () => player.current?.next();
 
   useEffect(() => {
-    if (!current) return finish.current();
-    if (current.kind === 'status') return;
-    const t = window.setTimeout(next, MOMENT_MS);
-    return () => window.clearTimeout(t);
-  }, [current]);
+    const p = momentPlayer(queue, setCurrent, () => {
+      setCurrent(null);
+      finish.current();
+    });
+    player.current = p;
+    p.next();
+    return p.stop;
+  }, [queue]);
 
   if (!current) return null;
   if (current.kind === 'status') return <StatusMoment status={current.status} onClose={next} />;

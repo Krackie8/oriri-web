@@ -33,3 +33,34 @@ export function momentText(m: Exclude<Moment, { kind: 'status' }>): { title: str
   if (m.kind === 'badge') return { title: m.badge.name, line: m.badge.line }
   return { title: `${PILLAR_LABEL[m.pillar]} is now Level ${m.level}`, line: '' }
 }
+
+/**
+ * Plays a queue in order with a timer, apart from React so it can be tested with fake timers.
+ * `show` gets each card in turn; a Status waits for `next()`, any other card moves on after MOMENT_MS.
+ * `onEmpty` runs once, after the last card. `stop()` clears the pending timer.
+ */
+export function momentPlayer(queue: Moment[], show: (m: Moment) => void, onEmpty: () => void) {
+  let at = -1
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let over = false
+  const stop = () => {
+    over = true
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+  }
+  const next = () => {
+    if (over) return
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    at += 1
+    const m = queue[at]
+    if (!m) {
+      stop()
+      onEmpty()
+      return
+    }
+    show(m)
+    if (m.kind !== 'status') timer = setTimeout(next, MOMENT_MS)
+  }
+  return { next, stop }
+}

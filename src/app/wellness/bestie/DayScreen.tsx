@@ -1,7 +1,7 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
 import { FEELS, FeelFaces, type Feel } from './FeelFaces';
 import { dayCopy, learnsSteps } from './dayCopy';
@@ -11,7 +11,7 @@ import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
 import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
 import { pop, ripple, swipeStep } from '../design/motion';
-import { justPlanned, plannedState } from './justPlanned';
+import { justPlanned, plannedState, withoutGame } from './justPlanned';
 import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
@@ -58,7 +58,9 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   }, [server]);
   // The plan, plus any swaps the visitor made this session. A Member's plan comes from Bestie.
   // Straight from the Check-in it may carry her first minute with Bestie: a Member's `game`, or a visitor's tick.
-  const arrived = plannedState(useLocation().state);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const arrived = plannedState(location.state);
   const [plan, setPlan] = useState<Plan | null>(() => {
     if (server) return fromServerPlan(server);
     const own = inputs ? loadSwapped(inputs) || buildPlan(inputs) : null;
@@ -155,6 +157,8 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (arrivalPlayed.current) return;
     arrivalPlayed.current = true;
     play(momentsFrom(null, arrived.game ?? null, false));
+    // Played: take `game` out of this history entry, so a reload or Back does not play it again. The ring she holds now stays.
+    if (arrived.game) navigate(location.pathname + location.search + location.hash, { replace: true, state: withoutGame(location.state) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const showServerPlan = (p: ServerDayPlan, game?: GameProgress) => {
