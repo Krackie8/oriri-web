@@ -27,7 +27,7 @@ import { HOME_AREAS } from './join.ts'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { streakOf, type StreakView } from './streak.ts'
-import { ringFrom, settleGame, type GameProgress, type RingState } from './gameSettle.ts'
+import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
 import {
   emptySums, levelsFrom, nextAt, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
@@ -334,7 +334,7 @@ export interface SwapOption {
 }
 
 export type CheckInOutcome =
-  | { outcome: 'planned'; plan: DayPlan }
+  | { outcome: 'planned'; plan: DayPlan; offerFirstBreath: boolean }
   | { outcome: 'notJoined' }
   | { outcome: 'invalid'; message: string }
 
@@ -496,9 +496,11 @@ interface Ctx {
 }
 
 async function context(store: BestieStore, memberId: string, input: Input, today: string) {
-  const [catalogue, history, ever, consent] = await Promise.all([
+  const [full, history, ever, consent] = await Promise.all([
     store.catalogue('dubai'), store.history(memberId, addDays(today, -FADE_DAYS)), store.everShown(memberId), store.personalisation(memberId),
   ])
+  // The first breath is never picked or offered as a swap; `full` stays for looking Suggestions up (view()).
+  const catalogue = full.filter((i) => i.slug !== FIRST_BREATH_SLUG)
   const yesterday = addDays(today, -1)
   // What Bestie may learn from: nothing without her yes, and only from the day she gave it (DEC-019).
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
@@ -512,7 +514,7 @@ async function context(store: BestieStore, memberId: string, input: Input, today
     doneToday,
     resting: restOf(history, today),
   }
-  return { catalogue, history, learnFrom, ever: new Set(ever), ctx }
+  return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx }
 }
 
 /* ── Fitting ────────────────────────────────────────────────────────────── */
@@ -735,7 +737,8 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
   if (typeof input === 'string') return { outcome: 'invalid', message: input }
 
   const today = dubaiDate(now)
-  const { catalogue, learnFrom, ever, ctx } = await context(store, member.id, input, today)
+  if (sawFirstBreath(raw)) await store.markFirstBreathOffered(member.id, now)
+  const { catalogue, full, learnFrom, ever, ctx } = await context(store, member.id, input, today)
   const quick = isQuick(catalogue, input)
   const fitted = quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
   const lean = leaningPillar(learnFrom, today)
@@ -750,7 +753,11 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
       reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick), engine_version: BESTIE_ENGINE_VERSION,
     })),
   })
-  return { outcome: 'planned', plan: view(stored, new Map(catalogue.map((i) => [i.id, i])), await ringFrom(store, member.id, stored, now)) }
+  return {
+    outcome: 'planned',
+    plan: view(stored, new Map(full.map((i) => [i.id, i])), await ringFrom(store, member.id, stored, now)),
+    offerFirstBreath: (await store.firstBreathOfferedAt(member.id)) === null,
+  }
 }
 
 /** Her active Day plan for today (Dubai date), or null. */
@@ -780,8 +787,8 @@ async function openSuggestion(store: BestieStore, user: { id: string }, suggesti
 
 async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'open' }>) {
   const input = inputOf(o.stored.checkIn)
-  const { catalogue, history, ctx } = await context(store, o.memberId, input, o.today)
-  const byId = new Map(catalogue.map((i) => [i.id, i]))
+  const { catalogue, full, history, ctx } = await context(store, o.memberId, input, o.today)
+  const byId = new Map(full.map((i) => [i.id, i]))
   const old = byId.get(o.target.catalogue_item_id)
   const quick = isQuick(catalogue, input)
   if (!old) return { options: [] as CatalogueItem[], input, byId, quick }
@@ -1042,6 +1049,62 @@ export async function undoCompletion(store: BestieStore, photos: PhotoStore, use
   return plan ? { outcome: 'planned', plan, progress, game } : { outcome: 'notFound' }
 }
 
+/* ── One minute with Bestie (the first breath) ─────────────────────────── */
+/** The shortest a minute can be told, with a little give for the phone's clock. */
+const FIRST_BREATH_MIN_MS = 55_000
+const sawFirstBreath = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).sawFirstBreath === true
+
+/** She starts, or skips, her first breath: it is marked offered, and never offered again. */
+export async function firstBreathStart(store: BestieStore, user: { id: string }, now: Date): Promise<{ outcome: 'started' } | { outcome: 'already' } | { outcome: 'notJoined' }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  if ((await store.firstBreathOfferedAt(member.id)) !== null) return { outcome: 'already' }
+  await store.markFirstBreathOffered(member.id, now)
+  return { outcome: 'started' }
+}
+
+/**
+ * She finished the minute: once, and only after it could have passed. It joins today's plan as one more
+ * Suggestion, done, with no points, and earns Hello, Bestie. Its minute counts toward neither the grade nor her hours.
+ */
+export async function firstBreathDone(
+  store: BestieStore, user: { id: string }, now: Date, rand: () => number = Math.random,
+): Promise<CompleteOutcome | { outcome: 'notStarted' }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const offeredAt = await store.firstBreathOfferedAt(member.id)
+  if (offeredAt === null) return { outcome: 'notStarted' }
+  const readyAt = new Date(Date.parse(offeredAt) + FIRST_BREATH_MIN_MS)
+  if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
+
+  const stored = await store.activePlan(member.id, dubaiDate(now))
+  const item = (await store.catalogue('dubai')).find((i) => i.slug === FIRST_BREATH_SLUG)
+  if (!stored || !item || stored.suggestions.some((s) => s.catalogue_item_id === item.id)) return { outcome: 'notFound' }
+  const added = await store.appendSuggestion(member.id, stored.plan.id, {
+    catalogue_item_id: item.id, pillar: 'mindset', is_light: true, is_new_for_you: false,
+    reason: 'One minute with Bestie', engine_version: BESTIE_ENGINE_VERSION,
+  })
+  if (!added) return { outcome: 'notFound' }
+  const completionId = await store.recordCompletion({
+    memberId: member.id, suggestionId: added.id, proofKind: 'tick', reflection: null, at: now.toISOString(),
+    flagNew: false, flagIds: [], flagReason: 'too_fast', points: [],
+  })
+  if (!completionId) return { outcome: 'notFound' }
+  const progress = await settle(store, member.id, now)
+  let hello: BadgeView[] = []
+  try {
+    hello = badgeViews(await store.awardBadges(member.id, [{ key: 'hello_bestie', completionId: null }], now), now)
+  } catch (e) {
+    console.log(`bestie hello_bestie failed for a member: ${e}`)
+  }
+  const game = await settleGame(store, member.id, now, {
+    suggestionId: added.id, completionId,
+    ctx: { completedAt: now, pillars: item.pillars, outdoor: item.outdoor, newForYou: false, earnsPoints: false, slug: item.slug },
+  }, rand)
+  const plan = await todayPlan(store, user, now)
+  return plan ? { outcome: 'planned', plan, progress, game: { ...game, newBadges: [...hello, ...game.newBadges] } } : { outcome: 'notFound' }
+}
+
 /**
  * Her thought on a Mindset she ticked today without one (DEC-052). It is saved to the Completion and
  * earns the points a Reflection earns. Only once, and only on the day she ticked it.
@@ -1055,7 +1118,7 @@ export async function reflect(store: BestieStore, user: { id: string }, completi
   const c = await todaysCompletion(store, member.id, completionId, now)
   if (!c || c.reflection) return { outcome: 'notFound' }
   const item = (await store.catalogue('dubai')).find((i) => i.id === c.catalogue_item_id)
-  if (!item || !item.pillars.includes('mindset')) return { outcome: 'notFound' }
+  if (!item || item.slug === FIRST_BREATH_SLUG || !item.pillars.includes('mindset')) return { outcome: 'notFound' }
   if (!(await store.addReflection(member.id, c.id, reflection, pointsFor(item, 'reflection'), now.toISOString()))) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
   const plan = await todayPlan(store, user, now)

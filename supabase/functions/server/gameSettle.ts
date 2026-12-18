@@ -82,7 +82,7 @@ export async function settleGame(
     for (const key of [...ladderKeys(days), ...hoursKeys(await store.minutesSince(memberId, GAME_LAUNCH))]) awards.push({ key, completionId: null })
 
     const added = awards.length ? await store.awardBadges(memberId, awards, at) : []
-    return { ring: ringState(stored, days, day), newBadges: views(added, at) }
+    return { ring: ringState(stored, days, day), newBadges: badgeViews(added, at) }
   } catch (e) {
     console.log(`bestie settleGame failed for a member: ${e}`)
     let ring: RingState = { closed: false, grade: null }
@@ -95,7 +95,8 @@ export async function settleGame(
   }
 }
 
-function views(keys: string[], at: Date): BadgeView[] {
+/** The badges for keys just awarded, in the order given; a key the catalogue does not know is left out. */
+export function badgeViews(keys: string[], at: Date): BadgeView[] {
   const earnedAt = at.toISOString()
   return keys.flatMap((key) => {
     const b = BADGES.find((x) => x.key === key)

@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, reflect as bestieReflect, undoCompletion, attachPhoto,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8826,6 +8826,33 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/complete', async (c) => {
   }
 });
 
+// One minute with Bestie: offered once. `start` also serves a skip; `done` adds the slice to today's plan.
+app.post('/make-server-a278ea32/bestie/first-breath/start', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await firstBreathStart(postgresBestieStore, { id: user.id }, new Date());
+    if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
+    return c.json({ success: true, outcome: r.outcome });
+  } catch (e) {
+    console.log(`bestie/first-breath/start failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/first-breath/done', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await firstBreathDone(postgresBestieStore, { id: user.id }, new Date());
+    if (r.outcome === 'notStarted') return c.json({ success: false, reason: 'notStarted', error: 'Start your minute first.' }, 409);
+    return completeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/first-breath/done failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
 // DEC-052: her thought on a Mindset she ticked today without one. It earns that Mindset's points.
 app.post('/make-server-a278ea32/bestie/completions/:id/reflection', async (c) => {
   try {
@@ -8946,7 +8973,7 @@ app.post('/make-server-a278ea32/bestie/check-in', async (c) => {
     const r = await bestieCheckIn(postgresBestieStore, { id: user.id }, body, new Date());
     if (r.outcome === 'invalid') return c.json({ success: false, error: r.message }, 400);
     if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
-    return c.json({ success: true, plan: r.plan });
+    return c.json({ success: true, plan: r.plan, offerFirstBreath: r.offerFirstBreath });
   } catch (e) {
     console.log(`bestie/check-in failed: ${e}`);
     return c.json({ success: false, error: 'Bestie could not plan your day right now. Please try again.' }, 500);
