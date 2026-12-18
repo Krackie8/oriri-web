@@ -11,7 +11,7 @@ describe('dayCopy: what the Day plan says to who is looking', () => {
   it('a visitor is asked to Join free, with no promises Bestie does not keep', () => {
     const c = dayCopy(false)
     expect(c.badge).toBe('Free day')
-    expect(c.tracker).toMatch(/Join free/)
+    expect(c.learnsIntro).toMatch(/Join free/)
     expect(c.showJoin).toBe(true)
     for (const line of Object.values({ ...c, lockedTitle: c.lockedTitle('Thursday') }))
       expect(String(line)).not.toMatch(/waitlist|membership|is for members|every day planned|whole week|swipe/i)
