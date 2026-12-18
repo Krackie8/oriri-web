@@ -8747,7 +8747,7 @@ const insertSuggestions = async (tx: any, rows: Record<string, unknown>[]) => {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const changeReply = (c: any, r: ChangeOutcome) => {
-  if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan });
+  if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, game: r.game });
   if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
   if (r.outcome === 'notOffered') return c.json({ success: false, error: 'That one is not among your choices any more.' }, 400);
   return c.json({ success: false, error: 'That Suggestion is no longer in your plan.' }, 404);
@@ -8801,7 +8801,7 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/skip', async (c) => {
 const MEALTIME_NAME = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' } as const;
 const completeReply = (c: any, r: CompleteOutcome) => {
   switch (r.outcome) {
-    case 'planned': return c.json({ success: true, plan: r.plan, progress: r.progress });
+    case 'planned': return c.json({ success: true, plan: r.plan, progress: r.progress, game: r.game });
     case 'notJoined': return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
     case 'tooSoon': return c.json({ success: false, reason: 'tooSoon', readyAt: r.readyAt, error: 'Not quite yet: give it the time it takes, then tick it off.' }, 409);
     case 'reflectionNeeded': return c.json({ success: false, reason: 'reflectionNeeded', error: 'Write one line: what stayed with you?' }, 400);
@@ -8851,7 +8851,7 @@ app.post('/make-server-a278ea32/bestie/completions/:id/undo', async (c) => {
     if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
     const id = c.req.param('id');
     const r = UUID.test(id) ? await undoCompletion(postgresBestieStore, supabasePhotoStore, { id: user.id }, id, new Date()) : { outcome: 'notFound' as const };
-    if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, progress: r.progress });
+    if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, progress: r.progress, game: r.game });
     if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
     return c.json({ success: false, error: 'That can only be undone on the day you ticked it.' }, 404);
   } catch (e) {

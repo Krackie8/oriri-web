@@ -27,6 +27,7 @@ import { HOME_AREAS } from './join.ts'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { streakOf, type StreakView } from './streak.ts'
+import { ringFrom, settleGame, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
 import {
   emptySums, levelsFrom, nextAt, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
@@ -34,6 +35,7 @@ import {
 } from './progress.ts'
 
 export type { Energy, Goal, Pillar }
+export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
 export const BESTIE_ENGINE_VERSION = 'bestie-7'
@@ -314,6 +316,8 @@ export interface DayPlan {
   engineVersion: string
   checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; area: string }
   suggestions: SuggestionView[]
+  /** Today's ring (the daily game): the server decides it, the browser only shows it. */
+  ring: RingState
 }
 
 /** One of the swap choices: a Catalogue item, not yet a Suggestion. */
@@ -335,7 +339,8 @@ export type CheckInOutcome =
   | { outcome: 'invalid'; message: string }
 
 export type SwapOptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'notJoined' } | { outcome: 'notFound' }
-export type ChangeOutcome = { outcome: 'planned'; plan: DayPlan } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notOffered' }
+/** `game` comes with a skip, which can close the ring; a swap never does. */
+export type ChangeOutcome = { outcome: 'planned'; plan: DayPlan; game?: GameProgress } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notOffered' }
 /** What a Completion or undo did to her Levels and Status. */
 export interface Progress {
   levelUps: { pillar: Pillar; level: number }[]
@@ -365,7 +370,7 @@ export interface MorningCard {
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' }
 export type ProfileOutcome = { outcome: 'profile'; profile: ProfileView } | { outcome: 'notJoined' }
 export type CompleteOutcome =
-  | { outcome: 'planned'; plan: DayPlan; progress: Progress }
+  | { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress }
   | { outcome: 'notJoined' }
   | { outcome: 'notFound' }
   | { outcome: 'tooSoon'; readyAt: string }
@@ -373,7 +378,7 @@ export type CompleteOutcome =
   | { outcome: 'reflectionTooLong' }
   | { outcome: 'mealCapped'; mealtime: Mealtime }
   | { outcome: 'reachOutCapped' }
-export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress } | { outcome: 'notJoined' } | { outcome: 'notFound' }
+export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress } | { outcome: 'notJoined' } | { outcome: 'notFound' }
 export type ReflectOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress }
   | { outcome: 'notJoined' }
@@ -692,7 +697,7 @@ const IN_PLAN: Outcome[] = ['shown', 'accepted', 'completed']
 /** What she can still swap or skip. */
 const OPEN: Outcome[] = ['shown', 'accepted']
 
-function view(stored: StoredPlan, byId: Map<string, CatalogueItem>): DayPlan {
+function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingState): DayPlan {
   const c = stored.checkIn
   // A Suggestion whose item was retired since (DEC-052 retired the Stepsisters meetup) drops out of the view
   // instead of failing the whole plan.
@@ -717,6 +722,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>): DayPlan {
         done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
       }
     }),
+    ring,
   }
 }
 
@@ -744,15 +750,15 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
       reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick), engine_version: BESTIE_ENGINE_VERSION,
     })),
   })
-  return { outcome: 'planned', plan: view(stored, new Map(catalogue.map((i) => [i.id, i]))) }
+  return { outcome: 'planned', plan: view(stored, new Map(catalogue.map((i) => [i.id, i])), await ringFrom(store, member.id, stored, now)) }
 }
 
 /** Her active Day plan for today (Dubai date), or null. */
 export async function todayPlan(store: BestieStore, user: { id: string }, now: Date): Promise<DayPlan | null> {
   const stored = await store.activePlan(user.id, dubaiDate(now))
   if (!stored) return null
-  const catalogue = await store.catalogue('dubai')
-  return view(stored, new Map(catalogue.map((i) => [i.id, i])))
+  const [catalogue, ring] = await Promise.all([store.catalogue('dubai'), ringFrom(store, user.id, stored, now)])
+  return view(stored, new Map(catalogue.map((i) => [i.id, i])), ring)
 }
 
 /* ── Swap and skip ──────────────────────────────────────────────────────── */
@@ -829,7 +835,7 @@ export async function swapSuggestion(store: BestieStore, user: { id: string }, s
     picked: row(pick), passedOn: options.filter((i) => i !== pick).map(row),
   })
   if (!stored) return { outcome: 'notFound' }
-  return { outcome: 'planned', plan: view(stored, byId) }
+  return { outcome: 'planned', plan: view(stored, byId, await ringFrom(store, o.memberId, stored, now)) }
 }
 
 /** She doesn't want this one today. */
@@ -837,8 +843,9 @@ export async function skipSuggestion(store: BestieStore, user: { id: string }, s
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
   if (!(await store.setOutcome(o.memberId, o.target.id, OPEN, 'skipped', now.toISOString()))) return { outcome: 'notFound' }
+  const game = await settleGame(store, o.memberId, now, null)
   const plan = await todayPlan(store, user, now)
-  return plan ? { outcome: 'planned', plan } : { outcome: 'notFound' }
+  return plan ? { outcome: 'planned', plan, game } : { outcome: 'notFound' }
 }
 
 /* ── Completing with Proof (#72, DEC-003) ───────────────────────────────── */
@@ -867,7 +874,9 @@ const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveComplet
  * because checking in again replaces the open ones, so two taps cannot race past a cap; two taps
  * on the same Suggestion are stopped by the one-live-Completion index.
  */
-export async function complete(store: BestieStore, user: { id: string }, suggestionId: string, proof: { reflection?: unknown }, now: Date): Promise<CompleteOutcome> {
+export async function complete(
+  store: BestieStore, user: { id: string }, suggestionId: string, proof: { reflection?: unknown }, now: Date, rand: () => number = Math.random,
+): Promise<CompleteOutcome> {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const target = await store.suggestionToComplete(member.id, suggestionId)
@@ -911,8 +920,15 @@ export async function complete(store: BestieStore, user: { id: string }, suggest
   })
   if (!id) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
+  const game = await settleGame(store, member.id, now, {
+    suggestionId, completionId: id,
+    ctx: {
+      completedAt: now, pillars: item.pillars, outdoor: item.outdoor, newForYou: target.suggestion.is_new_for_you,
+      earnsPoints: points.length > 0, slug: item.slug,
+    },
+  }, rand)
   const plan = await todayPlan(store, user, now)
-  return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
+  return plan ? { outcome: 'planned', plan, progress, game } : { outcome: 'notFound' }
 }
 
 /**
@@ -1021,8 +1037,9 @@ export async function undoCompletion(store: BestieStore, photos: PhotoStore, use
   if (!c || !(await store.undoCompletion(member.id, c.id, now.toISOString()))) return { outcome: 'notFound' }
   if (c.photo_path) await photos.remove(c.photo_path)
   const progress = await settle(store, member.id, now)
+  const game = await settleGame(store, member.id, now, null)
   const plan = await todayPlan(store, user, now)
-  return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
+  return plan ? { outcome: 'planned', plan, progress, game } : { outcome: 'notFound' }
 }
 
 /**
