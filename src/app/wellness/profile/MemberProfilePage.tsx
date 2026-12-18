@@ -21,6 +21,8 @@ import { YourChoices } from './Choices';
 import { ReminderSwitch } from '../reminders/Reminders';
 import { InstallCard } from '../reminders/InstallCard';
 import { Invite } from './Invite';
+import { ProfilePhoto } from './ProfilePhoto';
+import { Badges } from './Badges';
 
 export default function ProfilePage() {
   const [r, setR] = useState<Result<ProfileOutcome> | null>(null);
@@ -67,7 +69,10 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
     <Screen className="pb-16">
       <div className="pt-24">
         <Eyebrow>Your Profile</Eyebrow>
-        <h1 className="mt-3 text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
+        <div className="mt-3 flex items-start justify-between gap-4">
+          <h1 className="text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
+          <ProfilePhoto initial={p.photoUrl} className="shrink-0" />
+        </div>
         <p className="mt-4 text-[16px] leading-relaxed text-wb-soft">
           Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
         </p>
@@ -81,6 +86,8 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
           {plan.label}
         </PillLink>
       </div>
+
+      <Badges badges={p.badges ?? []} className="mt-6" />
 
       <Card className="mt-6 p-4">
         <SpiderChart levels={p.levels} levels30={p.levels30} className="mx-auto block w-full max-w-[320px]" />
