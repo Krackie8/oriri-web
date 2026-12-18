@@ -8700,6 +8700,10 @@ const postgresBestieStore: BestieStore = {
                ${s.reason}, 'shown', ${s.engine_version}
         from bestie.day_plans p
         where p.id = ${planId} and p.member_id = ${memberId} and p.status = 'active'
+          and not exists (
+            select 1 from bestie.suggestions x
+            join bestie.catalogue_items i on i.id = x.catalogue_item_id
+            where x.member_id = p.member_id and i.slug = 'firstbreath' and i.id = ${s.catalogue_item_id}::uuid)
         returning id`;
       return row ? { id: row.id as string } : null;
     });

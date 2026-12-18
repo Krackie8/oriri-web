@@ -207,31 +207,53 @@ update bestie.members set photo_path = null where id = '00000000-0000-0000-0000-
 select pg_temp.check((select photo_path is null from bestie.members where id = '00000000-0000-0000-0000-0000000009a1'), 'and clears it');
 commit;
 
--- 7. appendSuggestion: onto her active plan only.
+-- 7. appendSuggestion: onto her active plan only, and the first breath once ever, under her lock.
+-- She (9a1) already has a first breath (e103). The other Member (9a2) has none yet: give her a replaced plan
+-- and a later day's active plan to try it on.
+insert into bestie.check_ins (id, member_id, energy, time_min, budget_aed, city, area, created_at) values
+  ('00000000-0000-0000-0000-00000009c202', '00000000-0000-0000-0000-0000000009a2', 'steady', 120, 100, 'dubai', 'Deira', '2026-12-20T04:00:00Z'),
+  ('00000000-0000-0000-0000-00000009c203', '00000000-0000-0000-0000-0000000009a2', 'steady', 120, 100, 'dubai', 'Deira', '2026-12-21T05:00:00Z');
+insert into bestie.day_plans (id, member_id, check_in_id, plan_date, status, created_at) values
+  ('00000000-0000-0000-0000-00000009d202', '00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009c202', '2026-12-20', 'replaced', '2026-12-20T04:00:00Z'),
+  ('00000000-0000-0000-0000-00000009d203', '00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009c203', '2026-12-21', 'active', '2026-12-21T05:00:00Z');
 create or replace function pg_temp.append(member uuid, plan uuid) returns uuid language plpgsql as $$
 declare got uuid;
+declare item uuid := (select id from bestie.catalogue_items where slug = 'firstbreath');
 begin
   perform 1 from bestie.members where id = member for update;
   insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
                                   outcome, engine_version)
-  select p.member_id, p.id, p.check_in_id, (select id from bestie.catalogue_items where slug = 'firstbreath'), 'mindset'::bestie.pillar, false, false,
+  select p.member_id, p.id, p.check_in_id, item, 'mindset'::bestie.pillar, false, false,
          'r', 'shown', 'bestie-7'
   from bestie.day_plans p
   where p.id = plan and p.member_id = member and p.status = 'active'
+    and not exists (
+      select 1 from bestie.suggestions x
+      join bestie.catalogue_items i on i.id = x.catalogue_item_id
+      where x.member_id = p.member_id and i.slug = 'firstbreath' and i.id = item)
   returning id into got;
   return got;
 end $$;
 begin;
 set local role service_role;
-create temp table appended on commit drop as select pg_temp.append('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000009d102') as id;
+select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009d202') is null, 'on a replaced plan it inserts nothing');
+select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009d102') is null, 'nor onto another Member''s plan');
+create temp table appended on commit drop as select pg_temp.append('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009d201') as id;
 select pg_temp.check((select id from appended) is not null, 'appendSuggestion adds to her active plan');
-select pg_temp.check((select member_id = '00000000-0000-0000-0000-0000000009a1' and day_plan_id = '00000000-0000-0000-0000-00000009d102'
-  and check_in_id = '00000000-0000-0000-0000-00000009c102' and outcome = 'shown' from bestie.suggestions where id = (select id from appended)),
+select pg_temp.check((select member_id = '00000000-0000-0000-0000-0000000009a2' and day_plan_id = '00000000-0000-0000-0000-00000009d201'
+  and check_in_id = '00000000-0000-0000-0000-00000009c201' and outcome = 'shown' from bestie.suggestions where id = (select id from appended)),
   'with the plan''s member and Check-in, shown');
-select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000009d101') is null, 'on a replaced plan it inserts nothing');
-select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000009d201') is null, 'nor onto another Member''s plan');
-select pg_temp.check((select count(*) from bestie.suggestions where day_plan_id in ('00000000-0000-0000-0000-00000009d101', '00000000-0000-0000-0000-00000009d201')) = 1,
-  'those plans still hold only what they had');
+select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009d201') is null,
+  'a second first breath on the same plan is refused');
+select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000009d203') is null,
+  'and on a later day too: once ever');
+select pg_temp.check(pg_temp.append('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000009d102') is null,
+  'she, who had one already (done, on any plan), gets no second');
+select pg_temp.check((select count(*) from bestie.suggestions where day_plan_id in ('00000000-0000-0000-0000-00000009d101', '00000000-0000-0000-0000-00000009d202', '00000000-0000-0000-0000-00000009d203')) = 0
+  and (select count(*) from bestie.suggestions where day_plan_id = '00000000-0000-0000-0000-00000009d201') = 2,
+  'those plans hold only what they had, plus the one first breath');
+select pg_temp.check((select count(*) from bestie.suggestions s join bestie.catalogue_items i on i.id = s.catalogue_item_id
+  where s.member_id = '00000000-0000-0000-0000-0000000009a1' and i.slug = 'firstbreath') = 1, 'she still has her one');
 commit;
 
 -- 8. Deleting the account takes her game rows with it.

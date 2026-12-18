@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  checkIn, complete, createMemoryBestieStore, firstBreathDone, firstBreathStart, reflect, swapOptions, swapSuggestion, undoCompletion, createMemoryPhotoStore,
+  checkIn, complete, createMemoryBestieStore, firstBreathDone, firstBreathStart, reflect, swapOptions, swapSuggestion, todayPlan, undoCompletion, createMemoryPhotoStore,
   type DayPlan,
 } from './bestie'
 
@@ -92,6 +92,41 @@ describe('finishing the minute', () => {
     expect((await firstBreathDone(store, MEMBER, plus(t, 80))).outcome).toBe('notFound')
   })
 
+  it('works once ever: a second finish on a later day finds nothing', async () => {
+    const store = setup()
+    const t = dubai('09:00')
+    await checkedIn(store, GOOD, t)
+    await firstBreathStart(store, MEMBER, plus(t, 10))
+    await doneOk(store, plus(t, 70))
+    const next = dubai('09:00', '2026-12-23')
+    await checkedIn(store, GOOD, next)
+    expect((await firstBreathDone(store, MEMBER, plus(next, 70), () => 0)).outcome).toBe('notFound')
+    expect(store.completions.filter((c) => !c.undone_at)).toHaveLength(1)
+  })
+
+  it('nor after it was undone, on a later day', async () => {
+    const store = setup()
+    const t = dubai('09:00')
+    await checkedIn(store, GOOD, t)
+    await firstBreathStart(store, MEMBER, plus(t, 10))
+    await doneOk(store, plus(t, 70))
+    await undoCompletion(store, createMemoryPhotoStore(), MEMBER, store.completions[0].id, plus(t, 90))
+    const next = dubai('09:00', '2026-12-23')
+    await checkedIn(store, GOOD, next)
+    expect((await firstBreathDone(store, MEMBER, plus(next, 70), () => 0)).outcome).toBe('notFound')
+  })
+
+  it('two finishes at once add one slice', async () => {
+    const store = setup()
+    const t = dubai('09:00')
+    await checkedIn(store, GOOD, t)
+    await firstBreathStart(store, MEMBER, plus(t, 10))
+    const both = await Promise.all([firstBreathDone(store, MEMBER, plus(t, 70), () => 0), firstBreathDone(store, MEMBER, plus(t, 70), () => 0)])
+    expect(both.map((r) => r.outcome).sort()).toEqual(['notFound', 'planned'])
+    const plan = (await todayPlan(store, MEMBER, plus(t, 80)))!
+    expect(plan.suggestions.filter((s) => s.slug === 'firstbreath')).toHaveLength(1)
+  })
+
   it('needs a plan today', async () => {
     const store = setup()
     const t = dubai('09:00')
@@ -109,6 +144,22 @@ describe('finishing the minute', () => {
     expect((await reflect(store, MEMBER, id, 'Lovely.', plus(t, 80))).outcome).toBe('notFound')
     expect(store.points).toEqual([])
     expect(r.plan.suggestions.find((s) => s.slug === 'firstbreath')!.done!.reflection).toBeNull()
+  })
+
+  it('once undone, a hand-made complete with a Reflection earns no points', async () => {
+    const store = setup()
+    const t = dubai('09:00')
+    await checkedIn(store, GOOD, t)
+    await firstBreathStart(store, MEMBER, plus(t, 10))
+    const r = await doneOk(store, plus(t, 70))
+    const slice = r.plan.suggestions.find((s) => s.slug === 'firstbreath')!
+    await undoCompletion(store, createMemoryPhotoStore(), MEMBER, store.completions[0].id, plus(t, 90))
+    const again = await complete(store, MEMBER, slice.id, { reflection: 'A thought.' }, plus(t, 200), () => 0)
+    expect(again.outcome).toBe('planned')
+    expect(store.points).toEqual([])
+    const live = store.completions.find((c) => !c.undone_at)!
+    expect(live.proof_kind).toBe('tick')
+    expect(live.reflection).toBeNull()
   })
 
   it('can be undone, and Hello Bestie stays', async () => {

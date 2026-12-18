@@ -275,7 +275,9 @@ export interface BestieStore {
   setProfilePhotoPath(memberId: string, path: string | null): Promise<void>
   /**
    * Adds a shown Suggestion to her active plan, under her member-row lock; the plan's member and Check-in
-   * come from the plan. Null (nothing written) when the plan is not hers or no longer active.
+   * come from the plan. Null (nothing written) when the plan is not hers or no longer active, or when it is
+   * the first-breath item and she has ever had one (on any plan, any day, undone or not): checked under the
+   * same lock, so two finishes at once add one.
    */
   appendSuggestion(memberId: string, planId: string, s: NewSuggestion): Promise<{ id: string } | null>
 }
@@ -900,7 +902,9 @@ export async function complete(
   const readyAt = gateOpensAt(target.suggestion.created_at, item.durationMin)
   if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
 
-  let kind = proofKindOf(item)
+  // The first breath never takes a Reflection or earns points, even re-completed by hand after an undo.
+  const firstBreath = item.slug === FIRST_BREATH_SLUG
+  let kind: ProofKind = firstBreath ? 'tick' : proofKindOf(item)
   let reflection: string | null = null
   if (kind === 'reflection') {
     reflection = typeof proof.reflection === 'string' ? proof.reflection.trim() || null : null
@@ -908,7 +912,7 @@ export async function complete(
     if (!reflection) kind = 'tick'
   }
   // A Mindset ticked without a thought is a completion record only: no points until she writes one.
-  const points = item.pillars.includes('mindset') && !reflection ? [] : pointsFor(item, kind)
+  const points = firstBreath || (item.pillars.includes('mindset') && !reflection) ? [] : pointsFor(item, kind)
 
   const { from, to } = dubaiDayBounds(now)
   const today = await store.liveCompletionsBetween(member.id, from, to)
@@ -1164,10 +1168,20 @@ export async function deletePhoto(store: BestieStore, photos: PhotoStore, user: 
   return { outcome: 'deleted' }
 }
 
-/** Her profile picture's signed link (the Bestie tab's avatar and the Profile), or null without one. */
+/**
+ * Her profile picture's signed link (the Bestie tab's avatar and the Profile), or null without one.
+ * A link that cannot be signed is null too: a missing avatar must never fail her plan, Profile or upload.
+ */
 export async function profilePhotoUrl(store: BestieStore, photos: PhotoStore, memberId: string): Promise<string | null> {
   const path = await store.profilePhotoPath(memberId)
-  return path ? photos.signedUrl(path, PHOTO_URL_SECONDS) : null
+  if (!path) return null
+  try {
+    return await photos.signedUrl(path, PHOTO_URL_SECONDS)
+  } catch (e) {
+    // The path holds her member id; keep it out of the log.
+    console.log(`bestie profile photo link failed: ${String(e).split(memberId).join('<member>')}`)
+    return null
+  }
 }
 
 /**
@@ -1506,6 +1520,8 @@ export function createMemoryBestieStore(opts: {
     async appendSuggestion(memberId, planId, ns) {
       const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
       if (!plan) return null
+      const isFirstBreath = (itemId: string) => items.some((i) => i.id === itemId && i.slug === FIRST_BREATH_SLUG)
+      if (isFirstBreath(ns.catalogue_item_id) && suggestions.some((x) => x.member_id === memberId && isFirstBreath(x.catalogue_item_id))) return null
       const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
       suggestions.push(row)
       return { id: row.id }

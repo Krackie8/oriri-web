@@ -2,9 +2,9 @@
  * Bestie game, step 1, task 5: the profile picture and the badges on the Profile (server side).
  * Through the module with the in-memory store and photo store.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
-  createMemoryBestieStore, createMemoryPhotoStore, deleteProfilePhoto, profile, profilePhotoUrl, setProfilePhoto, MAX_PHOTO_BYTES, type ProfileView,
+  checkIn, createMemoryBestieStore, createMemoryPhotoStore, deleteProfilePhoto, profile, profilePhotoUrl, setProfilePhoto, todayPlan, MAX_PHOTO_BYTES, type ProfileView,
 } from './bestie'
 
 const MEMBER = { id: 'm1' }
@@ -106,5 +106,45 @@ describe('profile picture', () => {
     const json = JSON.stringify(await view(s, later(1)))
     const keys = [...json.matchAll(/"([^"]+)":/g)].map((m) => m[1])
     expect(keys.filter((k) => /minute|hour/i.test(k))).toEqual([])
+  })
+})
+
+describe('a photo link that cannot be signed', () => {
+  const failing = () => {
+    const s = setup()
+    s.photos.signedUrl = async (path) => { throw new Error(`storage is down for ${path}`) }
+    return s
+  }
+
+  it('leaves the photo link null and the Profile still loads', async () => {
+    const s = failing()
+    await setProfilePhoto(s.store, s.photos, MEMBER, JPEG, NOW)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await profilePhotoUrl(s.store, s.photos, 'm1')).toBeNull()
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(String(log.mock.calls[0][0])).not.toContain('m1')
+    log.mockRestore()
+    const p = await view(s, later(1))
+    expect(p.photoUrl).toBeNull()
+    expect(p.badges.map((b) => b.key)).toEqual(['thats_me'])
+  })
+
+  it('the today reply still carries her plan (she stays a Member)', async () => {
+    const s = failing()
+    await setProfilePhoto(s.store, s.photos, MEMBER, JPEG, NOW)
+    await checkIn(s.store, MEMBER, { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }, later(1))
+    // As the /bestie/plan/today route builds its reply.
+    const [plan, photoUrl] = await Promise.all([todayPlan(s.store, MEMBER, later(2)), profilePhotoUrl(s.store, s.photos, 'm1')])
+    expect(plan).not.toBeNull()
+    expect(photoUrl).toBeNull()
+  })
+
+  it('an upload is still saved and still earns That is me', async () => {
+    const s = failing()
+    const r = await setProfilePhoto(s.store, s.photos, MEMBER, JPEG, NOW)
+    expect(r.outcome).toBe('saved')
+    expect(r.newBadges?.map((b) => b.key)).toEqual(['thats_me'])
+    // As the POST /bestie/me/photo route builds its reply after the save.
+    expect(await profilePhotoUrl(s.store, s.photos, 'm1')).toBeNull()
   })
 })
