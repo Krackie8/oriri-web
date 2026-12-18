@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { finishFirstBreath, FIRST_BREATH_SECONDS, VISITOR_KEY, breathPhase, shouldOfferFirstBreath, withFirstBreath } from './firstBreath'
+import { finishFirstBreath, finishMemberBreath, FIRST_BREATH_SECONDS, VISITOR_KEY, breathPhase, shouldOfferFirstBreath, withFirstBreath } from './firstBreath'
 import type { PlanItem } from './engine'
 import type { CompleteOutcome, GameProgress, Result } from '../functionClient'
 
@@ -78,5 +78,31 @@ describe('finishFirstBreath', () => {
     expect(n).toBe(2)
     expect(await finishFirstBreath(async () => ({ ok: true, data: { outcome: 'refused', reason: 'notStarted', message: '' } }) as Result<CompleteOutcome>)).toBeUndefined()
     expect(await finishFirstBreath(async () => { throw new Error('offline') })).toBeUndefined()
+  })
+})
+
+describe('finishMemberBreath', () => {
+  const game = { ring: { closed: false, grade: null, slicesDone: 1 }, newBadges: [] } as unknown as GameProgress
+  const planned = { ok: true, data: { outcome: 'planned', game } } as unknown as Result<CompleteOutcome>
+
+  it('keeps the Check-in busy from before the call until she is taken to her day', async () => {
+    const log: string[] = []
+    let answer!: (r: Result<CompleteOutcome>) => void
+    const pending = finishMemberBreath(
+      (on) => log.push(`busy:${on}`),
+      () => { log.push('done'); return new Promise((r) => { answer = r }) },
+      (g) => log.push(g === game ? 'go:game' : 'go:none'),
+    )
+    await Promise.resolve()
+    expect(log).toEqual(['busy:true', 'done'])
+    answer(planned)
+    await pending
+    expect(log).toEqual(['busy:true', 'done', 'go:game'])
+  })
+
+  it('still takes her to her day when the call fails', async () => {
+    const log: string[] = []
+    await finishMemberBreath((on) => log.push(`busy:${on}`), async () => { throw new Error('offline') }, (g) => log.push(g ? 'go:game' : 'go:none'))
+    expect(log).toEqual(['busy:true', 'go:none'])
   })
 })

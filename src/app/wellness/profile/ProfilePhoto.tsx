@@ -1,14 +1,19 @@
 /** Her profile picture, beside her Status: add, change or remove. The first one earns a "That's me" moment. */
 import { useRef, useState } from 'react';
 import { User } from 'lucide-react';
-import { functionClient } from '../functionClient';
+import { functionClient, type BadgeView } from '../functionClient';
 import { toCleanSquareJpeg } from '../bestie/photo';
 import { momentsFrom, type Moment } from '../bestie/momentQueue';
 import { GameMoment } from '../bestie/GameMoment';
 
 const link = 'text-[14px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50';
 
-export function ProfilePhoto({ initial, className }: { initial?: string | null; className?: string }) {
+export function ProfilePhoto({ initial, className, onBadges }: {
+  initial?: string | null;
+  className?: string;
+  /** Badges the upload earned, so the Profile's shelf shows them at once. */
+  onBadges?: (badges: BadgeView[]) => void;
+}) {
   const [url, setUrl] = useState<string | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -28,6 +33,7 @@ export function ProfilePhoto({ initial, className }: { initial?: string | null; 
       if (!r.ok) return setNote('Bestie could not save your picture. Please try again in a moment.');
       if (r.data.outcome === 'saved') {
         setUrl(r.data.photoUrl);
+        if (r.data.newBadges.length) onBadges?.(r.data.newBadges);
         const moments = momentsFrom(null, { ring: { closed: false, grade: null }, newBadges: r.data.newBadges }, true);
         if (moments.length) {
           setQueue(moments);

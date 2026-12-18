@@ -28,3 +28,10 @@ export function badgeShelf(earned: BadgeView[], ladder: string[]): { earned: Bad
   }
   return { earned, nextLocked }
 }
+
+/** The shelf after she earns badges on the Profile itself (That's me): the new ones first, none twice. */
+export function withNewBadges(shelf: BadgeView[], fresh: BadgeView[]): BadgeView[] {
+  const have = new Set(shelf.map((b) => b.key))
+  const added = fresh.filter((b) => !have.has(b.key))
+  return added.length ? [...added, ...shelf] : shelf
+}

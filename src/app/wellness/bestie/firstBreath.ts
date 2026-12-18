@@ -88,3 +88,17 @@ export async function finishFirstBreath(
     return undefined;
   }
 }
+
+/**
+ * A Member finished her minute after checking in: the Check-in form stays busy from before the server call
+ * until she is taken to her day, so a second "Curate my day" cannot replace the plan and lose the arrival game.
+ * finishFirstBreath never throws, so she always moves on.
+ */
+export async function finishMemberBreath(
+  setBusy: (on: boolean) => void,
+  done: () => Promise<Result<CompleteOutcome>>,
+  go: (game: GameProgress | undefined) => void,
+): Promise<void> {
+  setBusy(true);
+  go(await finishFirstBreath(done));
+}

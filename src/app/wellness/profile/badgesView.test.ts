@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badgeShelf, LADDER_KEYS, LADDER_NAMES } from './badgesView'
+import { badgeShelf, LADDER_KEYS, LADDER_NAMES, withNewBadges } from './badgesView'
 import { squareCrop } from '../bestie/photo'
 import { BADGES } from '../../../../supabase/functions/server/game'
 import type { BadgeView } from '../functionClient'
@@ -42,5 +42,18 @@ describe('squareCrop: a centred square', () => {
   })
   it('leaves a square alone', () => {
     expect(squareCrop(500, 500)).toEqual({ sx: 0, sy: 0, side: 500 })
+  })
+})
+
+describe('withNewBadges: a badge earned on the Profile joins the shelf at once', () => {
+  it('puts the new ones first', () => {
+    expect(withNewBadges(got('hello_bestie'), got('thats_me')).map((b) => b.key)).toEqual(['thats_me', 'hello_bestie'])
+  })
+  it('never shows one twice', () => {
+    expect(withNewBadges(got('thats_me', 'hello_bestie'), got('thats_me')).map((b) => b.key)).toEqual(['thats_me', 'hello_bestie'])
+  })
+  it('leaves the shelf as it was with nothing new', () => {
+    const shelf = got('hello_bestie')
+    expect(withNewBadges(shelf, [])).toBe(shelf)
   })
 })

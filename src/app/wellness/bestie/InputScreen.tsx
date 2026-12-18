@@ -5,7 +5,7 @@ import { ArrowLeft, Sparkles } from 'lucide-react';
 import { Chip, Eyebrow, FooterBar, LoadingScreen, PillButton, ProgressBars, Tile, cx, selectedClass } from './kit';
 import { JUST_PLANNED, type PlannedState } from './justPlanned';
 import { FirstBreath } from './FirstBreathSheet';
-import { finishFirstBreath, markVisitorSeen, shouldOfferFirstBreath, visitorSeen } from './firstBreath';
+import { finishMemberBreath, markVisitorSeen, shouldOfferFirstBreath, visitorSeen } from './firstBreath';
 import { setDone as tickDone } from './tracker';
 import { ENERGIES, GOALS, TIME_CHIPS, describeTime, type Goal, type PlanInputs } from './engine';
 import { loadInputs, saveInputs } from './state';
@@ -147,7 +147,8 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
       tickDone('firstbreath', true);
       return toDay({ ...JUST_PLANNED, firstBreathDone: true });
     }
-    toDay({ ...JUST_PLANNED, game: await finishFirstBreath(() => functionClient.bestie.firstBreathDone()) });
+    // Busy until she is on her day: a second "Curate my day" meanwhile would replace the plan and lose the arrival game.
+    await finishMemberBreath(setBusy, () => functionClient.bestie.firstBreathDone(), (game) => toDay({ ...JUST_PLANNED, game }));
   };
 
   const breathSkip = () => {
