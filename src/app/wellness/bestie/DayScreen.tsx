@@ -17,9 +17,9 @@ import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, typ
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
 import { getUnlocked, loadInputs } from './state';
-import { functionClient, type JournalEntry, type PillarNumbers, type GameProgress, type Progress, type RingState, type ServerDayPlan, type StatusView, type SuggestionChange, type SwapOption } from '../functionClient';
-import { levelUpLine, withArticle } from '../profile/progressView';
-import { ShareStatus } from '../profile/ShareStatus';
+import { functionClient, type JournalEntry, type GameProgress, type Progress, type RingState, type ServerDayPlan, type SuggestionChange, type SwapOption } from '../functionClient';
+import { GameMoment } from './GameMoment';
+import { momentsFrom, type Moment } from './momentQueue';
 import { itemMeta } from './swapView';
 import { fromServerPlan } from './serverPlan';
 import { toCleanJpeg } from './photo';
@@ -110,6 +110,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       return null;
     }
     const next = fromServerPlan(d.plan);
+    showProgress(null, d.game);
     setPlan(next);
     setRing(d.game?.ring ?? d.plan.ring ?? null);
     return next;
@@ -136,13 +137,26 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   // A Member completes with light Proof (#72): a tick. A Mindset's optional thought earns its points (DEC-052).
   // Bestie checks the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
-  // #73: a new Status is a moment she can share; a Level-up is a quiet line under the item.
-  const [moment, setMoment] = useState<StatusView | null>(null);
-  const showProgress = (id: string, p: Progress, undone = false) => {
-    setMoment(undone ? null : p.moment);
-    const line = undone ? null : levelUpLine(p.levelUps);
-    if (line) setSwapNote({ id, text: line });
+  // Moments (#73 and the daily game): the ring closing, a Level, a Status, a badge. Played one at a time, from every server reply.
+  const [moments, setMoments] = useState<{ id: number; queue: Moment[] } | null>(null);
+  const momentId = useRef(0);
+  const ringRef = useRef<RingState | null>(ring);
+  ringRef.current = ring;
+  const play = (queue: Moment[]) => {
+    if (queue.length) setMoments({ id: ++momentId.current, queue });
   };
+  // Call before the reply's ring is shown: `ringRef` still holds the ring she had, so a ring moment plays only when it newly closes.
+  const showProgress = (p: Progress | null, game: GameProgress | undefined, undone = false) => {
+    if (!undone) play(momentsFrom(p, game ?? null, !!ringRef.current?.closed));
+  };
+  // The first minute with Bestie comes straight from the Check-in: play its moments (a badge) once.
+  const arrivalPlayed = useRef(false);
+  useEffect(() => {
+    if (arrivalPlayed.current) return;
+    arrivalPlayed.current = true;
+    play(momentsFrom(null, arrived.game ?? null, false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const showServerPlan = (p: ServerDayPlan, game?: GameProgress) => {
     setPlan(fromServerPlan(p));
     setRing(game?.ring ?? p.ring ?? null);
@@ -160,8 +174,8 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     const d = r.data;
     if (d.outcome === 'planned') {
       mirror(d.plan, item.id, true);
+      showProgress(d.progress, d.game);
       showServerPlan(d.plan, d.game);
-      showProgress(item.id, d.progress);
       track('plan_item_done', { item: item.id, done: true });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
@@ -182,8 +196,8 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (!r.ok) return tryAgain(item.id, 'undo that');
     if (r.data.outcome === 'planned') {
       mirror(r.data.plan, item.id, false);
+      showProgress(r.data.progress, r.data.game, true);
       showServerPlan(r.data.plan, r.data.game);
-      showProgress(item.id, r.data.progress, true);
       track('plan_item_done', { item: item.id, done: false });
       return;
     }
@@ -204,9 +218,9 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (!r.ok) return tryAgain(item.id, 'save your thought');
     const d = r.data;
     if (d.outcome === 'planned') {
+      showProgress(d.progress, undefined);
       showServerPlan(d.plan);
       setSwapNote({ id: item.id, text: 'Saved. Points added to Mindset.' });
-      showProgress(item.id, d.progress);
       track('plan_item_thought', { item: item.id });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
@@ -374,7 +388,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       {/* "Know a good spot?": only for signed-in Members, quiet, under the plan. */}
       {isMember && <SuggestSpot />}
 
-      {isMember && moment && <StatusMoment moment={moment} onClose={() => setMoment(null)} />}
+      {moments && <GameMoment key={moments.id} queue={moments.queue} onEmpty={() => setMoments(null)} />}
 
 
       {/* DEC-029: marketing is asked once, after she completes her whole Day plan. */}
@@ -884,34 +898,6 @@ function PhotoAdd({ busy, onFile }: { busy?: boolean; onFile: (f: File) => void 
         }}
       />
     </label>
-  );
-}
-
-/** A new Status (#73): a moment she can share or save. Her Levels for the image come from her Profile. */
-function StatusMoment({ moment, onClose }: { moment: StatusView; onClose: () => void }) {
-  const [levels, setLevels] = useState<PillarNumbers | null>(null);
-  useEffect(() => {
-    let live = true;
-    functionClient.bestie.profile().then((r) => live && r.ok && r.data.outcome === 'profile' && setLevels(r.data.profile.levels));
-    return () => {
-      live = false;
-    };
-  }, [moment.name]);
-  return (
-    <Card as="section" className="wb-arrive mt-6 p-5 text-center" aria-live="polite">
-      <Sparkles className="mx-auto h-6 w-6 text-wb-plum" strokeWidth={1.4} aria-hidden />
-      <Eyebrow className="mt-2">A new Status</Eyebrow>
-      <h2 className="mt-1 font-wb-serif text-[26px] font-normal leading-tight text-wb-ink">You’re now {withArticle(moment.name)}</h2>
-      {levels && <ShareStatus name={moment.name} levels={levels} className="mt-4" />}
-      <div className="mt-4 flex items-center justify-center gap-4 text-[14px]">
-        <Link to="/profile" className="text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
-          See your Profile
-        </Link>
-        <button type="button" onClick={onClose} className="text-wb-soft underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum">
-          Close
-        </button>
-      </div>
-    </Card>
   );
 }
 
