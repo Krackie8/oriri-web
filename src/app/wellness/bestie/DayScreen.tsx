@@ -6,13 +6,13 @@ import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, 
 import { FEELS, FeelFaces, type Feel } from './FeelFaces';
 import { dayCopy, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
-import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone } from './tracker';
+import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, tickedToday } from './tracker';
 import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
 import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
 import { pop, ripple, swipeStep } from '../design/motion';
 import { justPlanned, plannedState } from './justPlanned';
-import { withFirstBreath } from './firstBreath';
+import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
@@ -62,7 +62,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   const [plan, setPlan] = useState<Plan | null>(() => {
     if (server) return fromServerPlan(server);
     const own = inputs ? loadSwapped(inputs) || buildPlan(inputs) : null;
-    return own && { ...own, items: withFirstBreath(own.items, !!arrived.firstBreathDone) };
+    return own && { ...own, items: withFirstBreath(own.items, !!arrived.firstBreathDone || tickedToday(FIRST_BREATH_ID)) };
   });
   // A Member's ring is the server's, from the newest reply; a visitor's is worked out in the browser.
   const [ring, setRing] = useState<RingState | null>(arrived.game?.ring ?? server?.ring ?? null);
