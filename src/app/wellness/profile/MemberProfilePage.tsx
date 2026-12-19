@@ -173,7 +173,8 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         <SignOut onSignedOut={onSignedOut} />
       </section>
 
-      {photo.parts}
+      {photo.fileInput}
+      {!editing && photo.moment}
       {editing && <EditProfileSheet name={firstName} photo={photo} onName={setFirstName} onClose={() => setEditing(false)} />}
     </Screen>
   );

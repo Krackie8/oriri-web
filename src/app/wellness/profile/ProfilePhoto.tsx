@@ -53,13 +53,15 @@ export function useProfilePhoto(initial: string | null | undefined, onBadges?: (
     }
   };
 
-  /** The hidden file input and the badge moment: render once, anywhere on the page. */
-  const parts = (
-    <>
-      <input ref={input} id="wb-photo-input" type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void choose(e.target.files?.[0])} />
-      {queue.length > 0 && <GameMoment key={round} queue={queue} onEmpty={() => setQueue([])} />}
-    </>
+  /** The hidden file input: render once, anywhere on the page. */
+  const fileInput = (
+    <input ref={input} id="wb-photo-input" type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void choose(e.target.files?.[0])} />
   );
+  /**
+   * The badge moment (That's me). Render it only when no sheet is open: a moment under a sheet's backdrop can be
+   * neither seen nor dismissed. It waits in the queue and plays once the sheet closes.
+   */
+  const moment = queue.length > 0 ? <GameMoment key={round} queue={queue} onEmpty={() => setQueue([])} /> : null;
 
-  return { url, busy, note, pick: () => input.current?.click(), remove, parts };
+  return { url, busy, note, pick: () => input.current?.click(), remove, fileInput, moment };
 }
