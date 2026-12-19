@@ -16,8 +16,8 @@ export const GRADE_BIG_AT = 90
 export const DROP_CHANCE = 1 / 8
 /** Hours with Bestie that earn a badge. */
 export const HOURS_MILESTONES = [10, 25, 50, 100, 250]
-/** Completions on or after this count toward Full days and hours (no backfill). Placeholder: Task 12 sets it on release. */
-export const GAME_LAUNCH = new Date('2026-12-21T00:00:00+04:00')
+/** Completions on or after this count toward Full days and hours (no backfill). Set to the make-server deploy day (Khairul, 12-19). */
+export const GAME_LAUNCH = new Date('2026-12-19T00:00:00+04:00')
 
 export function gradeOf(minutes: number): Grade {
   return minutes >= GRADE_BIG_AT ? 'big' : minutes >= GRADE_FULL_AT ? 'full' : 'light'

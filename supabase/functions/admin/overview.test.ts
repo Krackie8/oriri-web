@@ -60,7 +60,7 @@ describe('buildOverview', () => {
     expect(o.ringsToday).toEqual({ light: 1, full: 2, big: 3 })
     expect(o.firstBreath).toEqual({ offered: 5, done: 4 })
     expect(o.returning).toEqual({
-      launch: '2026-12-21',
+      launch: '2026-12-19',
       before: { joined: 6, day2: 3, day2Base: 6, day7: 2, day7Base: 4 },
       after: { joined: 8, day2: 4, day2Base: 7, day7: 1, day7Base: 2 },
     })
@@ -77,7 +77,7 @@ describe('buildOverview', () => {
       paying: null,
       ringsToday: { light: 0, full: 0, big: 0 },
       firstBreath: { offered: 0, done: 0 },
-      returning: { launch: '2026-12-21', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
+      returning: { launch: '2026-12-19', before: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 }, after: { joined: 0, day2: 0, day2Base: 0, day7: 0, day7Base: 0 } },
       hours: { totalMinutes: 0, members10h: 0 },
     })
   })

@@ -33,7 +33,7 @@ export interface Cohort { joined: number; day2: number; day2Base: number; day7: 
  * When the daily game launches. The admin function is deployed on its own and cannot import the server's game.ts,
  * so this is a copy; overview.test.ts keeps the two equal.
  */
-export const GAME_LAUNCH = new Date('2026-12-21T00:00:00+04:00')
+export const GAME_LAUNCH = new Date('2026-12-19T00:00:00+04:00')
 
 /** What OVERVIEW_SQL returns. Counts may arrive as strings or bigints from the driver. */
 export interface OverviewRow {
