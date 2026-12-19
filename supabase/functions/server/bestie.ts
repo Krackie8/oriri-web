@@ -273,6 +273,9 @@ export interface BestieStore {
   /** Her profile photo path in the private bucket, or null. */
   profilePhotoPath(memberId: string): Promise<string | null>
   setProfilePhotoPath(memberId: string, path: string | null): Promise<void>
+  /** Her first name for the Profile card (what Bestie calls her), or null. */
+  firstName(memberId: string): Promise<string | null>
+  setFirstName(memberId: string, name: string | null): Promise<void>
   /**
    * Adds a shown Suggestion to her active plan, under her member-row lock; the plan's member and Check-in
    * come from the plan. Null (nothing written) when the plan is not hers or no longer active, or when it is
@@ -364,6 +367,8 @@ export interface ProfileView {
   badges: BadgeView[]
   /** Her profile picture, a short-lived signed link; null without one. */
   photoUrl: string | null
+  /** What Bestie calls her, if she said: her first name or a nickname. Null until she adds one. */
+  firstName: string | null
 }
 /** Morning with Bestie (#74, DEC-013). */
 export interface MorningCard {
@@ -975,9 +980,9 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const cut = new Date(now.getTime() - PROFILE_LAYER_DAYS * DAY_MS).toISOString()
-  const [nowIn, thenIn, days, earned, photoUrl] = await Promise.all([
+  const [nowIn, thenIn, days, earned, photoUrl, firstName] = await Promise.all([
     store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id),
-    store.badges(member.id), profilePhotoUrl(store, photos, member.id),
+    store.badges(member.id), profilePhotoUrl(store, photos, member.id), store.firstName(member.id),
   ])
   const badges = [...earned]
     .sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))
@@ -996,6 +1001,7 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
     profile: {
       levels, levels30: levelsFrom(thenIn.sums, floorOf(thenIn.recorded)), points: { ...emptySums(), ...nowIn.sums },
       nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)), badges, photoUrl,
+      firstName,
     },
   }
 }
@@ -1208,6 +1214,34 @@ export async function setProfilePhoto(
   return { outcome: 'saved', newBadges }
 }
 
+/** The longest first name she can give (the card's headline has room for about this many). */
+export const FIRST_NAME_MAX = 30
+// A letter first, then letters, marks, spaces, hyphens, apostrophes and dots: a name, never a link, handle or number.
+const NAME_SHAPE = /^\p{L}[\p{L}\p{M}' .’-]*$/u
+
+/** What she typed as her name, tidied: trimmed, inner spaces folded. Empty means "remove it". */
+export function cleanFirstName(raw: unknown): { ok: true; name: string | null } | { ok: false; reason: 'tooLong' | 'notAName' } {
+  if (raw === null || raw === undefined) return { ok: true, name: null }
+  if (typeof raw !== 'string') return { ok: false, reason: 'notAName' }
+  const name = raw.trim().replace(/\s+/g, ' ')
+  if (!name) return { ok: true, name: null }
+  if ([...name].length > FIRST_NAME_MAX) return { ok: false, reason: 'tooLong' }
+  if (!NAME_SHAPE.test(name)) return { ok: false, reason: 'notAName' }
+  return { ok: true, name }
+}
+
+/** She sets, changes or (with an empty name) removes what Bestie calls her. */
+export async function setFirstName(
+  store: BestieStore, user: { id: string }, raw: unknown,
+): Promise<{ outcome: 'saved'; firstName: string | null } | { outcome: 'invalid'; reason: 'tooLong' | 'notAName' } | { outcome: 'notJoined' }> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const c = cleanFirstName(raw)
+  if (!c.ok) return { outcome: 'invalid', reason: c.reason }
+  await store.setFirstName(member.id, c.name)
+  return { outcome: 'saved', firstName: c.name }
+}
+
 /** She removes her profile picture. The badge stays. */
 export async function deleteProfilePhoto(store: BestieStore, photos: PhotoStore, user: { id: string }): Promise<PhotoOutcome> {
   const member = await store.getMember(user.id)
@@ -1275,6 +1309,7 @@ export function createMemoryBestieStore(opts: {
   const rolls = new Map<string, string | null>()
   const firstBreath = new Map<string, string>()
   const photoPaths = new Map<string, string>()
+  const firstNames = new Map<string, string>()
   const GRADES: Grade[] = ['light', 'full', 'big']
   const liveMinutes = (memberId: string, from: number, to: number) =>
     completions
@@ -1516,6 +1551,13 @@ export function createMemoryBestieStore(opts: {
     async setProfilePhotoPath(memberId, path) {
       if (path === null) photoPaths.delete(memberId)
       else photoPaths.set(memberId, path)
+    },
+    async firstName(memberId) {
+      return firstNames.get(memberId) ?? null
+    },
+    async setFirstName(memberId, name) {
+      if (name === null) firstNames.delete(memberId)
+      else firstNames.set(memberId, name)
     },
     async appendSuggestion(memberId, planId, ns) {
       const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')

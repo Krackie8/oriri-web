@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8689,6 +8689,19 @@ const postgresBestieStore: BestieStore = {
       await tx`update bestie.members set photo_path = ${path} where id = ${memberId}`;
     });
   },
+  async firstName(memberId) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`select first_name from bestie.members where id = ${memberId}`;
+    });
+    return (rows[0]?.first_name as string | null) ?? null;
+  },
+  async setFirstName(memberId, name) {
+    await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`update bestie.members set first_name = ${name} where id = ${memberId}`;
+    });
+  },
   async appendSuggestion(memberId, planId, s) {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
@@ -8945,6 +8958,27 @@ app.post('/make-server-a278ea32/bestie/me/photo', async (c) => {
   } catch (e) {
     console.log(`bestie/me/photo failed: ${e}`);
     return c.json({ success: false, error: 'Could not save your picture right now. Please try again.' }, 500);
+  }
+});
+
+// What Bestie calls her on the Profile card: { name }. An empty name removes it.
+app.put('/make-server-a278ea32/bestie/me/name', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    const r = await setFirstName(postgresBestieStore, { id: user.id }, body?.name ?? null);
+    if (r.outcome === 'saved') return c.json({ success: true, firstName: r.firstName });
+    if (r.outcome === 'invalid')
+      return c.json({
+        success: false,
+        reason: r.reason,
+        error: r.reason === 'tooLong' ? 'Please keep it to 30 letters or fewer.' : 'Please use letters only, like Sara or Anne-Marie.',
+      }, 400);
+    return c.json({ success: false, error: 'Join Oriri to add your name.' }, 409);
+  } catch (e) {
+    console.log(`bestie/me/name failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save your name right now. Please try again.' }, 500);
   }
 });
 
