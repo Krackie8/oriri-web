@@ -18,7 +18,7 @@ export function FirstBreath({ onDone, onSkip }: { onDone: () => void; onSkip: ()
     <Sheet
       onClose={() => (finished.current ? onDone() : onSkip())}
       labelledBy="first-breath-title"
-      className="min-h-[92dvh]"
+      className="flex h-[92dvh] flex-col"
     >
       {(close) => <Minute still={still} onFinish={() => { finished.current = true; close(); }} onSkip={close} />}
     </Sheet>
@@ -46,7 +46,7 @@ function Minute({ still, onFinish, onSkip }: { still: boolean; onFinish: () => v
   // The circle grows through the in-breath, rests full through the hold, and shrinks through the out-breath.
   const scale = phase === 'out' ? 0.62 : 1;
   return (
-    <div className="flex min-h-[calc(92dvh-32px)] flex-col items-center pb-2 text-center">
+    <div className="flex flex-1 flex-col items-center pb-2 text-center">
       <h2 id="first-breath-title" className="mt-6 text-[26px] font-normal leading-tight text-wb-ink">
         Take one minute with me
       </h2>
