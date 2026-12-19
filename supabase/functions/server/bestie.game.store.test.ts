@@ -52,10 +52,16 @@ describe('the first-breath Catalogue item', () => {
     expect(QUICK_SEED.map((i) => i.slug)).not.toContain('firstbreath')
   })
 
-  it('the migration contains firstBreathSql()', () => {
-    const f = readdirSync('supabase/migrations').find((n) => n.endsWith('_bestie_daily_game.sql'))
-    if (!f) throw new Error('no daily game migration')
-    expect(readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')).toContain(firstBreathSql())
+  it('the migrations give the live row the seed: the daily game inserts it, the 12-19 rename sets its title', () => {
+    const read = (end: string) => {
+      const f = readdirSync('supabase/migrations').find((n) => n.endsWith(end))
+      if (!f) throw new Error(`no migration ${end}`)
+      return readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')
+    }
+    expect(read('_bestie_daily_game.sql')).toContain(firstBreathSql().replace(FIRST_BREATH_ITEM.title, 'One minute to breathe'))
+    expect(read('_first_breath_title.sql')).toContain(
+      `update bestie.catalogue_items set title = '${FIRST_BREATH_ITEM.title}' where slug = 'firstbreath';`,
+    )
   })
 
   it('the memory store carries it in its catalogue', async () => {

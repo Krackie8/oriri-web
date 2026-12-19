@@ -1,4 +1,4 @@
-/** Her one minute with Bestie: a full-screen sheet with a slow circle to breathe with. The words are drafts for Ren. */
+/** Her one minute with Bestie: a full-screen sheet with a slow circle to breathe with. Words written 12-19. */
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { PillButton } from './kit';
@@ -51,7 +51,7 @@ function Minute({ still, onFinish, onSkip }: { still: boolean; onFinish: () => v
         Take one minute with me
       </h2>
       <p className="mt-2 max-w-[28ch] text-[16px] leading-relaxed text-wb-soft">
-        Breathe slowly, just here. Then we’ll look at your day.
+        Breathe with the circle. Then we’ll plan your day.
       </p>
       <div className="flex flex-1 flex-col items-center justify-center gap-8 py-8">
         <div

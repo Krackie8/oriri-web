@@ -67,10 +67,21 @@ export interface DropContext {
   slug: string
 }
 
+const dubaiClock = (at: Date) => new Date(at.getTime() + DUBAI_OFFSET_MS)
+
+/**
+ * The surprise badges (12-19): each can only use what a Completion tells us (Dubai time and day, Pillars, outdoors,
+ * new for her). Every Pillar has one, so any Member can find a few. Order is the order a hit picks from.
+ */
 export const SURPRISE_POOL: { key: string; eligible: (c: DropContext) => boolean }[] = [
-  { key: 'early_bird', eligible: (c) => new Date(c.completedAt.getTime() + DUBAI_OFFSET_MS).getUTCHours() < 8 },
-  { key: 'outside_today', eligible: (c) => c.outdoor && c.pillars.includes('move') },
-  { key: 'hidden_gem', eligible: (c) => c.newForYou },
+  { key: 'early_bird', eligible: (c) => dubaiClock(c.completedAt).getUTCHours() < 8 },
+  { key: 'golden_hour', eligible: (c) => [17, 18].includes(dubaiClock(c.completedAt).getUTCHours()) },
+  { key: 'weekend_you', eligible: (c) => [0, 6].includes(dubaiClock(c.completedAt).getUTCDay()) },
+  { key: 'fresh_air', eligible: (c) => c.outdoor && c.pillars.includes('move') },
+  { key: 'nourished', eligible: (c) => c.pillars.includes('meal') },
+  { key: 'quiet_mind', eligible: (c) => c.pillars.includes('mindset') },
+  { key: 'good_company', eligible: (c) => c.pillars.includes('meet_up') },
+  { key: 'new_to_you', eligible: (c) => c.newForYou },
 ]
 
 /**
@@ -93,23 +104,29 @@ export interface BadgeDef {
   hidden: boolean
 }
 
-// Names and lines are drafts until Ren approves them (release gate, Task 12).
+// Written 12-19 with the ux-copy and humanizer skills (Khairul: "Put them in now"); Ren may still change any of them.
+// A name says what the badge is for; the line says what she did. See the vault note 2026-12-19-game-words.
 export const BADGES: BadgeDef[] = [
-  { key: 'hello_bestie', name: 'Hello, Bestie', line: 'You took your first breath together.', kind: 'start', hidden: false }, // draft: Ren to approve
-  { key: 'thats_me', name: "That's me", line: 'You chose a picture to be you.', kind: 'start', hidden: false }, // draft: Ren to approve
-  { key: 'full_1', name: 'First Full day', line: 'A day of 30 minutes or more.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'full_7', name: '7 Full days', line: 'Seven Full days and counting.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'full_30', name: '30 Full days', line: 'Thirty Full days of showing up.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'full_100', name: '100 Full days', line: 'One hundred Full days. Remarkable.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'big_1', name: 'First Big day', line: 'A day of 90 minutes or more.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'big_7', name: '7 Big days', line: 'Seven Big days.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'big_30', name: '30 Big days', line: 'Thirty Big days. Wow.', kind: 'ladder', hidden: false }, // draft: Ren to approve
-  { key: 'hours_10', name: '10 hours with Bestie', line: 'Ten hours of looking after you.', kind: 'hours', hidden: true }, // draft: Ren to approve
-  { key: 'hours_25', name: '25 hours with Bestie', line: 'Twenty-five hours of looking after you.', kind: 'hours', hidden: true }, // draft: Ren to approve
-  { key: 'hours_50', name: '50 hours with Bestie', line: 'Fifty hours of looking after you.', kind: 'hours', hidden: true }, // draft: Ren to approve
-  { key: 'hours_100', name: '100 hours with Bestie', line: 'One hundred hours of looking after you.', kind: 'hours', hidden: true }, // draft: Ren to approve
-  { key: 'hours_250', name: '250 hours with Bestie', line: 'Two hundred and fifty hours of looking after you.', kind: 'hours', hidden: true }, // draft: Ren to approve
-  { key: 'early_bird', name: 'Early bird', line: 'You started before eight.', kind: 'surprise', hidden: true }, // draft: Ren to approve
-  { key: 'outside_today', name: 'Outside today', line: 'You took your Move outdoors.', kind: 'surprise', hidden: true }, // draft: Ren to approve
-  { key: 'hidden_gem', name: 'Hidden gem', line: 'You tried something new for you.', kind: 'surprise', hidden: true }, // draft: Ren to approve
+  { key: 'hello_bestie', name: 'Hello, Bestie', line: 'Your first quiet minute with Bestie.', kind: 'start', hidden: false },
+  { key: 'thats_me', name: "That's me", line: 'You put your photo on your card.', kind: 'start', hidden: false },
+  { key: 'full_1', name: 'First Full day', line: 'You gave yourself 30 minutes or more.', kind: 'ladder', hidden: false },
+  { key: 'full_7', name: '7 Full days', line: 'Seven days you made real time for you.', kind: 'ladder', hidden: false },
+  { key: 'full_30', name: '30 Full days', line: 'Thirty days of real time for you.', kind: 'ladder', hidden: false },
+  { key: 'full_100', name: '100 Full days', line: 'A hundred days you put yourself first.', kind: 'ladder', hidden: false },
+  { key: 'big_1', name: 'First Big day', line: 'An hour and a half, all for you.', kind: 'ladder', hidden: false },
+  { key: 'big_7', name: '7 Big days', line: 'Seven days with an hour and a half for you.', kind: 'ladder', hidden: false },
+  { key: 'big_30', name: '30 Big days', line: "Thirty Big days. It's a habit now.", kind: 'ladder', hidden: false },
+  { key: 'hours_10', name: '10 hours with Bestie', line: 'Ten hours, all spent on you.', kind: 'hours', hidden: true },
+  { key: 'hours_25', name: '25 hours with Bestie', line: "That's more than a whole day of you.", kind: 'hours', hidden: true },
+  { key: 'hours_50', name: '50 hours with Bestie', line: "That's more than two whole days of you.", kind: 'hours', hidden: true },
+  { key: 'hours_100', name: '100 hours with Bestie', line: "That's more than four whole days of you.", kind: 'hours', hidden: true },
+  { key: 'hours_250', name: '250 hours with Bestie', line: "That's more than ten whole days of you.", kind: 'hours', hidden: true },
+  { key: 'early_bird', name: 'Early bird', line: 'You were up and at it before eight.', kind: 'surprise', hidden: true },
+  { key: 'golden_hour', name: 'Golden hour', line: 'You did it as the sun went down.', kind: 'surprise', hidden: true },
+  { key: 'weekend_you', name: 'Weekend well spent', line: 'You kept some of your weekend for you.', kind: 'surprise', hidden: true },
+  { key: 'fresh_air', name: 'Fresh air', line: 'You took your Move outside.', kind: 'surprise', hidden: true },
+  { key: 'nourished', name: 'Nourished', line: 'You gave yourself a proper meal.', kind: 'surprise', hidden: true },
+  { key: 'quiet_mind', name: 'Quiet mind', line: 'You stopped, thought, and wrote it down.', kind: 'surprise', hidden: true },
+  { key: 'good_company', name: 'Good company', line: 'You made time for a friend.', kind: 'surprise', hidden: true },
+  { key: 'new_to_you', name: 'New to you', line: 'You tried something for the first time.', kind: 'surprise', hidden: true },
 ]

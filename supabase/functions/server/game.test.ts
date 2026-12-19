@@ -6,7 +6,7 @@ import {
 import type { ClosedDay } from './bestie'
 
 const ctx = (over: Partial<DropContext> = {}): DropContext => ({
-  completedAt: new Date('2026-12-18T10:00:00+04:00'), pillars: ['mindset'], outdoor: false, newForYou: false,
+  completedAt: new Date('2026-12-18T10:00:00+04:00'), pillars: [], outdoor: false, newForYou: false,
   earnsPoints: true, slug: 'walk', ...over,
 })
 const days = (grades: ClosedDay['grade'][]): ClosedDay[] => grades.map((grade, i) => ({ day: `2026-12-${String(i + 1).padStart(2, '0')}`, grade }))
@@ -89,14 +89,14 @@ describe('rollDrop', () => {
     expect(rollDrop(ctx({ newForYou: true }), new Set(), () => 0.99)).toBeNull()
   })
   it('is null when every eligible badge is earned', () => {
-    expect(rollDrop(ctx({ newForYou: true }), new Set(['hidden_gem']), hit)).toBeNull()
+    expect(rollDrop(ctx({ newForYou: true }), new Set(['new_to_you']), hit)).toBeNull()
   })
   it('is null when nothing is eligible', () => {
     expect(rollDrop(ctx(), new Set(), hit)).toBeNull()
   })
   it('drops an eligible unearned badge on a hit', () => {
-    expect(rollDrop(ctx({ newForYou: true }), new Set(), hit)).toBe('hidden_gem')
-    expect(rollDrop(ctx({ newForYou: true, outdoor: true, pillars: ['move'] }), new Set(['outside_today']), hit)).toBe('hidden_gem')
+    expect(rollDrop(ctx({ newForYou: true }), new Set(), hit)).toBe('new_to_you')
+    expect(rollDrop(ctx({ newForYou: true, outdoor: true, pillars: ['move'] }), new Set(['fresh_air']), hit)).toBe('new_to_you')
   })
   it('judges early_bird by the Dubai hour', () => {
     expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T07:59:00+04:00') }), new Set(), hit)).toBe('early_bird')
@@ -104,10 +104,28 @@ describe('rollDrop', () => {
     // 03:00Z is 07:00 in Dubai
     expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T03:00:00Z') }), new Set(), hit)).toBe('early_bird')
   })
-  it('needs an outdoor Move for outside_today', () => {
-    expect(rollDrop(ctx({ outdoor: true, pillars: ['move'] }), new Set(), hit)).toBe('outside_today')
-    expect(rollDrop(ctx({ outdoor: true, pillars: ['meal'] }), new Set(), hit)).toBeNull()
+  it('needs an outdoor Move for fresh_air', () => {
+    expect(rollDrop(ctx({ outdoor: true, pillars: ['move'] }), new Set(), hit)).toBe('fresh_air')
     expect(rollDrop(ctx({ outdoor: false, pillars: ['move'] }), new Set(), hit)).toBeNull()
+  })
+  it('judges golden_hour from 17:00 to 18:59 Dubai', () => {
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T16:59:00+04:00') }), new Set(), hit)).toBeNull()
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T17:00:00+04:00') }), new Set(), hit)).toBe('golden_hour')
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T18:59:00+04:00') }), new Set(), hit)).toBe('golden_hour')
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T19:00:00+04:00') }), new Set(), hit)).toBeNull()
+  })
+  it('judges weekend_you by the Dubai day: Saturday and Sunday', () => {
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-19T10:00:00+04:00') }), new Set(), hit)).toBe('weekend_you')
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-20T10:00:00+04:00') }), new Set(), hit)).toBe('weekend_you')
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-21T10:00:00+04:00') }), new Set(), hit)).toBeNull()
+    // 21:00Z on Friday is 01:00 on Saturday in Dubai
+    expect(rollDrop(ctx({ completedAt: new Date('2026-12-18T21:00:00Z') }), new Set(['early_bird']), hit)).toBe('weekend_you')
+  })
+  it('gives every Pillar its own surprise', () => {
+    expect(rollDrop(ctx({ pillars: ['meal'] }), new Set(), hit)).toBe('nourished')
+    expect(rollDrop(ctx({ pillars: ['mindset'] }), new Set(), hit)).toBe('quiet_mind')
+    expect(rollDrop(ctx({ pillars: ['meet_up'] }), new Set(), hit)).toBe('good_company')
+    expect(rollDrop(ctx({ outdoor: true, pillars: ['move'] }), new Set(), hit)).toBe('fresh_air')
   })
 })
 
@@ -126,8 +144,24 @@ describe('badge catalogue', () => {
   it('hides hours and surprise badges only', () => {
     for (const b of BADGES) expect(b.hidden, b.key).toBe(b.kind === 'hours' || b.kind === 'surprise')
   })
-  it('drafts three surprises', () => {
-    expect(SURPRISE_POOL.map((p) => p.key)).toEqual(['early_bird', 'outside_today', 'hidden_gem'])
+  it('has eight surprises, one for every Pillar among them', () => {
+    expect(SURPRISE_POOL.map((p) => p.key)).toEqual([
+      'early_bird', 'golden_hour', 'weekend_you', 'fresh_air', 'nourished', 'quiet_mind', 'good_company', 'new_to_you',
+    ])
     for (const b of BADGES) expect(b.name.length && b.line.length).toBeGreaterThan(0)
+  })
+})
+
+describe('badge words (12-19)', () => {
+  const byKey = Object.fromEntries(BADGES.map((b) => [b.key, b]))
+  it('the starting badges', () => {
+    expect(byKey.hello_bestie).toMatchObject({ name: 'Hello, Bestie', line: 'Your first quiet minute with Bestie.' })
+    expect(byKey.thats_me).toMatchObject({ name: "That's me", line: 'You put your photo on your card.' })
+  })
+  it('turn the hours into whole days', () => {
+    expect(byKey.hours_100.line).toBe("That's more than four whole days of you.")
+  })
+  it('no line uses a dash or a hype word', () => {
+    for (const b of BADGES) expect(`${b.name} ${b.line}`, b.key).not.toMatch(/[—–]|remarkable|wow|journey/i)
   })
 })

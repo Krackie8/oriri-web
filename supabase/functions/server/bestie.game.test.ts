@@ -55,7 +55,7 @@ describe('settleGame after a Completion', () => {
     expect(last.game.ring).toEqual({ closed: true, grade: 'full' })
     expect(last.plan.ring).toEqual({ closed: true, grade: 'full' })
     expect(last.game.newBadges).toEqual([
-      { key: 'full_1', name: 'First Full day', line: 'A day of 30 minutes or more.', earnedAt: plus(t, 60).toISOString() },
+      { key: 'full_1', name: 'First Full day', line: 'You gave yourself 30 minutes or more.', earnedAt: plus(t, 60).toISOString() },
     ])
     expect(await store.closedDays('m1')).toEqual([{ day: '2026-12-22', grade: 'full' }])
     expect(await liveKeys(store)).toEqual(['full_1'])

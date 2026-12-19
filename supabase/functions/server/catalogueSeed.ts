@@ -136,7 +136,7 @@ export const quickSeedSql = (): string => insertSql(QUICK_SEED)
  */
 export const FIRST_BREATH_SLUG = 'firstbreath'
 export const FIRST_BREATH_ITEM: SeedItem = item(
-  FIRST_BREATH_SLUG, 'One minute to breathe', ['mindset'], 'mindset', 0, 1, ALL, ['recharge', 'unwind', 'focus'], { light: true },
+  FIRST_BREATH_SLUG, 'One minute with Bestie', ['mindset'], 'mindset', 0, 1, ALL, ['recharge', 'unwind', 'focus'], { light: true },
 )
 
 /** The insert the daily-game migration runs for the first-breath item. */

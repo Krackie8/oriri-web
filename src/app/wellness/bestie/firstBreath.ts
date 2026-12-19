@@ -1,6 +1,6 @@
 /**
  * Her one minute with Bestie on day one: when it is offered, the breathing it follows, and the slice it
- * adds to a visitor's plan. The words are drafts until Ren approves them.
+ * adds to a visitor's plan. Words written 12-19 (vault: 2026-12-19-game-words).
  */
 import type { PlanItem } from './engine';
 import type { CompleteOutcome, GameProgress, Result } from '../functionClient';
@@ -39,7 +39,7 @@ export function withFirstBreath(items: PlanItem[], doneToday: boolean): PlanItem
       label: FIRST_BREATH_TITLE,
       title: FIRST_BREATH_TITLE,
       venue: 'Wherever you are',
-      reason: 'A minute of slow breathing to begin.',
+      reason: 'One slow minute to start your day.',
       cost: 0,
       priceLabel: 'Free',
       minutes: 0,

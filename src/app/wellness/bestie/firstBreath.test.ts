@@ -40,7 +40,7 @@ describe('withFirstBreath', () => {
     expect(out).toHaveLength(2)
     expect(out[1]).toEqual({
       id: 'firstbreath', pillar: 'mindset', label: 'One minute with Bestie', title: 'One minute with Bestie',
-      venue: expect.any(String), reason: expect.any(String), cost: 0, priceLabel: 'Free', minutes: 0, links: [],
+      venue: 'Wherever you are', reason: 'One slow minute to start your day.', cost: 0, priceLabel: 'Free', minutes: 0, links: [],
     })
     expect(out.reduce((t, i) => t + i.minutes, 0)).toBe(20)
   })

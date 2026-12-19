@@ -76,7 +76,7 @@ describe('finishing the minute', () => {
     expect(r.plan.suggestions).toHaveLength(before + 1)
     const slice = r.plan.suggestions.find((s) => s.slug === 'firstbreath')!
     expect(slice.done).not.toBeNull()
-    expect(slice.why).toBe('One minute with Bestie')
+    expect(slice.why).toBe('One slow minute to start your day.')
     expect(r.game.newBadges.map((b) => b.key)).toEqual(['hello_bestie'])
     expect(r.progress.levelUps).toEqual([])
     expect(store.points).toEqual([])

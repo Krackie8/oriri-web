@@ -1104,7 +1104,7 @@ export async function firstBreathDone(
   if (!stored || !item || stored.suggestions.some((s) => s.catalogue_item_id === item.id)) return { outcome: 'notFound' }
   const added = await store.appendSuggestion(member.id, stored.plan.id, {
     catalogue_item_id: item.id, pillar: 'mindset', is_light: true, is_new_for_you: false,
-    reason: 'One minute with Bestie', engine_version: BESTIE_ENGINE_VERSION,
+    reason: 'One slow minute to start your day.', engine_version: BESTIE_ENGINE_VERSION,
   })
   if (!added) return { outcome: 'notFound' }
   const completionId = await store.recordCompletion({
