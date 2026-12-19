@@ -261,6 +261,22 @@ describe('the daily game (step 1)', () => {
     })
   })
 
+  describe('first name', () => {
+    it('setName: puts the name; returns the tidied name, or null once removed', async () => {
+      const a = client({ 'PUT /bestie/me/name': reply(200, { success: true, firstName: 'Sara' }) })
+      expect(await a.fc.bestie.setName(' Sara ')).toEqual({ ok: true, data: { outcome: 'saved', firstName: 'Sara' } })
+      expect(a.fake.calls[0]).toMatchObject({ method: 'PUT', path: '/bestie/me/name', body: { name: ' Sara ' } })
+      expect(await client({ 'PUT /bestie/me/name': reply(200, { success: true, firstName: null }) }).fc.bestie.setName(''))
+        .toEqual({ ok: true, data: { outcome: 'saved', firstName: null } })
+    })
+    it('setName: a refused name brings back its message; not Joined and signed out are outcomes', async () => {
+      expect(await client({ 'PUT /bestie/me/name': reply(400, { success: false, reason: 'notAName', error: 'Please use letters only.' }) }).fc.bestie.setName('@sara'))
+        .toEqual({ ok: true, data: { outcome: 'refused', message: 'Please use letters only.' } })
+      expect(await client({ 'PUT /bestie/me/name': reply(409, {}) }).fc.bestie.setName('Sara')).toEqual({ ok: true, data: { outcome: 'notJoined' } })
+      expect(await client({ 'PUT /bestie/me/name': reply(401, {}) }).fc.bestie.setName('Sara')).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+    })
+  })
+
   describe('profile picture', () => {
     const jpeg = new Blob([new Uint8Array([0xff, 0xd8])], { type: 'image/jpeg' })
     it('setProfilePhoto: sends the blob; returns photoUrl and newBadges', async () => {

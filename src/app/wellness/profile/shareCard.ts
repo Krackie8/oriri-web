@@ -69,11 +69,11 @@ export async function statusImage(statusName: string, levels: PillarNumbers): Pr
 }
 
 /** Opens the phone's share sheet with the image and `text` (which carries the join link), or downloads the image. */
-export async function shareOrSave(blob: Blob, text: string): Promise<'shared' | 'saved' | 'cancelled'> {
-  const file = new File([blob], 'oriri-status.png', { type: 'image/png' });
+export async function shareOrSave(blob: Blob, text: string, name = 'oriri-status.png', title = 'My Oriri Status'): Promise<'shared' | 'saved' | 'cancelled'> {
+  const file = new File([blob], name, { type: 'image/png' });
   if (shareMethod(navigator as never) === 'share') {
     try {
-      await navigator.share({ files: [file], title: 'My Oriri Status', text });
+      await navigator.share({ files: [file], title, text });
       return 'shared';
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return 'cancelled';
@@ -82,10 +82,114 @@ export async function shareOrSave(blob: Blob, text: string): Promise<'shared' | 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'oriri-status.png';
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return 'saved';
+}
+
+/** Loads a picture for the canvas; null when it cannot be drawn (no link, an error, or no CORS). */
+function loadImage(src: string | null): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/**
+ * The share image of her Profile card (12-19), 1080 × 1350: her picture (or the warm ground) melting into plum,
+ * her name or Status, "Blooming in …", Streak days, Badges and Full days, and the way to Bestie. No Level numbers.
+ * Drawn on her phone; nothing is uploaded.
+ */
+export async function profileCardImage(v: {
+  photoUrl: string | null;
+  title: string;
+  status: string | null;
+  blooming: string;
+  stats: { n: number; label: string }[];
+}): Promise<Blob | null> {
+  const W = 1080;
+  const H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  const photo = await loadImage(v.photoUrl);
+  if (photo) {
+    // Cover: fill the frame, cut evenly from the long side.
+    const s = Math.max(W / photo.width, H / photo.height);
+    const w = photo.width * s;
+    const h = photo.height * s;
+    g.drawImage(photo, (W - w) / 2, (H - h) / 2, w, h);
+  } else {
+    const ground = g.createRadialGradient(W * 0.3, H * 0.1, 0, W * 0.3, H * 0.1, H * 1.1);
+    ground.addColorStop(0, '#E9D9C2');
+    ground.addColorStop(0.38, '#C9A27E');
+    ground.addColorStop(1, PALETTE.brown);
+    g.fillStyle = ground;
+    g.fillRect(0, 0, W, H);
+  }
+  const glow = g.createLinearGradient(0, H * 0.28, 0, H);
+  glow.addColorStop(0, 'rgba(78,45,27,0)');
+  glow.addColorStop(0.45, 'rgba(78,45,27,0.72)');
+  glow.addColorStop(1, '#4E2D1B');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, W, H);
+
+  const x = 80;
+  g.textAlign = 'left';
+  g.fillStyle = 'rgba(255,255,255,0.8)';
+  g.font = '500 30px Figtree, system-ui, sans-serif';
+  g.fillText('WELLNESS BESTIE', x, 760);
+  g.fillStyle = '#FFFFFF';
+  g.font = '400 112px Georgia, "Times New Roman", serif';
+  g.fillText(v.title, x, 880, W - 2 * x);
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.font = '400 42px Figtree, system-ui, sans-serif';
+  g.fillText(v.status ? `${v.status} · Blooming in ${v.blooming}` : `Blooming in ${v.blooming}`, x, 950, W - 2 * x);
+
+  const gap = 24;
+  const cw = (W - 2 * x - 2 * gap) / 3;
+  v.stats.forEach((st, i) => {
+    const cx = x + i * (cw + gap);
+    roundRect(g, cx, 1010, cw, 150, 32);
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
+    g.lineWidth = 2;
+    g.stroke();
+    g.fillStyle = '#FFFFFF';
+    g.font = '400 64px Georgia, "Times New Roman", serif';
+    g.fillText(String(st.n), cx + 32, 1090);
+    g.fillStyle = 'rgba(255,255,255,0.8)';
+    g.font = '400 30px Figtree, system-ui, sans-serif';
+    g.fillText(st.label, cx + 32, 1136);
+  });
+  // Some apps drop the text sent with an image, so the image carries the way in too.
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.font = '500 34px Figtree, system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.fillText('Try Bestie free · oriri.me/bestie', W / 2, H - 70);
+  try {
+    return await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
+  } catch {
+    return null; // a picture without CORS taints the canvas; the caller says it could not make the image
+  }
 }

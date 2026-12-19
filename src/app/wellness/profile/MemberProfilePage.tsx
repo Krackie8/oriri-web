@@ -1,6 +1,7 @@
 /**
- * /profile (#73). A Member sees her Profile: the spider chart of her Levels (now, over 30 days ago), her
- * Status and its moments. Private to her (DEC-003): only what she shares herself leaves the page.
+ * /profile (#73, redesigned 12-19). A Member sees her Profile card (photo, name or Status, "Blooming in", her
+ * numbers and badges, Share), her badges, the spider chart of her Levels (now, over 30 days ago), her Showcase,
+ * her Status over time and her settings. Private to her (DEC-003): only what she shares herself leaves the page.
  * Anyone else sees the sign-in page.
  */
 import React, { useEffect, useState } from 'react';
@@ -8,22 +9,23 @@ import { functionClient, type InviteView, type Profile } from '../functionClient
 import type { Result } from '../functionClient/types';
 import type { ProfileOutcome } from '../functionClient';
 import GuestProfilePage from '../pages/GuestProfilePage';
-import { Card, Eyebrow, LoadingScreen, Meter, PillButton, PillLink, PillarIcon, Screen } from '../bestie/kit';
+import { Card, LoadingScreen, PillButton, PillLink, PillarIcon, Screen } from '../bestie/kit';
 import { supabase } from '../../utils/supabase/client';
 import { signOutThisDevice } from './signOut';
 import { SpiderChart } from './SpiderChart';
-import { ShareStatus } from './ShareStatus';
 import { CHART_AXES, PILLAR_LABEL, levelBarPct, profileScreen, toNextLine } from './progressView';
 import { planLink } from './planLink';
-import { Flame } from 'lucide-react';
-import { streakLine } from '../bestie/morningView';
 import { YourChoices } from './Choices';
 import { ReminderSwitch } from '../reminders/Reminders';
 import { InstallCard } from '../reminders/InstallCard';
 import { Invite } from './Invite';
-import { ProfilePhoto } from './ProfilePhoto';
+import { useProfilePhoto } from './ProfilePhoto';
 import { Badges } from './Badges';
 import { withNewBadges } from './badgesView';
+import { ProfileCard } from './ProfileCard';
+import { EditProfileSheet } from './EditProfileSheet';
+import { Showcase } from './Showcase';
+import { bloomingPillar, cardHeadline, cardStats } from './profileCardView';
 
 export default function ProfilePage() {
   const [r, setR] = useState<Result<ProfileOutcome> | null>(null);
@@ -54,6 +56,9 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
   const [plan, setPlan] = useState(() => planLink(null));
   // Badges earned here (That's me, from the photo) join the shelf without a reload.
   const [badges, setBadges] = useState(() => p.badges ?? []);
+  const [firstName, setFirstName] = useState(p.firstName ?? null);
+  const [editing, setEditing] = useState(false);
+  const photo = useProfilePhoto(p.photoUrl, (b) => setBadges((s) => withNewBadges(s, b)));
   useEffect(() => {
     let live = true;
     functionClient.bestie.today().then((x) => live && setPlan(planLink(x)));
@@ -68,66 +73,83 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
       live = false;
     };
   }, []);
+  const head = cardHeadline(firstName, p.status.name);
   return (
     <Screen className="pb-16">
-      <div className="pt-24">
-        <Eyebrow>Your Profile</Eyebrow>
-        <div className="mt-3 flex items-start justify-between gap-4">
-          <h1 className="text-[30px] font-normal leading-[1.1] text-wb-ink">{p.status.name}</h1>
-          <ProfilePhoto initial={p.photoUrl} className="shrink-0" onBadges={(b) => setBadges((s) => withNewBadges(s, b))} />
-        </div>
-        <p className="mt-4 text-[16px] leading-relaxed text-wb-soft">
-          Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
-        </p>
-        {p.streak && (
-          <p className="mt-3 flex items-center gap-2 text-[16px] text-wb-ink">
-            <Flame className="h-4 w-4 text-wb-plum" strokeWidth={1.6} aria-hidden />
-            {streakLine(p.streak)}
+      <div className="pt-20">
+        <ProfileCard
+          photoUrl={photo.url}
+          title={head.title}
+          status={head.status}
+          blooming={bloomingPillar(p.levels, p.levels30)}
+          stats={cardStats({ streak: p.streak?.count, badges: badges.length, fullDays: p.fullDays })}
+          badges={badges}
+          inviteCode={invite?.code}
+          onEdit={() => setEditing(true)}
+          onAddPhoto={photo.pick}
+        />
+        {photo.note && !editing && (
+          <p role="alert" className="mt-2 text-[14px] text-wb-soft">
+            {photo.note}
           </p>
         )}
-        <PillLink to={plan.to} className="mt-6 w-full" arrow>
+        <PillLink to={plan.to} className="mt-4 w-full" arrow>
           {plan.label}
         </PillLink>
       </div>
 
-      <Badges badges={badges} className="mt-6" />
+      <Badges badges={badges} className="mt-8" />
 
-      <Card className="mt-6 p-4">
-        <SpiderChart levels={p.levels} levels30={p.levels30} className="mx-auto block w-full max-w-[320px]" />
-        <div className="mt-2 flex items-center justify-center gap-5 text-[14px] text-wb-taupe">
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-3 w-3 rounded-sm border border-wb-sage bg-[rgba(139,156,122,.45)]" /> Now
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block w-4 border-t border-dashed border-wb-ink" /> 30 days ago
-          </span>
-        </div>
-      </Card>
+      <section className="mt-8" aria-labelledby="wb-levels">
+        <h2 id="wb-levels" className="text-[22px] text-wb-ink">
+          Your Levels
+        </h2>
+        <Card className="mt-3 p-4">
+          <SpiderChart levels={p.levels} levels30={p.levels30} className="mx-auto block w-full max-w-[250px]" />
+          <div className="mt-2 flex items-center justify-center gap-5 text-[13px] text-wb-taupe">
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full bg-wb-plum" /> Now
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden className="inline-block w-4 border-t-[1.5px] border-dashed border-wb-gold" /> 30 days ago
+            </span>
+          </div>
+          <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-wb-sand pt-4">
+            {CHART_AXES.map((pillar) => (
+              <li key={pillar}>
+                <p className="flex items-center gap-1.5 text-[13px] text-wb-taupe">
+                  <PillarIcon pillar={pillar === 'meet_up' ? 'meetup' : pillar} className="h-4 w-4 text-wb-plum" />
+                  {PILLAR_LABEL[pillar]}
+                </p>
+                <p className="mt-0.5 text-[20px] text-wb-ink" style={{ fontFamily: 'var(--font-wb-serif)' }}>
+                  Level {p.levels[pillar]}
+                </p>
+                <div aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-wb-stone">
+                  <span
+                    className="wb-meter block h-full rounded-full bg-wb-plum"
+                    style={{ '--at': `${levelBarPct(p.points[pillar], p.nextAt[pillar]) - 100}%` } as React.CSSProperties}
+                  />
+                </div>
+                <p className="mt-1 text-[12px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <p className="mt-3 text-[14px] leading-relaxed text-wb-taupe">
+          Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
+        </p>
+      </section>
 
-      <ul className="mt-6 space-y-2">
-        {CHART_AXES.map((pillar) => (
-          <Card as="li" key={pillar} className="px-4 py-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2.5 text-[16px] text-wb-ink">
-                <PillarIcon pillar={pillar === 'meet_up' ? 'meetup' : pillar} className="h-5 w-5 text-wb-plum" />
-                {PILLAR_LABEL[pillar]} · Level {p.levels[pillar]}
-              </span>
-              <span className="text-[14px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</span>
-            </div>
-            <Meter pct={levelBarPct(p.points[pillar], p.nextAt[pillar])} className="mt-2.5 h-1" />
-          </Card>
-        ))}
-      </ul>
+      <Showcase className="mt-8" />
 
-      <ShareStatus name={p.status.name} levels={p.levels} code={invite?.code} className="mt-6" />
       {invite && <Invite invite={invite} onChange={setInvite} className="mt-8" />}
 
       {p.moments.length > 0 && (
         <section className="mt-8" aria-labelledby="wb-moments">
           <h2 id="wb-moments" className="text-[22px] text-wb-ink">
-            Your moments
+            Your Status over time
           </h2>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-2">
             {p.moments.map((m) => (
               <li key={m.at + m.shape + m.tier} className="flex justify-between border-b border-wb-sand py-2.5 text-[15px] text-wb-soft">
                 <span>{m.name}</span>
@@ -138,13 +160,21 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
         </section>
       )}
 
-      <p className="mt-8 text-[14px] leading-relaxed text-wb-taupe">
-        Your Levels and Status are private. Other Members only ever see your Met at Oriri badge.
-      </p>
-      <YourChoices className="mt-10" />
-      <InstallCard className="mt-2" />
-      <ReminderSwitch className="mt-2" />
-      <SignOut onSignedOut={onSignedOut} />
+      <section className="mt-10" aria-labelledby="wb-settings">
+        <h2 id="wb-settings" className="text-[22px] text-wb-ink">
+          Settings
+        </h2>
+        <p className="mt-2 text-[14px] leading-relaxed text-wb-taupe">
+          Only you can see this page. Your card goes only where you share it, and it never shows your Levels.
+        </p>
+        <YourChoices className="mt-6" />
+        <InstallCard className="mt-2" />
+        <ReminderSwitch className="mt-2" />
+        <SignOut onSignedOut={onSignedOut} />
+      </section>
+
+      {photo.parts}
+      {editing && <EditProfileSheet name={firstName} photo={photo} onName={setFirstName} onClose={() => setEditing(false)} />}
     </Screen>
   );
 }

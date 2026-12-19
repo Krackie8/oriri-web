@@ -90,9 +90,9 @@ export function YourChoices({ className }: { className?: string }) {
   ];
   return (
     <section className={className} aria-labelledby="wb-choices">
-      <h2 id="wb-choices" className="text-[22px] text-wb-ink">
-        Your choices
-      </h2>
+      <h3 id="wb-choices" className="text-[17px] text-wb-ink">
+        Privacy and permissions
+      </h3>
       <ul className="mt-3 space-y-2">
         {rows.map((r) => (
           <Card as="li" key={r.choice} className="flex items-center justify-between gap-4 px-4 py-3.5">

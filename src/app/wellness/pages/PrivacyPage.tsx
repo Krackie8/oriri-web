@@ -39,6 +39,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           finish a whole Day plan. Nothing is sent unless you say yes. You can switch it off any time in your Profile.
         </p>
         <p>
+          <strong className="font-medium text-wb-ink">Your Profile card</strong> can show a photo of you and the first name you want Bestie to
+          call you. Both are optional, only you can see them, and you can change or remove them any time in your Profile. We keep your photo
+          in private storage with its location and camera details removed. When you share your card, your phone makes the picture and you choose
+          where it goes; we do not post it anywhere.
+        </p>
+        <p>
           <strong className="font-medium text-wb-ink">If a friend invited you</strong>, we keep a note that she did, so she can see how many friends
           have joined through her link. She only ever sees a number, never your name. If either of you deletes your account, the note goes too.
         </p>

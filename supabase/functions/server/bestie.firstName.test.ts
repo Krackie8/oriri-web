@@ -76,3 +76,16 @@ describe('setFirstName', () => {
     expect(await setFirstName(setup().store, { id: 'nobody' }, 'Sara')).toEqual({ outcome: 'notJoined' })
   })
 })
+
+describe('the Profile counts her Full days', () => {
+  it('Full and Big closed days count, Light ones do not', async () => {
+    const s = setup()
+    await s.store.upsertClosedDay('m1', '2026-12-19', 'light', NOW)
+    await s.store.upsertClosedDay('m1', '2026-12-20', 'full', NOW)
+    await s.store.upsertClosedDay('m1', '2026-12-21', 'big', NOW)
+    await s.store.upsertClosedDay('m2', '2026-12-21', 'big', NOW)
+    const r = await profile(s.store, s.photos, MEMBER, NOW)
+    if (r.outcome !== 'profile') throw new Error(r.outcome)
+    expect(r.profile.fullDays).toBe(2)
+  })
+})

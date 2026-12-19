@@ -65,5 +65,11 @@ export const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 
 export const shareLink = (code?: string) =>
   `https://www.oriri.me/bestie?utm_source=status_share&utm_medium=share&utm_campaign=status${code ? `&ref=${code}` : ''}`
 
+/** The link and words sent with her Profile card (12-19), tagged apart from the Status share. */
+export const cardShareLink = (code?: string) =>
+  `https://www.oriri.me/bestie?utm_source=profile_card&utm_medium=share&utm_campaign=profile${code ? `&ref=${code}` : ''}`
+export const cardShareText = (statusName: string, code?: string) =>
+  `I’m ${withArticle(statusName)} on Oriri. Bestie plans my day around my energy, time and budget. Try it free: ${cardShareLink(code)}`
+
 export const shareText = (statusName: string, code?: string) =>
   `I’m now ${withArticle(statusName)} on Oriri. Bestie plans my day around my energy, time and budget. Try it free: ${shareLink(code)}`

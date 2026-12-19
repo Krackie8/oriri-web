@@ -1,19 +1,14 @@
-/** Her profile picture, beside her Status: add, change or remove. The first one earns a "That's me" moment. */
+/**
+ * Her profile picture: choose, change or remove it. The card and the edit sheet share this hook. The first picture
+ * earns a "That's me" moment, played here.
+ */
 import { useRef, useState } from 'react';
-import { User } from 'lucide-react';
 import { functionClient, type BadgeView } from '../functionClient';
 import { toCleanSquareJpeg } from '../bestie/photo';
 import { momentsFrom, type Moment } from '../bestie/momentQueue';
 import { GameMoment } from '../bestie/GameMoment';
 
-const link = 'text-[14px] text-wb-plum underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum disabled:opacity-50';
-
-export function ProfilePhoto({ initial, className, onBadges }: {
-  initial?: string | null;
-  className?: string;
-  /** Badges the upload earned, so the Profile's shelf shows them at once. */
-  onBadges?: (badges: BadgeView[]) => void;
-}) {
+export function useProfilePhoto(initial: string | null | undefined, onBadges?: (badges: BadgeView[]) => void) {
   const [url, setUrl] = useState<string | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -58,32 +53,13 @@ export function ProfilePhoto({ initial, className, onBadges }: {
     }
   };
 
-  return (
-    <div className={className}>
-      <div className="flex flex-col items-center gap-1.5">
-        {url ? (
-          <img src={url} alt="Your profile picture" className="h-16 w-16 rounded-full object-cover" />
-        ) : (
-          <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full border border-wb-sand bg-wb-stone text-wb-taupe">
-            <User className="h-7 w-7" strokeWidth={1.4} />
-          </span>
-        )}
-        <input ref={input} id="wb-photo-input" type="file" accept="image/*" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
-        <button type="button" disabled={busy} onClick={() => input.current?.click()} className={link}>
-          {busy ? 'Saving…' : url ? 'Change' : 'Add photo'}
-        </button>
-        {url && !busy && (
-          <button type="button" onClick={() => void remove()} className={link + ' !text-wb-soft'}>
-            Remove
-          </button>
-        )}
-      </div>
-      {note && (
-        <p role="alert" className="mt-2 text-[14px] text-wb-soft">
-          {note}
-        </p>
-      )}
+  /** The hidden file input and the badge moment: render once, anywhere on the page. */
+  const parts = (
+    <>
+      <input ref={input} id="wb-photo-input" type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void choose(e.target.files?.[0])} />
       {queue.length > 0 && <GameMoment key={round} queue={queue} onEmpty={() => setQueue([])} />}
-    </div>
+    </>
   );
+
+  return { url, busy, note, pick: () => input.current?.click(), remove, parts };
 }

@@ -115,6 +115,10 @@ export interface Profile {
   badges?: BadgeView[]
   /** A short-lived link to her profile picture, or null. */
   photoUrl?: string | null
+  /** What Bestie calls her, or null. Optional: a function from before 12-19 does not send it. */
+  firstName?: string | null
+  /** Days she closed her ring at Full or Big. Optional, like firstName. */
+  fullDays?: number
 }
 export type ProfileOutcome = { outcome: 'profile'; profile: Profile } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 
@@ -163,6 +167,14 @@ export type SuggestOutcome =
   | { outcome: 'thanks' }
   | { outcome: 'tooMany'; message: string }
   | { outcome: 'invalid'; message: string }
+  | { outcome: 'signedOut' }
+
+/** Her name on the Profile card: `saved` carries the tidied name (null when she removed it). */
+export type FirstNameOutcome =
+  | { outcome: 'saved'; firstName: string | null }
+  | { outcome: 'refused'; message: string }
+  | { outcome: 'gone' }
+  | { outcome: 'notJoined' }
   | { outcome: 'signedOut' }
 
 /** Her profile picture: `saved` carries its link and any badge it earned (That's me). */
@@ -275,6 +287,14 @@ export function createBestie(core: Core) {
       const r = await core.request<{ photoUrl?: string | null; newBadges?: BadgeView[] }>('POST', '/bestie/me/photo', { blob: jpeg })
       if (r.ok) return { ok: true, data: { outcome: 'saved', photoUrl: r.data.photoUrl ?? null, newBadges: r.data.newBadges ?? [] } }
       if (r.error.status === 413 || r.error.status === 415) return { ok: true, data: { outcome: 'refused', message: r.error.message } }
+      return changeError(r)
+    },
+
+    /** Sets, changes or (with '') removes what Bestie calls her. */
+    async setName(name: string): Promise<Result<FirstNameOutcome>> {
+      const r = await core.request<{ firstName?: string | null }>('PUT', '/bestie/me/name', { body: { name } })
+      if (r.ok) return { ok: true, data: { outcome: 'saved', firstName: r.data.firstName ?? null } }
+      if (r.error.status === 400) return { ok: true, data: { outcome: 'refused', message: r.error.message } }
       return changeError(r)
     },
 

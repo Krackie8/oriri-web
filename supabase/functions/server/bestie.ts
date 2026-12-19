@@ -369,6 +369,8 @@ export interface ProfileView {
   photoUrl: string | null
   /** What Bestie calls her, if she said: her first name or a nickname. Null until she adds one. */
   firstName: string | null
+  /** How many days she closed her ring at Full or Big (30 minutes or more). */
+  fullDays: number
 }
 /** Morning with Bestie (#74, DEC-013). */
 export interface MorningCard {
@@ -980,9 +982,9 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const cut = new Date(now.getTime() - PROFILE_LAYER_DAYS * DAY_MS).toISOString()
-  const [nowIn, thenIn, days, earned, photoUrl, firstName] = await Promise.all([
+  const [nowIn, thenIn, days, earned, photoUrl, firstName, closed] = await Promise.all([
     store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id),
-    store.badges(member.id), profilePhotoUrl(store, photos, member.id), store.firstName(member.id),
+    store.badges(member.id), profilePhotoUrl(store, photos, member.id), store.firstName(member.id), store.closedDays(member.id),
   ])
   const badges = [...earned]
     .sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))
@@ -1001,7 +1003,7 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
     profile: {
       levels, levels30: levelsFrom(thenIn.sums, floorOf(thenIn.recorded)), points: { ...emptySums(), ...nowIn.sums },
       nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)), badges, photoUrl,
-      firstName,
+      firstName, fullDays: closed.filter((d) => d.grade !== 'light').length,
     },
   }
 }
