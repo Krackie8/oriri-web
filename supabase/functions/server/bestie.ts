@@ -20,6 +20,8 @@
  *   come back only when nothing rested fits, the one she saw longest ago first; on a full day the quick items
  *   (DEC-049) stand in before a repeat. Nothing but a light
  *   version is suggested two days running, and nothing she completed today comes back today.
+ * - Feelings (DEC-068), with her Consent: what she loved comes up more, and a little of its kind with it; what is
+ *   "Not for me" stays out for 30 days.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
  *   recorded swapped; her pick and the ones she passed on point back to it.
  *
@@ -41,7 +43,7 @@ export type { Energy, Goal, Pillar }
 export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-8'
+export const BESTIE_ENGINE_VERSION = 'bestie-9'
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
@@ -51,6 +53,10 @@ const PILLAR_NAME: Record<Pillar, string> = { move: 'Move', meal: 'Meal', mindse
 export interface CatalogueItem extends SeedItem {
   id: string
 }
+
+/** How a Suggestion felt to her: the heart and the three faces (DEC-068). `skip` is "Not for me". */
+export type Feel = 'loved' | 'ok' | 'skip'
+export const FEELS: readonly Feel[] = ['loved', 'ok', 'skip']
 
 export type Outcome = 'shown' | 'accepted' | 'swapped' | 'skipped' | 'completed' | 'replaced' | 'not_picked'
 
@@ -84,6 +90,9 @@ export interface SuggestionRow {
   outcome: Outcome
   engine_version: string
   replaces_id: string | null
+  /** How it felt to her, once she says, and when. */
+  feel?: Feel | null
+  felt_at?: string | null
   /** When she was shown it (her Check-in, or the swap): the time gate starts here. */
   created_at: string
 }
@@ -96,7 +105,7 @@ export interface StoredPlan {
   completions: { id: string; suggestion_id: string; completed_at: string; reflection: string | null }[]
 }
 
-export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at'>
+export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at' | 'feel' | 'felt_at'>
 
 export interface NewPlan {
   memberId: string
@@ -122,6 +131,9 @@ export interface HistoryRow {
   pillar: Pillar
   outcome: Outcome
   plan_date: string
+  /** How it felt to her, if she said, and when she last said so (DEC-068). */
+  feel?: Feel | null
+  felt_at?: string | null
 }
 
 export type ProofKind = 'tick' | 'reflection' | 'reach_out'
@@ -202,6 +214,11 @@ export interface BestieStore {
   everShown(memberId: string): Promise<string[]>
   /** Moves her Suggestion from one of `from` to `to`; false when it is not hers or not in `from`. */
   setOutcome(memberId: string, suggestionId: string, from: Outcome[], to: Outcome, at: string): Promise<boolean>
+  /**
+   * Saves (or, with null, clears) how her Suggestion felt; false when it is not hers. One from a plan she has
+   * since replaced counts too: what she thought of the activity is still true.
+   */
+  setFeel(memberId: string, suggestionId: string, feel: Feel | null, at: string): Promise<boolean>
   /**
    * In one transaction: mark the old Suggestion swapped (only if still shown or accepted), then record
    * her pick as shown and the ones she passed on as not_picked, all pointing to it. Null if it was no longer open.
@@ -312,6 +329,8 @@ export interface SuggestionView {
   energyFit: Energy[]
   why: string
   newForYou: boolean
+  /** How it felt to her, or null. */
+  feel: Feel | null
   /** When the time gate opens: she can complete it from then on. */
   readyAt: string
   /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
@@ -386,6 +405,8 @@ export interface MorningCard {
   day: number
 }
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' }
+/** `learns`: whether Bestie may learn from it, which needs her personalisation Consent. */
+export type FeelOutcome = { outcome: 'saved'; learns: boolean } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'invalid' }
 export type ProfileOutcome = { outcome: 'profile'; profile: ProfileView } | { outcome: 'notJoined' }
 export type CompleteOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress }
@@ -463,6 +484,34 @@ export function personalWeight(rows: HistoryRow[], itemId: string, today: string
   return w
 }
 
+const FEEL_MAX = 2
+/** What she loved lifts others of the same kind too, a little: "plan more like this". */
+const KIN_LIFT = 0.5
+const KIN_MAX = 1
+
+/** How much what she loved lifts an item today (DEC-068), fading over 30 days: the item itself, and a little its kind. */
+export function lovedLift(rows: HistoryRow[], item: { id: string; kind: string }, kindOf: (id: string) => string | undefined, today: string): number {
+  let own = 0, kin = 0
+  for (const r of rows) {
+    if (r.feel !== 'loved') continue
+    const fade = Math.max(0, 1 - (dayNumber(today) - dayNumber(r.plan_date)) / FADE_DAYS)
+    if (r.catalogue_item_id === item.id) own += FEEL_MAX * fade
+    else if (kindOf(r.catalogue_item_id) === item.kind) kin += KIN_LIFT * fade
+  }
+  return Math.min(FEEL_MAX, own) + Math.min(KIN_MAX, kin)
+}
+
+/** The items whose latest word from her is "Not for me" (DEC-068). Her history reaches back 30 days, so it lasts that long. */
+export function notForHer(rows: HistoryRow[]): Set<string> {
+  const latest = new Map<string, HistoryRow>()
+  const said = (r: HistoryRow) => r.felt_at ?? r.plan_date
+  for (const r of rows) {
+    const last = latest.get(r.catalogue_item_id)
+    if (r.feel && (!last || said(r) > said(last))) latest.set(r.catalogue_item_id, r)
+  }
+  return new Set([...latest.values()].filter((r) => r.feel === 'skip').map((r) => r.catalogue_item_id))
+}
+
 /* ── Rest (DEC-054) ─────────────────────────────────────────────────────── */
 const REST_DONE_DAYS = 7
 const REST_SHOWN_DAYS = 7
@@ -526,10 +575,12 @@ interface Ctx {
   input: Input
   hot: boolean
   weight: (i: CatalogueItem) => number
+  /** What she loved, and others like it (DEC-068). */
+  loved: (i: CatalogueItem) => number
   /** Not to be suggested today, except as a light version: yesterday's, and what she completed today. */
   banned: Set<string>
-  /** What she completed today: not again today, light or not. */
-  doneToday: Set<string>
+  /** Not today at all, light or not: what she completed today, and what she said is not for her. */
+  out: Set<string>
   /** What is resting, with the last day she saw it: suggested only when nothing rested fits (DEC-054). */
   resting: Map<string, string>
   /** How often she has seen each item lately. */
@@ -550,12 +601,15 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   // One reach-out a day (`complete` refuses a second), so after one no other is offered.
   const reachOuts = catalogue.filter((i) => i.kind === 'reach_out').map((i) => i.id)
   if (reachOuts.some((id) => doneToday.has(id))) reachOuts.forEach((id) => doneToday.add(id))
+  const kinds = new Map(full.map((i) => [i.id, i.kind]))
+  const out = new Set([...doneToday, ...notForHer(learnFrom ?? [])])
   const ctx: Ctx = {
     input,
     hot: HOT_MONTHS.includes(dubai(new Date(`${today}T08:00:00Z`)).getUTCMonth()),
     weight: (i) => weights.get(i.id) ?? 0,
-    banned: new Set([...doneToday, ...history.filter((r) => r.plan_date === yesterday && r.outcome !== 'not_picked').map((r) => r.catalogue_item_id)]),
-    doneToday,
+    loved: (i) => lovedLift(learnFrom ?? [], i, (id) => kinds.get(id), today),
+    banned: new Set([...out, ...history.filter((r) => r.plan_date === yesterday && r.outcome !== 'not_picked').map((r) => r.catalogue_item_id)]),
+    out,
     resting: restOf(history, today),
     seen: seenOf(history, today),
   }
@@ -580,12 +634,13 @@ const EFFORT_LIFT = 0.25
 
 /**
  * How well an item suits her today, as one number, so no single reason always wins: her goal, what she has
- * done or refused lately (with her Consent), how often she has seen it already, and effort that matches her
+ * done, refused or loved lately (with her Consent), how often she has seen it already, and effort that matches her
  * energy (a harder one on a high day, an easier one on a low day).
  */
 const suits = (i: CatalogueItem, ctx: Ctx) =>
   (ctx.input.goal && i.goals.includes(ctx.input.goal) ? GOAL_LIFT : 0)
   + Math.min(TASTE_MAX, ctx.weight(i))
+  + ctx.loved(i)
   - SEEN_COST * (ctx.seen.get(i.id) ?? 0)
   + EFFORT_LIFT * (i.intensity - 1) * (ctx.input.energy === 'high' ? 1 : ctx.input.energy === 'low' ? -1 : 0)
 
@@ -607,6 +662,9 @@ const lightFor = (catalogue: CatalogueItem[], p: Pillar, energy: Energy) =>
   catalogue
     .filter((i) => i.light && i.fallback && i.pillars.length === 1 && i.pillars[0] === p && i.energyFit.includes(energy))
     .sort((a, b) => a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+/** For a plan that would be empty: anything rather than what she did today or said is not for her, then the most rested. */
+const lastResort = (ctx: Ctx) => (a: CatalogueItem, b: CatalogueItem) =>
+  Number(ctx.out.has(a.id)) - Number(ctx.out.has(b.id)) || restRank(b, ctx) - restRank(a, ctx) || a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1)
 const samePillars = (a: CatalogueItem, b: CatalogueItem) => [...a.pillars].sort().join() === [...b.pillars].sort().join()
 
 interface Open { filled: Set<Pillar>; time: number; money: number }
@@ -658,7 +716,7 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   const { input } = ctx
   const shortOnTime = new Set<string>()
   const fuller = (i: CatalogueItem) => !i.light && !ctx.banned.has(i.id) && offered(i, input)
-  const light = (i: CatalogueItem) => i.light && !ctx.doneToday.has(i.id) && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
+  const light = (i: CatalogueItem) => i.light && !ctx.out.has(i.id) && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
   const suitingLight = (i: CatalogueItem) => light(i) && i.fallback
   // The quick items (DEC-049) step in on a full day only where she would otherwise get a repeat.
   const quickItem = (i: CatalogueItem) => light(i) && !i.fallback
@@ -671,7 +729,7 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   if (!picked.length) {
     const quickest = catalogue
       .filter((i) => i.light && offered(i, input) && i.durationMin <= input.minutes)
-      .sort((a, b) => restRank(b, ctx) - restRank(a, ctx) || a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+      .sort(lastResort(ctx))[0]
     if (!quickest) throw new Error(`catalogue has nothing that fits ${input.minutes} minutes`)
     picked.push(quickest)
   }
@@ -709,10 +767,10 @@ const quickBetter = (ctx: Ctx) => (a: CatalogueItem, b: CatalogueItem) => {
  */
 function quickFit(catalogue: CatalogueItem[], ctx: Ctx): CatalogueItem[] {
   const { input } = ctx
-  const allowed = (i: CatalogueItem) => (i.light ? !ctx.doneToday.has(i.id) && i.energyFit.includes(input.energy) : !ctx.banned.has(i.id) && offered(i, input))
+  const allowed = (i: CatalogueItem) => (i.light ? !ctx.out.has(i.id) && i.energyFit.includes(input.energy) : !ctx.banned.has(i.id) && offered(i, input))
   const picked = fill(catalogue, ctx, allowed, quickBetter(ctx))
   if (!picked.length) {
-    const quickest = catalogue.filter((i) => i.light && i.durationMin <= input.minutes).sort((a, b) => restRank(b, ctx) - restRank(a, ctx) || a.durationMin - b.durationMin || (a.slug < b.slug ? -1 : 1))[0]
+    const quickest = catalogue.filter((i) => i.light && i.durationMin <= input.minutes).sort(lastResort(ctx))[0]
     if (!quickest) throw new Error(`catalogue has nothing that fits ${input.minutes} minutes`)
     picked.push(quickest)
   }
@@ -798,7 +856,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
       const i = byId.get(s.catalogue_item_id)!
       return {
         id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: i.durationMin, costAed: i.costAed,
-        light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you,
+        light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
         readyAt: gateOpensAt(s.created_at, i.durationMin).toISOString(),
         done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
       }
@@ -880,7 +938,7 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
   const all = [
     ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i)).sort(better(ctx)),
-    ...(light && !ctx.doneToday.has(light.id) && fits(light) ? [light] : []),
+    ...(light && !ctx.out.has(light.id) && fits(light) ? [light] : []),
   ]
   // Resting things are offered only when there is nothing rested (DEC-054).
   const rested = all.filter((i) => !ctx.resting.has(i.id))
@@ -933,6 +991,18 @@ export async function skipSuggestion(store: BestieStore, user: { id: string }, s
   const game = await settleGame(store, o.memberId, now, null)
   const plan = await todayPlan(store, user, now)
   return plan ? { outcome: 'planned', plan, game } : { outcome: 'notFound' }
+}
+
+/**
+ * She says how a Suggestion felt (the heart, or a face), changes it, or takes it back with null (DEC-068).
+ * It is saved either way; Bestie learns from it only with her personalisation Consent, like every outcome.
+ */
+export async function feelSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, raw: unknown, now: Date): Promise<FeelOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  if (raw !== null && !FEELS.includes(raw as Feel)) return { outcome: 'invalid' }
+  if (!(await store.setFeel(member.id, suggestionId, raw as Feel | null, now.toISOString()))) return { outcome: 'notFound' }
+  return { outcome: 'saved', learns: (await store.personalisation(member.id)) !== null }
 }
 
 /* ── Completing with Proof (#72, DEC-003) ───────────────────────────────── */
@@ -1463,7 +1533,14 @@ export function createMemoryBestieStore(opts: {
         .filter((s) => s.member_id === memberId)
         .map((s) => ({ s, date: plans.find((p) => p.id === s.day_plan_id)!.plan_date }))
         .filter((x) => x.date >= sinceDate)
-        .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date }))
+        .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date, feel: s.feel ?? null, felt_at: s.felt_at ?? null }))
+    },
+    async setFeel(memberId, suggestionId, feel, at) {
+      const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId && x.outcome !== 'not_picked')
+      if (!s) return false
+      s.feel = feel
+      s.felt_at = at
+      return true
     },
     async everShown(memberId) {
       return [...new Set(suggestions.filter((s) => s.member_id === memberId).map((s) => s.catalogue_item_id))]

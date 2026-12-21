@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
-import { FEELS, FeelFaces, type Feel } from './FeelFaces';
+import { FeelFaces, type Feel } from './FeelFaces';
+import { feelNote } from './feelNote';
 import { dayCopy, learnsIntro, learnsStepOn, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, tickedToday } from './tracker';
@@ -270,14 +271,45 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   const morningCard = useMorning(isMember ? 'member' : 'never', memberDoneCount);
   const [wrapAsked, setWrapAsked] = useState(false);
   const wrapUp = isMember && (wrapAsked || isWrapUpTime(new Date()));
-  const [feel, setFeel] = useState<Record<string, Feel>>(() => loadFeel());
-  const rate = (id: string, f: Feel | null) => {
-    const next = { ...feel };
-    if (f) next[id] = f;
-    else delete next[id];
-    setFeel(next);
-    saveFeel(next);
+  // How each pick felt. A visitor's stays on her device; a Member's is Bestie's (DEC-068), shown at once and
+  // put back if it could not be saved. `null` is one she took back.
+  const [feel, setFeel] = useState<Record<string, Feel | null>>(() => (isMember ? {} : loadFeel()));
+  const [feelNotes, setFeelNotes] = useState<Record<string, string>>({});
+  const feelTap = useRef<Record<string, number>>({});
+  // What Bestie last confirmed for a pick: a tap that fails goes back to this, never to an earlier unsaved tap.
+  const feelSaved = useRef<Record<string, Feel | null>>({});
+  // One at a time, so two quick taps are saved in the order she made them.
+  const feelQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const feelOf = (item: PlanItem): Feel | undefined => (item.id in feel ? feel[item.id] : item.feel) ?? undefined;
+  const rate = async (item: PlanItem, f: Feel | null) => {
+    const { id } = item;
+    const say = (text: string) => setFeelNotes((n) => ({ ...n, [id]: text }));
+    const keep = () => {
+      const log = loadFeel();
+      if (f) log[id] = f;
+      else delete log[id];
+      saveFeel(log);
+    };
+    setFeel((x) => ({ ...x, [id]: f }));
     track('plan_item_feel', { item: id, feel: f ?? 'none' });
+    if (!isMember) {
+      keep();
+      return say(feelNote(f, 'visitor'));
+    }
+    say('');
+    // Only her latest tap on this pick may speak: an earlier reply that arrives late is ignored.
+    const tap = (feelTap.current[id] = (feelTap.current[id] ?? 0) + 1);
+    const sent = feelQueue.current.then(() => functionClient.bestie.feel(id, f));
+    feelQueue.current = sent.catch(() => null);
+    const r = await sent;
+    if (r.ok && r.data.outcome === 'saved') feelSaved.current[id] = f;
+    if (feelTap.current[id] !== tap) return;
+    if (r.ok && r.data.outcome === 'saved') {
+      keep();
+      return say(feelNote(f, r.data.learns ? 'learns' : 'saved'));
+    }
+    setFeel((x) => ({ ...x, [id]: id in feelSaved.current ? feelSaved.current[id] : (item.feel ?? null) }));
+    say('Bestie could not save that right now. Please try again.');
   };
 
   if (!inputs || !plan || (!isMember && (!inputs.area || !inputs.goals.length))) return <Navigate to={withUtm('/plan/inputs')} replace />;
@@ -376,8 +408,9 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
                 </>
               ) : undefined
             }
-            feel={feel[item.id]}
-            onFeel={(f) => rate(item.id, f)}
+            feel={feelOf(item)}
+            feelNote={feelNotes[item.id]}
+            onFeel={(f) => rate(item, f)}
             onSwap={item.id === 'rest' ? undefined : isMember ? () => openChoices(item.id) : () => swap(item.id)}
             onSkip={isMember ? () => skip(item.id) : undefined}
             busy={busy === item.id}
@@ -682,6 +715,7 @@ function PlanRow({
   done,
   onToggle,
   feel,
+  feelNote: said,
   onFeel,
   onSwap,
   onSkip,
@@ -697,6 +731,8 @@ function PlanRow({
   ready?: string | null;
   proof?: React.ReactNode;
   feel?: Feel;
+  /** What Bestie says back after a tap on the heart or a face. */
+  feelNote?: string;
   onFeel: (f: Feel | null) => void;
   onSwap?: () => void;
   onSkip?: () => void;
@@ -815,9 +851,9 @@ function PlanRow({
               </IconAction>
             )}
           </div>
-          {feel && (
-            <p key={feel} className="wb-arrive text-[14px] text-wb-taupe" role="status">
-              {FEELS.find((f) => f.key === feel)?.note}
+          {said && (
+            <p key={said} className="wb-arrive text-[14px] text-wb-taupe" role="status">
+              {said}
             </p>
           )}
           {choices && <Reveal>{choices}</Reveal>}

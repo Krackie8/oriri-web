@@ -99,6 +99,7 @@ const FINGERPRINTS: Record<string, string> = {
   'bestie-6': '9ce264352097a22e', // DEC-052: the Stepsisters meetup is retired; the reach-out names a friend
   'bestie-7': '9ce264352097a22e', // DEC-054: rest; a fresh Member has nothing resting, so her plans are unchanged
   'bestie-8': 'a35764312425e222', // longer rest, one suitability score, quick items instead of repeats, why lines that vary, the free sixteen
+  'bestie-9': 'a35764312425e222', // DEC-068: what she loved or said is not for her; a fresh Member has said nothing, so her plans are unchanged
 
 }
 

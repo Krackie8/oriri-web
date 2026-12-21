@@ -5,8 +5,9 @@
  */
 import { cx } from './kit';
 import { pop } from '../design/motion';
+import type { Feel } from '../functionClient/bestie';
 
-export type Feel = 'loved' | 'ok' | 'skip';
+export type { Feel };
 
 const INK = '#2E2233';
 const TONGUE = '#D9867A';
@@ -45,10 +46,10 @@ function Face({ feel }: { feel: Feel }) {
   );
 }
 
-export const FEELS: { key: Feel; label: string; note: string }[] = [
-  { key: 'loved', label: 'Loved it', note: 'Noted. Bestie will plan more like this.' },
-  { key: 'ok', label: 'It was fine', note: 'Noted. Bestie keeps it in the mix.' },
-  { key: 'skip', label: 'Not for me', note: 'Noted. Bestie will swap it next time.' },
+export const FEELS: { key: Feel; label: string }[] = [
+  { key: 'loved', label: 'Loved it' },
+  { key: 'ok', label: 'It was fine' },
+  { key: 'skip', label: 'Not for me' },
 ];
 
 /** The three faces in a row. The chosen one gets a ring; the others fade. */

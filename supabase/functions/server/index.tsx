@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8219,7 +8219,7 @@ const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
     select id, member_id, energy::text, time_min, budget_aed::float8 as budget_aed, goal::text, city, area, created_at::text
     from bestie.check_ins where id = ${plan.check_in_id}`;
   const suggestions = await tx`
-    select id, catalogue_item_id, pillar::text, is_light, is_new_for_you, reason, outcome::text, engine_version, replaces_id,
+    select id, catalogue_item_id, pillar::text, is_light, is_new_for_you, reason, outcome::text, engine_version, replaces_id, feel,
            to_json(created_at) #>> '{}' as created_at
     from bestie.suggestions where day_plan_id = ${plan.id} order by pillar, created_at, id`;
   const completions = await tx`
@@ -8320,7 +8320,7 @@ const postgresBestieStore: BestieStore = {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text
+        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.feel, to_json(s.felt_at) #>> '{}' as felt_at
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
         where s.member_id = ${memberId} and d.plan_date >= ${sinceDate} and s.catalogue_item_id is not null`;
     });
@@ -8338,6 +8338,17 @@ const postgresBestieStore: BestieStore = {
       return tx`
         update bestie.suggestions set outcome = ${to}::bestie.suggestion_outcome, outcome_at = ${at}
         where id = ${suggestionId} and member_id = ${memberId} and outcome::text = any(${from})
+        returning id`;
+    });
+    return rows.length === 1;
+  },
+  // DEC-068, replayed in supabase/tests/feelings.test.sql.
+  async setFeel(memberId, suggestionId, feel, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        update bestie.suggestions set feel = ${feel}::text, felt_at = ${at}
+        where id = ${suggestionId} and member_id = ${memberId} and outcome <> 'not_picked'
         returning id`;
     });
     return rows.length === 1;
@@ -8810,6 +8821,23 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/skip', async (c) => {
   } catch (e) {
     console.log(`bestie/skip failed: ${e}`);
     return c.json({ success: false, error: 'Could not skip right now. Please try again.' }, 500);
+  }
+});
+
+// DEC-068: how a Suggestion felt (the heart and the faces); null takes it back.
+app.post('/make-server-a278ea32/bestie/suggestions/:id/feel', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const r = UUID.test(id) ? await feelSuggestion(postgresBestieStore, { id: user.id }, id, body?.feel, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'saved') return c.json({ success: true, learns: r.learns });
+    if (r.outcome === 'invalid') return c.json({ success: false, error: 'Pick one of the three faces.' }, 400);
+    return changeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/feel failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
   }
 });
 

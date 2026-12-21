@@ -74,6 +74,11 @@ describe('fromServerPlan, the first breath', () => {
   })
 })
 
+it('carries how a pick felt, so it shows on every phone she uses (DEC-068)', () => {
+  const p = fromServerPlan({ ...plan, suggestions: [{ ...plan.suggestions[0], feel: 'loved' }, plan.suggestions[1]] })
+  expect(p.items.map((i) => i.feel)).toEqual(['loved', null])
+})
+
 describe('fromServerPlan, day to day', () => {
   const journalOn = (date: string) =>
     fromServerPlan({ ...plan, date, suggestions: [{ ...plan.suggestions[3], slug: 'journal' }] }).items[0].steps!

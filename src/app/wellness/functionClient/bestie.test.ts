@@ -80,6 +80,21 @@ describe('bestie.options, swap and skip (#71)', () => {
   })
 })
 
+describe('bestie.feel (DEC-068)', () => {
+  it('sends the feeling, or null to take it back, and says whether Bestie learns from it', async () => {
+    const { fc, fake } = client({ 'POST /bestie/suggestions/s1/feel': reply(200, { success: true, learns: true }) })
+    expect(await fc.bestie.feel('s1', 'loved')).toEqual({ ok: true, data: { outcome: 'saved', learns: true } })
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/suggestions/s1/feel', body: { feel: 'loved' }, token: 'user-token' })
+    await fc.bestie.feel('s1', null)
+    expect(fake.calls[1]).toMatchObject({ body: { feel: null } })
+  })
+  it('gone and signedOut are outcomes; a 500 stays an error', async () => {
+    expect(await client({ 'POST /bestie/suggestions/s1/feel': reply(404, {}) }).fc.bestie.feel('s1', 'ok')).toEqual({ ok: true, data: { outcome: 'gone' } })
+    expect(await client({ 'POST /bestie/suggestions/s1/feel': reply(401, {}) }).fc.bestie.feel('s1', 'ok')).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+    expect((await client({ 'POST /bestie/suggestions/s1/feel': reply(500, {}) }).fc.bestie.feel('s1', 'ok')).ok).toBe(false)
+  })
+})
+
 describe('bestie.complete, undo, photos and the Journal (#72)', () => {
   it('complete: sends the Reflection and returns the plan', async () => {
     const { fc, fake } = client({ 'POST /bestie/suggestions/s1/complete': reply(200, { success: true, plan }) })

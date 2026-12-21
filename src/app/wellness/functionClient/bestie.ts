@@ -21,6 +21,9 @@ export interface CheckInInput {
   sawFirstBreath?: boolean
 }
 
+/** The heart and the three faces; `skip` is "Not for me". */
+export type Feel = 'loved' | 'ok' | 'skip'
+
 export interface Suggestion {
   id: string
   /** The engine option it comes from: the browser looks up its place and links by this. */
@@ -35,6 +38,8 @@ export interface Suggestion {
   why: string
   /** Something Bestie has never suggested to her before. */
   newForYou: boolean
+  /** How it felt to her, or null. Optional: a function from before DEC-068 does not send it. */
+  feel?: Feel | null
   /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
   readyAt?: string
   /** Her Completion of it, or null. */
@@ -162,6 +167,8 @@ export interface JournalEntry {
 }
 export type JournalOutcome = { outcome: 'entries'; entries: JournalEntry[]; /** There is more before these. */ earlier: boolean } | { outcome: 'signedOut' }
 
+export type FeelOutcome = { outcome: 'saved'; learns: boolean } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
+
 /** What she sends from "Know a good spot?": the place's own website, its area and what it is for. */
 export interface SuggestInput { name: string; website: string; area: string; pillar: Pillar }
 /** `thanks` covers a new place and one Ren may already have, so she never learns what is queued. */
@@ -225,6 +232,13 @@ export function createBestie(core: Core) {
       const r = await core.request<{ plan: DayPlan }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/swap`, { body: { catalogueItemId } })
       if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
       if (r.error.status === 400) return { ok: true, data: { outcome: 'notOffered' } }
+      return changeError(r)
+    },
+
+    /** How a Suggestion felt (DEC-068), or null to take it back. `learns`: whether Bestie may learn from it. */
+    async feel(suggestionId: string, feel: Feel | null): Promise<Result<FeelOutcome>> {
+      const r = await core.request<{ learns: boolean }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/feel`, { body: { feel } })
+      if (r.ok) return { ok: true, data: { outcome: 'saved', learns: r.data.learns } }
       return changeError(r)
     },
 
