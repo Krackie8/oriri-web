@@ -6,6 +6,7 @@ import {
   checkIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, complete, reflect, undoCompletion, attachPhoto, deletePhoto, journal,
   personalWeight, createMemoryBestieStore, createMemoryPhotoStore, MAX_PHOTO_BYTES, type DayPlan, type SuggestionView,
 } from './bestie'
+import { smallCatalogue } from './testCatalogue'
 
 const MEMBER = { id: 'm1' }
 const OTHER = { id: 'm2' }
@@ -17,7 +18,7 @@ const LOW60 = { energy: 'low', minutes: 60, budgetAed: 0, goal: 'unwind' }
 const GOOD = { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }
 
 const setup = () => {
-  const store = createMemoryBestieStore({ members: [{ id: 'm1', home_area: 'Dubai Marina' }, { id: 'm2', home_area: 'Deira' }] })
+  const store = createMemoryBestieStore({ catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }, { id: 'm2', home_area: 'Deira' }] })
   const photos = createMemoryPhotoStore()
   return { store, photos }
 }
@@ -195,6 +196,12 @@ describe('one Meal per mealtime', () => {
   })
 })
 
+/** Bestie no longer offers a second reach-out (DEC-067), so this puts one in her plan to test the server's refusal. */
+const makeReachOut = (store: Store, p: DayPlan) => {
+  store.suggestions.find((s) => s.id === p.suggestions[0].id)!.catalogue_item_id = 'cat-reachout'
+  return p.suggestions[0].id
+}
+
 describe('one reach-out a day', () => {
   it('refuses a second across Check-ins, and an undo frees it', async () => {
     const { store } = setup()
@@ -207,11 +214,12 @@ describe('one reach-out a day', () => {
     await done(store, reach.id, plus(t, 10))
     expect(completionOf(store, reach.id).proof_kind).toBe('reach_out')
     const p2 = await plan(store, CALL, plus(t, 60))
-    const reach2 = of(p2, 'meet_up')
-    expect(await complete(store, MEMBER, reach2.id, {}, plus(t, 90))).toEqual({ outcome: 'reachOutCapped' })
+    expect(p2.suggestions.some((s) => s.pillars.includes('meet_up'))).toBe(false)
+    const reach2 = makeReachOut(store, p2)
+    expect(await complete(store, MEMBER, reach2, {}, plus(t, 90))).toEqual({ outcome: 'reachOutCapped' })
     const undone = await undoCompletion(store, createMemoryPhotoStore(), MEMBER, completionOf(store, reach.id).id, plus(t, 95))
     expect(undone.outcome).toBe('planned')
-    await done(store, reach2.id, plus(t, 100))
+    await done(store, reach2, plus(t, 100))
   })
 })
 
@@ -276,7 +284,7 @@ describe('the prototype scenario "Trying to game it"', () => {
     const p2 = await plan(store, CALL, plus(t, 40))
     await done(store, of(p2, 'meet_up').id, plus(t, 50))
     const p3 = await plan(store, CALL, plus(t, 60))
-    expect(await complete(store, MEMBER, of(p3, 'meet_up').id, {}, plus(t, 75))).toEqual({ outcome: 'reachOutCapped' })
+    expect(await complete(store, MEMBER, makeReachOut(store, p3), {}, plus(t, 75))).toEqual({ outcome: 'reachOutCapped' })
   })
 
   it('leaves an honest evening Wrap-up unflagged', async () => {

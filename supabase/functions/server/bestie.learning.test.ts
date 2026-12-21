@@ -6,6 +6,7 @@ import {
   checkIn, swapOptions, swapSuggestion, skipSuggestion, todayPlan, personalWeight, leansWeakest,
   createMemoryBestieStore, BESTIE_ENGINE_VERSION, type DayPlan,
 } from './bestie'
+import { smallCatalogue } from './testCatalogue'
 
 const MEMBER = { id: 'm1' }
 const at = (date: string, hour = 5) => new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`)
@@ -14,7 +15,7 @@ const NOV = at('2026-11-16')
 const GOOD = { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }
 
 // m1 said yes to personalisation before these plans, so Bestie learns from her (#102: no yes, no learning).
-const setup = () => createMemoryBestieStore({
+const setup = () => createMemoryBestieStore({ catalogue: smallCatalogue(),
   members: [{ id: 'm1', home_area: 'Dubai Marina' }, { id: 'm2', home_area: 'Deira' }],
   consents: [{ memberId: 'm1', purpose: 'personalisation', granted: true, at: '2026-10-01T00:00:00Z' }],
 })
@@ -215,7 +216,7 @@ describe('new for you', () => {
 })
 
 describe('the engine version', () => {
-  it('is bestie-7 (DEC-054): rest for everyone, learning only with the personalisation Consent (#102)', () => {
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-7')
+  it('is bestie-8: longer rest and one suitability score for everyone, learning only with the personalisation Consent (#102)', () => {
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-8')
   })
 })

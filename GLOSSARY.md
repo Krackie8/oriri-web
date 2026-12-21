@@ -58,7 +58,7 @@ _Avoid_: "user" in product copy, "lead" once she has an account.
 
 **Wrap-up**: the evening moment when a Member ticks off her Completions and writes her Reflection.
 
-**Streak**: the run of days on which a Member completed at least one Suggestion, with one free rest day per week. It never affects Levels.
+**Streak**: the run of days on which a Member checked in, with one free rest day per week. Ticking is not needed to keep it. It never affects Levels.
 
 **Profile**: a Member's growth across the four Pillars, shown as a spider chart.
 

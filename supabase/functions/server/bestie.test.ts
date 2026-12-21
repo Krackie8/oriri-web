@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkIn, todayPlan, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan } from './bestie'
+import { smallCatalogue } from './testCatalogue'
 import { sunsetAt } from './morning'
 import { FIRST_SEED, QUICK_SEED } from './catalogueSeed'
 
@@ -8,7 +9,7 @@ const NOV = new Date('2026-11-16T05:00:00Z') // 09:00 in Dubai, cool season
 const JULY = new Date('2026-07-10T05:00:00Z') // hot season
 
 function setup() {
-  const store = createMemoryBestieStore({ members: [{ id: 'm1', home_area: 'Dubai Marina' }] })
+  const store = createMemoryBestieStore({ catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }] })
   return store
 }
 
@@ -44,7 +45,7 @@ describe('A good day (Steady, 2 hours, AED 250)', () => {
       expect(s.engine_version).toBe(BESTIE_ENGINE_VERSION)
       expect(s.reason).toBeTruthy()
     }
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-7')
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-8')
   })
 })
 
@@ -260,7 +261,7 @@ describe('the why line of a light version', () => {
     const light = p.suggestions.find((s) => s.light)!
     expect(light).toBeTruthy()
     expect(light.why).not.toMatch(/short on time/i)
-    expect(light.why).toMatch(/light version/i)
+    expect(light.why).toMatch(/It still counts/)
   })
 
   it('names her time when time is what ran out', async () => {

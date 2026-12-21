@@ -12,7 +12,7 @@ describe('streakLine (DEC-013)', () => {
     expect(streakLine(streak(1))).toBe('1-day Streak · rest day available')
   })
   it('never scolds when it ends', () => {
-    expect(streakLine(streak(0))).toBe("New Streak starts with today's first tick")
+    expect(streakLine(streak(0))).toBe("New Streak starts with today's Check-in")
   })
 })
 

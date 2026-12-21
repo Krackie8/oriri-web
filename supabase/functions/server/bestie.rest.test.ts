@@ -1,6 +1,6 @@
-/** Rest (DEC-054): what she completed rests 7 days, what she was only shown rests 3, and nothing is forced empty. */
+/** Rest (DEC-054): what she completed rests 7 days, what she was only shown rests as long (bestie-8), and nothing is forced empty. */
 import { describe, expect, it } from 'vitest'
-import { checkIn, restOf, swapOptions, createMemoryBestieStore, type DayPlan } from './bestie'
+import { checkIn, restOf, seenOf, swapOptions, createMemoryBestieStore, type DayPlan } from './bestie'
 
 const MEMBER = { id: 'm1' }
 const day = (n: number, hour = 5) => new Date(Date.UTC(2026, 10, 16 + n, hour))
@@ -26,18 +26,18 @@ describe('restOf', () => {
     expect(restOf([row('completed', '2026-11-09')], today).has('x')).toBe(true)
     expect(restOf([row('completed', '2026-11-08')], today).has('x')).toBe(false)
   })
-  it('something shown, skipped, swapped or replaced rests 3 days, and is back on the fourth', () => {
+  it('something shown, skipped, swapped or replaced rests 7 days too, and is back on the eighth', () => {
     for (const o of ['shown', 'accepted', 'skipped', 'swapped', 'replaced']) {
-      expect(restOf([row(o, '2026-11-13')], today).has('x'), o).toBe(true)
-      expect(restOf([row(o, '2026-11-12')], today).has('x'), o).toBe(false)
+      expect(restOf([row(o, '2026-11-09')], today).has('x'), o).toBe(true)
+      expect(restOf([row(o, '2026-11-08')], today).has('x'), o).toBe(false)
     }
   })
   it('a swap choice she passed on does not rest', () => {
     expect(restOf([row('not_picked', '2026-11-15')], today).size).toBe(0)
   })
-  it('completed today rests; only shown today does not, so she can check in again', () => {
+  it('what she saw earlier today rests too, so checking in again brings something else', () => {
     expect(restOf([row('completed', today)], today).has('x')).toBe(true)
-    expect(restOf([row('shown', today)], today).has('x')).toBe(false)
+    expect(restOf([row('shown', today)], today).has('x')).toBe(true)
   })
   it('gives the day she last saw it, the latest of several', () => {
     const r = restOf([row('completed', '2026-11-10'), row('shown', '2026-11-14')], today)
@@ -114,5 +114,89 @@ describe('a Day plan lets things rest', () => {
       const flags = r.options.map((o) => resting.has(o.catalogueItemId))
       if (flags.includes(false)) expect(flags, s.slug).not.toContain(true)
     }
+  })
+})
+
+describe('variety over weeks (bestie-8)', () => {
+  // The Check-ins a real Member made over 16 mornings: she comes every day and ticks almost nothing.
+  const MORNINGS = ['low/30/0/unwind', 'low/15/0/unwind', 'high/60/0/connect', 'low/30/100/unwind', 'low/60/500/focus', 'steady/30/0/recharge',
+    'steady/60/500/focus', 'high/60/500/unwind', 'low/15/0/glow', 'low/60/0/connect', 'low/15/0/focus', 'low/15/100/unwind', 'low/30/0/recharge',
+    'low/60/100/recharge', 'low/120/1000/glow', 'low/60/0/unwind']
+  const replay = async (inputs: string[], days: number, consent = true) => {
+    const store = setup(consent)
+    const last = new Map<string, number>()
+    const seen: string[] = []
+    let week = 0, close = 0
+    for (let n = 0; n < days; n++) {
+      const [energy, minutes, budget, goal] = inputs[n % inputs.length].split('/')
+      const p = await plan(store, { energy, minutes: Number(minutes), budgetAed: Number(budget), goal }, day(n))
+      expect(p.suggestions.length).toBeGreaterThan(0)
+      expect(p.suggestions.reduce((t, s) => t + s.minutes, 0)).toBeLessThanOrEqual(Number(minutes))
+      expect(p.suggestions.reduce((t, s) => t + s.costAed, 0)).toBeLessThanOrEqual(Number(budget))
+      for (const s of p.suggestions) {
+        const gap = n - (last.get(s.slug) ?? -99)
+        if (gap <= 7) week++
+        if (gap <= 4) close++
+        last.set(s.slug, n)
+        seen.push(s.slug)
+      }
+    }
+    return { picks: seen.length, distinct: new Set(seen).size, week: week / seen.length, close: close / seen.length }
+  }
+
+  it('almost nothing comes back within a week, on real mornings (bestie-7: nearly half)', async () => {
+    for (const consent of [true, false]) {
+      const r = await replay(MORNINGS, 42, consent)
+      expect(r.week, JSON.stringify(r)).toBeLessThan(0.05)
+      expect(r.distinct).toBeGreaterThanOrEqual(38)
+    }
+  })
+
+  it('the same answers every morning still turn the Catalogue over', async () => {
+    const r = await replay(['low/60/0/unwind'], 42)
+    expect(r.distinct, JSON.stringify(r)).toBeGreaterThanOrEqual(22) // bestie-7: 9
+    expect(r.close).toBeLessThan(0.1) // bestie-7: 0.93
+  })
+
+  it('checking in again with the same answers brings something else', async () => {
+    const store = setup()
+    const input = { energy: 'steady', minutes: 60, budgetAed: 100, goal: 'glow' }
+    const first = (await plan(store, input, day(0))).suggestions.map((s) => s.slug)
+    const again = (await plan(store, input, day(0, 9))).suggestions.map((s) => s.slug)
+    expect(again.filter((s) => first.includes(s)).length).toBeLessThan(first.length)
+    expect(again[0]).not.toBe(first[0])
+  })
+
+  it('a quick item stands in for a repeat on a full day, but never in a first plan', async () => {
+    const QUICK = ['quickwalk', 'coffeebreak', 'waterfruit', 'teafortwoclip', 'daylight', 'callfriend']
+    const store = setup()
+    const slugs: string[][] = []
+    for (let n = 0; n < 10; n++) slugs.push((await plan(store, { energy: 'low', minutes: 60, budgetAed: 0, goal: 'unwind' }, day(n))).suggestions.map((s) => s.slug))
+    expect(slugs[0].filter((s) => QUICK.includes(s))).toEqual([])
+    expect(slugs.flat().some((s) => QUICK.includes(s))).toBe(true)
+  })
+})
+
+describe('one reach-out a day', () => {
+  it('after she has done one, checking in again offers no other', async () => {
+    const store = setup()
+    const input = { energy: 'low', minutes: 60, budgetAed: 0, goal: 'connect' }
+    const REACH = ['reachout', 'callfriend', 'photomemory']
+    const first = await plan(store, input, day(0))
+    store.suggestions.find((x) => x.id === first.suggestions[0].id)!.catalogue_item_id = 'cat-callfriend'
+    store.suggestions.find((x) => x.id === first.suggestions[0].id)!.outcome = 'completed'
+    for (const minutes of [10, 15, 60, 120]) {
+      const again = await plan(store, { ...input, minutes }, day(0, 9))
+      expect(again.suggestions.filter((s) => REACH.includes(s.slug)).map((s) => s.slug), String(minutes)).toEqual([])
+    }
+  })
+})
+
+describe('seenOf', () => {
+  it('counts days, not rows; fades over 30 days; leaves out what she only passed on in a swap', () => {
+    const rows = [row('replaced', '2026-11-16'), row('shown', '2026-11-16'), row('shown', '2026-11-01'), row('not_picked', '2026-11-15', 'y')]
+    const s = seenOf(rows, '2026-11-16')
+    expect(s.get('x')).toBeCloseTo(1.5)
+    expect(s.has('y')).toBe(false)
   })
 })

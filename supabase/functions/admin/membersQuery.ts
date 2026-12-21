@@ -4,7 +4,7 @@
  *   matched on a part of the email or the display name. check_in_days_week = the distinct Dubai days in the last 7
  *   (today included) on which she checked in. `%`, `_` and `\` in the search are escaped so they match literally.
  * MEMBER_DETAIL_SQL: $1::uuid = the Member's id. One row, or none when she is not a Member.
- *   Dates are Dubai days. completion_days lists the distinct Dubai days of her live Completions.
+ *   Dates are Dubai days. check_in_dates lists the distinct Dubai days she checked in on (her Streak).
  * Both run inside a read-only transaction as the connection user, so neither writes.
  * supabase/tests/admin_team.test.sql embeds this text unchanged; membersQuery.test.ts keeps them identical.
  * String.raw keeps the backslash escapes as written in the SQL.
@@ -49,11 +49,11 @@ export const MEMBER_DETAIL_SQL = String.raw`select u.email,
   (select count(*)::int from bestie.completions where member_id = m.id and undone_at is null) as completions,
   (select count(*)::int from bestie.completions where member_id = m.id and undone_at is null and flagged) as flagged,
   array(
-    select distinct to_char(completed_at at time zone 'Asia/Dubai', 'YYYY-MM-DD')
-    from bestie.completions
-    where member_id = m.id and undone_at is null
+    select distinct to_char(plan_date, 'YYYY-MM-DD')
+    from bestie.day_plans
+    where member_id = m.id
     order by 1
-  ) as completion_days,
+  ) as check_in_dates,
   coalesce((
     select jsonb_object_agg(s.pillar, s.total)
     from (

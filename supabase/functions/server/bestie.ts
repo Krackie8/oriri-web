@@ -14,8 +14,11 @@
  * - Learning needs her personalisation Consent (#102, DEC-019): without a yes, nothing weights her
  *   plan or her swap options and the plan does not lean; with one, only outcomes from plans dated on
  *   or after the Dubai day of her latest yes count. Rest and new for you run either way.
- * - Rest (DEC-054): what she completed rests 7 days, what she was only shown rests 3. Resting things
- *   come back only when nothing rested fits, the one she saw longest ago first. Nothing but a light
+ * - Ranking is one number per item (`suits`): her goal, what she did or refused, how often she has seen it
+ *   lately, and effort that matches her energy.
+ * - Rest (DEC-054, longer since bestie-8): what she completed or was only shown rests 7 days. Resting things
+ *   come back only when nothing rested fits, the one she saw longest ago first; on a full day the quick items
+ *   (DEC-049) stand in before a repeat. Nothing but a light
  *   version is suggested two days running, and nothing she completed today comes back today.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
  *   recorded swapped; her pick and the ones she passed on point back to it.
@@ -38,7 +41,7 @@ export type { Energy, Goal, Pillar }
 export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-7'
+export const BESTIE_ENGINE_VERSION = 'bestie-8'
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
@@ -237,8 +240,8 @@ export interface BestieStore {
   setPhoto(memberId: string, completionId: string, path: string | null): Promise<boolean>
   /** Her live Completions since `since`, newest first. */
   journal(memberId: string, before: string | null): Promise<CompletionRow[]>
-  /** The Dubai dates (YYYY-MM-DD) of her live Completions. */
-  completionDays(memberId: string): Promise<string[]>
+  /** The Dubai dates (YYYY-MM-DD) she checked in on: every one that has a Day plan, replaced or not. */
+  checkInDays(memberId: string): Promise<string[]>
   /** Ren's active daily lines. */
   dailyLines(): Promise<DailyLine[]>
   /** The lines she was shown from `sinceDate` on. */
@@ -379,6 +382,8 @@ export interface MorningCard {
   sky: { sunset: string; hot: boolean; hint: string }
   meetUp: MeetUpView | null
   streak: StreakView
+  /** Which day of Oriri today is for her; 1 is the day she joined. */
+  day: number
 }
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' }
 export type ProfileOutcome = { outcome: 'profile'; profile: ProfileView } | { outcome: 'notJoined' }
@@ -460,11 +465,12 @@ export function personalWeight(rows: HistoryRow[], itemId: string, today: string
 
 /* ── Rest (DEC-054) ─────────────────────────────────────────────────────── */
 const REST_DONE_DAYS = 7
-const REST_SHOWN_DAYS = 3
+const REST_SHOWN_DAYS = 7
 
 /**
- * The items resting today, with the last day she saw each. What she completed rests for 7 days (today
- * included), what she was only shown for 3. This is not learning, so it needs no personalisation Consent.
+ * The items resting today, with the last day she saw each. What she completed and what she was only shown
+ * both rest for 7 days, today included: checking in again brings something else while something else fits.
+ * This is not learning, so it needs no personalisation Consent.
  */
 export function restOf(rows: HistoryRow[], today: string): Map<string, string> {
   const resting = new Set<string>()
@@ -472,28 +478,48 @@ export function restOf(rows: HistoryRow[], today: string): Map<string, string> {
   for (const r of rows) {
     if (r.outcome === 'not_picked') continue
     const age = dayNumber(today) - dayNumber(r.plan_date)
-    if (r.outcome === 'completed' ? age <= REST_DONE_DAYS : age >= 1 && age <= REST_SHOWN_DAYS) resting.add(r.catalogue_item_id)
+    if (age <= (r.outcome === 'completed' ? REST_DONE_DAYS : REST_SHOWN_DAYS)) resting.add(r.catalogue_item_id)
     if (r.plan_date > (lastSeen.get(r.catalogue_item_id) ?? '')) lastSeen.set(r.catalogue_item_id, r.plan_date)
   }
   return new Map([...resting].map((id) => [id, lastSeen.get(id)!]))
 }
 
+/**
+ * How often she has seen each item lately: one for each day it was in her plan, fading to nothing over 30
+ * days. Like rest, it counts days and reads no preference, so it needs no personalisation Consent.
+ */
+export function seenOf(rows: HistoryRow[], today: string): Map<string, number> {
+  const days = new Map<string, Set<string>>()
+  for (const r of rows) {
+    if (r.outcome === 'not_picked') continue
+    if (!days.has(r.catalogue_item_id)) days.set(r.catalogue_item_id, new Set())
+    days.get(r.catalogue_item_id)!.add(r.plan_date)
+  }
+  const faded = (date: string) => Math.max(0, 1 - (dayNumber(today) - dayNumber(date)) / FADE_DAYS)
+  return new Map([...days].map(([id, ds]) => [id, [...ds].reduce((t, d) => t + faded(d), 0)]))
+}
+
 /** One day in three the new-for-you slot leans towards her weakest Pillar. */
 export const leansWeakest = (planDate: string) => dayNumber(planDate) % 3 === 0
 
-/** Her Pillar with the fewest Completions in the last 30 days (Levels arrive in #73). */
-function weakestPillar(rows: HistoryRow[], today: string): Pillar {
+/**
+ * Her Pillar with the fewest Completions in the last 30 days. A two-Pillar Completion counts for both, and
+ * a tie goes to a different Pillar from one leaning day to the next, so it is not always Move.
+ */
+function weakestPillar(rows: HistoryRow[], today: string, pillarsOf: (r: HistoryRow) => Pillar[]): Pillar {
   const since = addDays(today, -FADE_DAYS)
-  const count = (p: Pillar) => rows.filter((r) => r.outcome === 'completed' && r.pillar === p && r.plan_date >= since).length
-  return PILLARS.reduce((best, p) => (count(p) < count(best) ? p : best), PILLARS[0])
+  const count = (p: Pillar) => rows.filter((r) => r.outcome === 'completed' && pillarsOf(r).includes(p) && r.plan_date >= since).length
+  const start = Math.floor(dayNumber(today) / 3) % PILLARS.length
+  const order = [...PILLARS.slice(start), ...PILLARS.slice(0, start)]
+  return order.reduce((best, p) => (count(p) < count(best) ? p : best))
 }
 
 /**
  * The Pillar today's new-for-you slot leans towards, or null. It leans only one day in three, and only
  * with her personalisation Consent (DEC-019): `learnFrom` is null without a yes.
  */
-export function leaningPillar(learnFrom: HistoryRow[] | null, today: string): Pillar | null {
-  return learnFrom && leansWeakest(today) ? weakestPillar(learnFrom, today) : null
+export function leaningPillar(learnFrom: HistoryRow[] | null, today: string, pillarsOf: (r: HistoryRow) => Pillar[] = (r) => [r.pillar]): Pillar | null {
+  return learnFrom && leansWeakest(today) ? weakestPillar(learnFrom, today, pillarsOf) : null
 }
 
 interface Ctx {
@@ -506,6 +532,8 @@ interface Ctx {
   doneToday: Set<string>
   /** What is resting, with the last day she saw it: suggested only when nothing rested fits (DEC-054). */
   resting: Map<string, string>
+  /** How often she has seen each item lately. */
+  seen: Map<string, number>
 }
 
 async function context(store: BestieStore, memberId: string, input: Input, today: string) {
@@ -519,6 +547,9 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
   const weights = new Map(catalogue.map((i) => [i.id, personalWeight(learnFrom ?? [], i.id, today)]))
   const doneToday = new Set(history.filter((r) => r.plan_date === today && r.outcome === 'completed').map((r) => r.catalogue_item_id))
+  // One reach-out a day (`complete` refuses a second), so after one no other is offered.
+  const reachOuts = catalogue.filter((i) => i.kind === 'reach_out').map((i) => i.id)
+  if (reachOuts.some((id) => doneToday.has(id))) reachOuts.forEach((id) => doneToday.add(id))
   const ctx: Ctx = {
     input,
     hot: HOT_MONTHS.includes(dubai(new Date(`${today}T08:00:00Z`)).getUTCMonth()),
@@ -526,6 +557,7 @@ async function context(store: BestieStore, memberId: string, input: Input, today
     banned: new Set([...doneToday, ...history.filter((r) => r.plan_date === yesterday && r.outcome !== 'not_picked').map((r) => r.catalogue_item_id)]),
     doneToday,
     resting: restOf(history, today),
+    seen: seenOf(history, today),
   }
   return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx }
 }
@@ -540,11 +572,27 @@ const restRank = (i: CatalogueItem, ctx: Ctx) => {
   return seen ? -dayNumber(seen) : 1
 }
 
+const GOAL_LIFT = 2
+/** A favourite is lifted about as much as her goal, never so much that it crowds everything else out. */
+const TASTE_MAX = 2
+const SEEN_COST = 0.75
+const EFFORT_LIFT = 0.25
+
+/**
+ * How well an item suits her today, as one number, so no single reason always wins: her goal, what she has
+ * done or refused lately (with her Consent), how often she has seen it already, and effort that matches her
+ * energy (a harder one on a high day, an easier one on a low day).
+ */
+const suits = (i: CatalogueItem, ctx: Ctx) =>
+  (ctx.input.goal && i.goals.includes(ctx.input.goal) ? GOAL_LIFT : 0)
+  + Math.min(TASTE_MAX, ctx.weight(i))
+  - SEEN_COST * (ctx.seen.get(i.id) ?? 0)
+  + EFFORT_LIFT * (i.intensity - 1) * (ctx.input.energy === 'high' ? 1 : ctx.input.energy === 'low' ? -1 : 0)
+
 const rank = (i: CatalogueItem, ctx: Ctx) => [
   restRank(i, ctx),
   ctx.hot && i.outdoor ? 0 : 1, // in the heat, indoor first
-  ctx.weight(i), // what she has done, accepted or skipped lately
-  ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0, // her goal first (DEC-051)
+  suits(i, ctx),
   i.pillars.length, // then two-Pillar items, which save time
   i.light ? 0 : 1, // a fuller pick before a light version
   i.costAed, // she told us her budget: use it
@@ -565,14 +613,14 @@ interface Open { filled: Set<Pillar>; time: number; money: number }
 
 /**
  * One pick a Pillar, for as many Pillars as her time and budget hold. Rested things first, Pillar by
- * Pillar; then, for what is still open, resting things, the one she saw longest ago first (DEC-054).
- * `onPick` sees each pick with what was still open before it.
+ * Pillar; then, for what is still open, rested things from `spare`; then resting things, the one she saw
+ * longest ago first (DEC-054). `onPick` sees each pick with what was still open before it.
  */
-function fill(catalogue: CatalogueItem[], ctx: Ctx, allowed: (i: CatalogueItem) => boolean, by: (a: CatalogueItem, b: CatalogueItem) => number, onPick?: (pick: CatalogueItem, open: Open) => void): CatalogueItem[] {
+function fill(catalogue: CatalogueItem[], ctx: Ctx, allowed: (i: CatalogueItem) => boolean, by: (a: CatalogueItem, b: CatalogueItem) => number, onPick?: (pick: CatalogueItem, open: Open) => void, spare: (i: CatalogueItem) => boolean = () => false): CatalogueItem[] {
   const open: Open = { filled: new Set(), time: ctx.input.minutes, money: ctx.input.budgetAed }
   const picked: CatalogueItem[] = []
   const order: Pillar[] = ctx.input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
-  const fits = (i: CatalogueItem) => allowed(i) && i.pillars.every((q) => !open.filled.has(q)) && i.durationMin <= open.time && i.costAed <= open.money
+  const fits = (i: CatalogueItem) => i.pillars.every((q) => !open.filled.has(q)) && i.durationMin <= open.time && i.costAed <= open.money
   const take = (pick: CatalogueItem) => {
     onPick?.(pick, open)
     picked.push(pick)
@@ -580,13 +628,21 @@ function fill(catalogue: CatalogueItem[], ctx: Ctx, allowed: (i: CatalogueItem) 
     open.time -= pick.durationMin
     open.money -= pick.costAed
   }
+  const rested = (p: Pillar, from: (i: CatalogueItem) => boolean) =>
+    catalogue.filter((i) => !ctx.resting.has(i.id) && i.pillars.includes(p) && from(i) && fits(i)).sort(by)[0]
   for (const p of order) {
-    const pick = catalogue.filter((i) => !ctx.resting.has(i.id) && i.pillars.includes(p) && fits(i)).sort(by)[0]
+    const pick = rested(p, allowed)
+    if (pick) take(pick)
+  }
+  // `spare` stands in for a repeat; it never adds a Pillar nothing else would have filled.
+  const wouldRepeat = (p: Pillar) => catalogue.some((i) => ctx.resting.has(i.id) && i.pillars.includes(p) && allowed(i) && fits(i))
+  for (const p of order) {
+    const pick = wouldRepeat(p) ? rested(p, spare) : undefined
     if (pick) take(pick)
   }
   const place = (i: CatalogueItem) => Math.min(...i.pillars.map((q) => order.indexOf(q)))
   for (;;) {
-    const pick = catalogue.filter((i) => ctx.resting.has(i.id) && fits(i))
+    const pick = catalogue.filter((i) => ctx.resting.has(i.id) && (allowed(i) || (spare(i) && i.pillars.some(wouldRepeat))) && fits(i))
       .sort((a, b) => restRank(b, ctx) - restRank(a, ctx) || place(a) - place(b) || by(a, b))[0]
     if (!pick) return picked
     take(pick)
@@ -602,14 +658,16 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   const { input } = ctx
   const shortOnTime = new Set<string>()
   const fuller = (i: CatalogueItem) => !i.light && !ctx.banned.has(i.id) && offered(i, input)
-  // The light versions only; the quick items stay in a pick-me-up (DEC-049).
-  const suitingLight = (i: CatalogueItem) => i.light && i.fallback && !ctx.doneToday.has(i.id) && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
+  const light = (i: CatalogueItem) => i.light && !ctx.doneToday.has(i.id) && offered(i, input) && input.goal !== null && i.goals.includes(input.goal)
+  const suitingLight = (i: CatalogueItem) => light(i) && i.fallback
+  // The quick items (DEC-049) step in on a full day only where she would otherwise get a repeat.
+  const quickItem = (i: CatalogueItem) => light(i) && !i.fallback
   const beats = better(ctx)
   const picked = fill(catalogue, ctx, (i) => fuller(i) || suitingLight(i), beats, (pick, open) => {
     // "Short on time" only when a fuller pick she would have got fitted her budget but not her time.
     if (pick.light && catalogue.some((i) => fuller(i) && i.pillars.includes(pick.pillars[0]) && i.pillars.every((q) => !open.filled.has(q))
       && i.costAed <= open.money && i.durationMin > open.time && beats(i, pick) < 0)) shortOnTime.add(pick.id)
-  })
+  }, quickItem)
   if (!picked.length) {
     const quickest = catalogue
       .filter((i) => i.light && offered(i, input) && i.durationMin <= input.minutes)
@@ -625,15 +683,14 @@ export const isQuick = (catalogue: CatalogueItem[], input: Input) =>
   PILLARS.reduce((t, p) => t + (lightFor(catalogue, p, input.energy)?.durationMin ?? Infinity), 0) > input.minutes
 
 /**
- * In a pick-me-up: what she likes, then her goal, then anything over a fallback (the light versions a
+ * In a pick-me-up: what suits her most today, then anything over a fallback (the light versions a
  * full day falls back on; the quick items are made for this), then the quickest and cheapest, so a
  * few small things fit.
  */
 const quickRank = (i: CatalogueItem, ctx: Ctx) => [
   restRank(i, ctx),
   ctx.hot && i.outdoor ? 0 : 1,
-  ctx.weight(i),
-  ctx.input.goal && i.goals.includes(ctx.input.goal) ? 1 : 0,
+  suits(i, ctx),
   i.fallback ? 0 : 1,
   -i.durationMin,
   -i.costAed,
@@ -692,13 +749,22 @@ const GOAL_LINE: Record<Goal, string> = {
   connect: 'Easy to do with a friend.', unwind: 'It helps you unwind.',
 }
 
+const LIGHT_LINES = ['A light version for today. It still counts.', 'Something small for today. It still counts.', 'Keeping this one easy. It still counts.']
+const LOW_LINES = ['You said low energy, so this one is gentle.', 'Nothing too demanding today.', 'Easy on a low-energy day.']
+/** One of the lines, a different one from day to day and the same all day. */
+const lineOf = (lines: string[], i: CatalogueItem, date: string) =>
+  lines[(dayNumber(date) + [...i.slug].reduce((t, c) => t + c.charCodeAt(0), 0)) % lines.length]
+
 export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false): string {
   const parts: string[] = []
   if (fresh) parts.push('New for you.')
   if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.`)
-  else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : 'A light version for today. It still counts.')
+  else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : lineOf(LIGHT_LINES, i, date))
   else if (i.pillars.length > 1) parts.push(`Counts for ${i.pillars.map((p) => PILLAR_NAME[p]).join(' + ')}, and it saves time.`)
-  else if (input.energy === 'low') parts.push('You said low energy, so this one is gentle.')
+  else if (input.energy === 'low') {
+    parts.push(lineOf(LOW_LINES, i, date))
+    if (input.goal && i.goals.includes(input.goal)) parts.push(GOAL_LINE[input.goal])
+  }
   else if (input.goal && i.goals.includes(input.goal)) parts.push(GOAL_LINE[input.goal])
   else parts.push(`Fits your ${input.minutes} minutes and your budget.`)
   const { hot, sunset } = skyHint(date)
@@ -754,7 +820,8 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
   const { catalogue, full, learnFrom, ever, ctx } = await context(store, member.id, input, today)
   const quick = isQuick(catalogue, input)
   const fitted = quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
-  const lean = leaningPillar(learnFrom, today)
+  const pillarsOf = new Map(full.map((i) => [i.id, i.pillars]))
+  const lean = leaningPillar(learnFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar])
   const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean)
   const stored = await store.recordPlan({
     memberId: member.id,
@@ -813,7 +880,7 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
   const all = [
     ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i)).sort(better(ctx)),
-    ...(light && fits(light) ? [light] : []),
+    ...(light && !ctx.doneToday.has(light.id) && fits(light) ? [light] : []),
   ]
   // Resting things are offered only when there is nothing rested (DEC-054).
   const rested = all.filter((i) => !ctx.resting.has(i.id))
@@ -983,7 +1050,7 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
   if (!member) return { outcome: 'notJoined' }
   const cut = new Date(now.getTime() - PROFILE_LAYER_DAYS * DAY_MS).toISOString()
   const [nowIn, thenIn, days, earned, photoUrl, firstName, closed] = await Promise.all([
-    store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.completionDays(member.id),
+    store.progressInputs(member.id, null), store.progressInputs(member.id, cut), store.checkInDays(member.id),
     store.badges(member.id), profilePhotoUrl(store, photos, member.id), store.firstName(member.id), store.closedDays(member.id),
   ])
   const badges = [...earned]
@@ -1019,15 +1086,15 @@ export async function morning(store: BestieStore, meetUps: MeetUpSource, user: {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const today = dubaiDate(now)
-  const [signals, days, lines] = await Promise.all([store.morningSignals(member.id), store.completionDays(member.id), store.dailyLines()])
+  const [signals, days, lines] = await Promise.all([store.morningSignals(member.id), store.checkInDays(member.id), store.dailyLines()])
   const streak = streakOf(days, today)
   let line: DailyLine | null
   if (signals.personal) {
     const [recent, inputs] = await Promise.all([store.recentLines(member.id, addDays(today, -LINE_MEMORY_DAYS)), store.progressInputs(member.id, null)])
     const already = recent.find((r) => r.shownOn === today)
-    const lastDoneOn = days.filter((d) => d <= today).sort().at(-1) ?? null
+    const lastHereOn = days.filter((d) => d < today).sort().at(-1) ?? null
     const weakest = [...PILLAR_ORDER].sort((a, b) => (inputs.sums[a] ?? 0) - (inputs.sums[b] ?? 0))[0]
-    const moment = momentOf({ today, joinedOn: signals.joinedOn, lastDoneOn, streak, lastEnergy: signals.lastCheckIn?.energy ?? null })
+    const moment = momentOf({ today, joinedOn: signals.joinedOn, lastHereOn, streak, lastEnergy: signals.lastCheckIn?.energy ?? null })
     line = (already && lines.find((l) => l.id === already.lineId)) || pickLine(lines,
       { today, personal: true, moment, goal: signals.lastCheckIn?.goal ?? null, energy: signals.lastCheckIn?.energy ?? null, weakest }, recent)
     if (line && !already) {
@@ -1045,7 +1112,7 @@ export async function morning(store: BestieStore, meetUps: MeetUpSource, user: {
   }
   return {
     outcome: 'morning',
-    card: { line: line ? { text: line.body, by: line.author } : null, sky: skyHint(today), meetUp, streak },
+    card: { line: line ? { text: line.body, by: line.author } : null, sky: skyHint(today), meetUp, streak, day: Math.max(1, dayNumber(today) - dayNumber(signals.joinedOn) + 1) },
   }
 }
 
@@ -1475,8 +1542,8 @@ export function createMemoryBestieStore(opts: {
         .map(withSuggestion)
         .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1))
     },
-    async completionDays(memberId) {
-      return [...new Set(completions.filter((c) => c.member_id === memberId && !c.undone_at).map((c) => dubaiDate(new Date(c.completed_at))))].sort()
+    async checkInDays(memberId) {
+      return [...new Set(plans.filter((p) => p.member_id === memberId).map((p) => p.plan_date))].sort()
     },
     async dailyLines() {
       return dailyLines.map((l) => ({ ...l }))

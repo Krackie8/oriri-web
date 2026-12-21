@@ -134,7 +134,7 @@ export function toDetail(row: Row, id: string, adminIds: Set<string>, testEmails
     }
   })
   const status = statusName(statusOf(levelsFrom(sums, floorOf(recorded)), sums))
-  const days = (Array.isArray(row.completion_days) ? row.completion_days : []).map(String)
+  const days = (Array.isArray(row.check_in_dates) ? row.check_in_dates : []).map(String)
   const membershipStatus = strOrNull(row.membership_status)
 
   return {

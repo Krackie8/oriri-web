@@ -5,23 +5,23 @@ import type { StreakView } from './streak'
 const streak = (s: Partial<StreakView> = {}): StreakView => ({ count: 0, todayDone: false, restUsedThisWeek: false, restDayYesterday: false, ...s })
 
 describe('momentOf (DEC-013)', () => {
-  const base = { today: '2026-12-10', joinedOn: '2026-11-01', lastDoneOn: '2026-12-09', streak: streak(), lastEnergy: null }
+  const base = { today: '2026-12-10', joinedOn: '2026-11-01', lastHereOn: '2026-12-09', streak: streak(), lastEnergy: null }
   it('comeback: 3 or more days away after her first week', () => {
-    expect(momentOf({ ...base, lastDoneOn: '2026-12-07' })).toBe('comeback')
-    expect(momentOf({ ...base, lastDoneOn: '2026-12-08' })).toBe('any')
+    expect(momentOf({ ...base, lastHereOn: '2026-12-07' })).toBe('comeback')
+    expect(momentOf({ ...base, lastHereOn: '2026-12-08' })).toBe('any')
   })
   it('comeback outranks low energy', () => {
-    expect(momentOf({ ...base, lastDoneOn: '2026-12-01', lastEnergy: 'low' })).toBe('comeback')
+    expect(momentOf({ ...base, lastHereOn: '2026-12-01', lastEnergy: 'low' })).toBe('comeback')
   })
   it('never done anything after her first week is a comeback too', () => {
-    expect(momentOf({ ...base, lastDoneOn: null })).toBe('comeback')
+    expect(momentOf({ ...base, lastHereOn: null })).toBe('comeback')
   })
   it('rest_day: yesterday was her rest day', () => {
-    expect(momentOf({ ...base, lastDoneOn: '2026-12-08', streak: streak({ count: 4, restDayYesterday: true }) })).toBe('rest_day')
+    expect(momentOf({ ...base, lastHereOn: '2026-12-08', streak: streak({ count: 4, restDayYesterday: true }) })).toBe('rest_day')
   })
   it('first_week: joined less than 7 days ago, even before a first tick', () => {
-    expect(momentOf({ ...base, joinedOn: '2026-12-04', lastDoneOn: null })).toBe('first_week')
-    expect(momentOf({ ...base, joinedOn: '2026-12-03', lastDoneOn: '2026-12-09' })).toBe('any')
+    expect(momentOf({ ...base, joinedOn: '2026-12-04', lastHereOn: null })).toBe('first_week')
+    expect(momentOf({ ...base, joinedOn: '2026-12-03', lastHereOn: '2026-12-09' })).toBe('any')
   })
   it('streak: 3 days or more', () => {
     expect(momentOf({ ...base, streak: streak({ count: 3 }) })).toBe('streak')

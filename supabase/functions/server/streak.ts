@@ -1,9 +1,10 @@
 /**
- * The Streak (DEC-013, #74): the run of Dubai days on which she completed at least one Suggestion.
+ * The Streak (DEC-013, #74): the run of Dubai days on which she checked in
+ * (DEC-067; until 2026-12-21 it was days with a Completion). Ticking is what earns points, Levels and the ring.
  * - Weeks run Monday to Sunday. The first missed day in a week is her free rest day: the Streak is
  *   kept but does not go up. A second missed day in the same week ends it. A rest day never carries over.
- * - Today, before her first tick, is never a missed day.
- * - Computed from her live Completions every time it is read, never stored. It never touches Levels.
+ * - Today, before she checks in, is never a missed day.
+ * - Computed from her Day plans every time it is read, never stored. It never touches Levels.
  * Pure, so vitest drives it directly.
  */
 
@@ -27,7 +28,7 @@ export const weekStart = (date: string): string => {
   return toDate(n - weekday)
 }
 
-/** `days` are Dubai dates with at least one live Completion, in any order, possibly repeated. */
+/** `days` are the Dubai dates she checked in on, in any order, possibly repeated. */
 export function streakOf(days: string[], today: string): StreakView {
   const done = new Set(days)
   const none: StreakView = { count: 0, todayDone: false, restUsedThisWeek: false, restDayYesterday: false }

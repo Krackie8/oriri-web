@@ -10,7 +10,7 @@ const dubaiClock = (d: Date) => new Date(d.getTime() + DUBAI_OFFSET_MS);
 
 /** Her Streak in one line. When it has ended, it looks forward, never back. */
 export function streakLine(s: StreakView): string {
-  if (s.count === 0) return "New Streak starts with today's first tick";
+  if (s.count === 0) return "New Streak starts with today's Check-in";
   return `${s.count}-day Streak · ${s.restUsedThisWeek ? 'rest day used, Streak kept' : 'rest day available'}`;
 }
 

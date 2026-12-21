@@ -96,6 +96,32 @@ export const QUICK_SEED: SeedItem[] = [
 ]
 
 /**
+ * Sixteen free activities (DEC-067), so a free or low-energy day has more to turn over. Reviewed one by one;
+ * their places, links and steps are HOME_ITEMS in src/app/wellness/bestie/engine.ts. Added by their own
+ * migration; a test checks it is `freeSeedSql()`.
+ */
+const ACTIVE: Energy[] = ['steady', 'high']
+const effort2 = (i: SeedItem): SeedItem => ({ ...i, intensity: 2 })
+export const FREE_SEED: SeedItem[] = [
+  item('legsup', 'Legs up, slow breaths', ['move'], 'gentle', 0, 10, ALL, ['unwind', 'recharge']),
+  effort2(item('dance', 'Dance to three songs at home', ['move'], 'workout', 0, 10, ACTIVE, ['recharge', 'glow'])),
+  item('yogahome', 'Slow yoga flow at home', ['move'], 'gentle', 0, 15, ALL, ['unwind', 'recharge', 'glow']),
+  effort2(item('homestrength', 'Bodyweight strength at home', ['move'], 'workout', 0, 15, ACTIVE, ['focus', 'glow'])),
+  item('lentilsoup', 'Warm red lentil soup', ['meal'], 'meal', 0, 25, ALL, ['unwind', 'recharge']),
+  item('yoghurtbowl', 'Yoghurt bowl with fruit and seeds', ['meal'], 'meal', 0, 10, ALL, ['glow', 'focus']),
+  item('mezze', 'Mezze plate: hummus, veg, warm bread', ['meal'], 'meal', 0, 20, ALL, ['connect', 'unwind', 'recharge']),
+  item('toast', 'Something good on toast', ['meal'], 'meal', 0, 10, ALL, ['focus', 'recharge']),
+  item('bodyscan', 'Guided body scan', ['mindset'], 'mindset', 0, 10, ALL, ['unwind', 'recharge']),
+  item('letter', 'Write a short letter to yourself', ['mindset'], 'mindset', 0, 10, ALL, ['unwind', 'focus']),
+  item('window', 'Ten minutes by a window, phone away', ['mindset'], 'mindset', 0, 10, ALL, ['unwind', 'recharge']),
+  item('tidy', 'Clear one drawer or your bag', ['mindset'], 'mindset', 0, 10, ALL, ['focus', 'recharge']),
+  item('photomemory', 'Send a friend a photo of a good memory', ['meet_up'], 'reach_out', 0, 5, ALL, ['connect', 'unwind'], quick),
+  item('teafriend', 'Tea with a friend, at home or on a call', ['meal', 'meet_up'], 'snack', 0, 30, ALL, ['connect', 'unwind']),
+  item('listentogether', 'Listen to a podcast with a friend, then talk', ['mindset', 'meet_up'], 'mindset', 0, 30, ALL, ['connect', 'unwind']),
+  item('stretchcall', 'Stretch with a friend on a call', ['move', 'meet_up'], 'gentle', 0, 20, ALL, ['connect', 'recharge']),
+]
+
+/**
  * DEC-052: Bestie never suggests Stepsisters, a community not every Member is in. The meetup is retired
  * and the light reach-out names a friend. The seeds above stay as their migrations ran; the
  * friend-not-stepsister migration applies these to the live table, and a test keeps the two equal.
@@ -103,8 +129,8 @@ export const QUICK_SEED: SeedItem[] = [
 export const RETIRED_SLUGS: readonly string[] = ['stepsisters']
 export const RETITLED: Readonly<Record<string, string>> = { reachout: "Message a friend you haven't seen in a while" }
 
-/** Every live Catalogue item the code seeds: the first seed, then the quick pick-me-ups, as DEC-052 left them. */
-export const CATALOGUE_SEED: SeedItem[] = [...FIRST_SEED, ...QUICK_SEED]
+/** Every live Catalogue item the code seeds: the first seed, the quick pick-me-ups and the free sixteen, as DEC-052 left them. */
+export const CATALOGUE_SEED: SeedItem[] = [...FIRST_SEED, ...QUICK_SEED, ...FREE_SEED]
   .filter((i) => !RETIRED_SLUGS.includes(i.slug))
   .map((i) => (RETITLED[i.slug] ? { ...i, title: RETITLED[i.slug] } : i))
 
@@ -127,6 +153,11 @@ export const catalogueSeedSql = (): string => insertSql(FIRST_SEED)
 
 /** The insert the quick-items migration runs, generated from QUICK_SEED. */
 export const quickSeedSql = (): string => insertSql(QUICK_SEED)
+
+/** The insert the free-activities migration runs, generated from FREE_SEED, with the two that take more effort. */
+export const freeSeedSql = (): string =>
+  `${insertSql(FREE_SEED)}update bestie.catalogue_items set intensity = 2 where slug in (${FREE_SEED.filter((i) => i.intensity === 2).map((i) => q(i.slug)).join(', ')});
+`
 
 /**
  * The first-breath minute (Bestie game, step 1): a one-minute Mindset Suggestion offered once, on a Member's

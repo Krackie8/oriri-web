@@ -73,3 +73,19 @@ describe('fromServerPlan, the first breath', () => {
     expect(p.items[1].proof?.needsReflection).toBe(false)
   })
 })
+
+describe('fromServerPlan, day to day', () => {
+  const journalOn = (date: string) =>
+    fromServerPlan({ ...plan, date, suggestions: [{ ...plan.suggestions[3], slug: 'journal' }] }).items[0].steps!
+  it("asks different journal questions on seven days running, and the same ones all day", () => {
+    const week = Array.from({ length: 7 }, (_, n) => journalOn(`2026-12-${21 + n}`))
+    expect(new Set(week.map((s) => s.join())).size).toBe(7)
+    for (const s of week) expect(s).toHaveLength(3)
+    expect(journalOn('2026-12-21')).toEqual(week[0])
+  })
+  it('varies between equally good places', () => {
+    const walks = Array.from({ length: 14 }, (_, n) =>
+      fromServerPlan({ ...plan, date: `2026-12-${10 + n}`, suggestions: [{ ...plan.suggestions[3], slug: 'walk' }] }).items[0].venue)
+    expect(new Set(walks).size).toBeGreaterThan(1)
+  })
+})

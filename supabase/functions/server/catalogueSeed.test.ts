@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE_SEED, QUICK_SEED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
+import { CATALOGUE_SEED, FREE_SEED, freeSeedSql, QUICK_SEED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
 import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, PILLARS } from './bestie'
-import { OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
+import { HOME_ITEMS, OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
 
 const migration = () => {
   const f = readdirSync('supabase/migrations').find((n) => n.endsWith('_bestie_catalogue_seed.sql'))
@@ -29,9 +29,9 @@ describe('the Catalogue seed activity fields', () => {
     expect(CATALOGUE_SEED.some((i) => i.light && i.needsPlace)).toBe(false)
   })
 
-  it('intensity is 3 for hotclass, strength and runclub, 2 for matpilates, reformer and swim, else 1', () => {
+  it('intensity is 3 for hotclass, strength and runclub, 2 for matpilates, reformer, swim, dance and homestrength, else 1', () => {
     for (const i of CATALOGUE_SEED) {
-      const want = ['hotclass', 'strength', 'runclub'].includes(i.slug) ? 3 : ['matpilates', 'reformer', 'swim'].includes(i.slug) ? 2 : 1
+      const want = ['hotclass', 'strength', 'runclub'].includes(i.slug) ? 3 : ['matpilates', 'reformer', 'swim', 'dance', 'homestrength'].includes(i.slug) ? 2 : 1
       expect([i.slug, i.intensity]).toEqual([i.slug, want])
       expect(i.timeNote).toBeNull()
       expect(i.endsOn).toBeNull()
@@ -50,6 +50,19 @@ describe('the Catalogue seed', () => {
     expect(readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')).toContain(quickSeedSql())
   })
 
+  it('the free-sixteen migration inserts exactly the sixteen, free and at home, and each has something to follow', () => {
+    const f = readdirSync('supabase/migrations').find((n) => n.endsWith('_bestie_free_sixteen.sql'))
+    if (!f) throw new Error('no free sixteen migration')
+    expect(readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')).toContain(freeSeedSql())
+    expect(FREE_SEED).toHaveLength(16)
+    expect(Object.keys(HOME_ITEMS).sort()).toEqual(FREE_SEED.map((i) => i.slug).sort())
+    for (const i of FREE_SEED) {
+      expect([i.slug, i.costAed, i.fallback, i.needsPlace, i.outdoor]).toEqual([i.slug, 0, false, false, false])
+      const h = HOME_ITEMS[i.slug]
+      expect((h.links?.length ?? 0) + (h.steps?.length ?? 0), i.slug).toBeGreaterThan(0)
+    }
+  })
+
   it('quick items are free, 10 minutes at most, any energy, light and never a fallback', () => {
     expect(QUICK_SEED).toHaveLength(6)
     for (const i of QUICK_SEED) {
@@ -61,7 +74,7 @@ describe('the Catalogue seed', () => {
   it("keys every seeded option by the engine's slug, plus the light Meet up reach-out and the quick items", () => {
     const slugs = CATALOGUE_SEED.map((i) => i.slug)
     expect(new Set(slugs).size).toBe(slugs.length)
-    expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual(['reachout', ...QUICK_SEED.map((i) => i.slug)])
+    expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual(['reachout', ...QUICK_SEED.map((i) => i.slug), ...FREE_SEED.map((i) => i.slug)])
     // Treats are not a Pillar: left out, except the walk-and-talk.
     expect(OPTION_KEYS.filter((k) => !slugs.includes(k)).sort()).toEqual(['bookshop', 'manipedi'])
   })
@@ -85,6 +98,7 @@ const FINGERPRINTS: Record<string, string> = {
   'bestie-5': 'c7fb589eee2a5e50', // DEC-051: a Pillar only when something fits her; her goal ranks first; no Connect-only gate
   'bestie-6': '9ce264352097a22e', // DEC-052: the Stepsisters meetup is retired; the reach-out names a friend
   'bestie-7': '9ce264352097a22e', // DEC-054: rest; a fresh Member has nothing resting, so her plans are unchanged
+  'bestie-8': 'a35764312425e222', // longer rest, one suitability score, quick items instead of repeats, why lines that vary, the free sixteen
 
 }
 

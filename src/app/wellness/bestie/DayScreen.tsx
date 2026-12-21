@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
 import { FEELS, FeelFaces, type Feel } from './FeelFaces';
-import { dayCopy, learnsSteps } from './dayCopy';
+import { dayCopy, learnsIntro, learnsStepOn, learnsSteps } from './dayCopy';
 import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, tickedToday } from './tracker';
 import { journalDay, weekOf } from './journalDay';
@@ -336,7 +336,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   return (
     <Screen className={settling ? 'wb-settling' : undefined}>
       <PlannerHeader isMember={isMember} done={doneCount} total={plan.items.length} />
-      <LearnsYou inputs={inputs} isMember={isMember} />
+      <LearnsYou inputs={inputs} isMember={isMember} day={morningCard?.day} />
       {chipRow(false)}
       {isAdmin && !unlockedFor && <p className="mt-3 rounded-[12px] bg-wb-gold-soft/60 px-4 py-2 text-[14px] text-wb-soft">Admin preview: no email needed, nothing is saved.</p>}
 
@@ -649,7 +649,10 @@ function saveFeel(v: Record<string, Feel>) {
 }
 
 /** What a member's Bestie learns over the first weeks, starting from today's answers. */
-function LearnsYou({ inputs, isMember }: { inputs: { energy: string; goals: string[]; minutes: number; area: string }; isMember: boolean }) {
+function LearnsYou({ inputs, isMember, day }: { inputs: { energy: string; goals: string[]; minutes: number; area: string }; isMember: boolean; day?: number }) {
+  const intro = learnsIntro(isMember, day);
+  if (!intro) return null;
+  const on = isMember ? learnsStepOn(day ?? 1) : 0;
   const steps = learnsSteps(inputs.energy, describeTime(inputs.minutes), inputs.goals[0]);
   return (
     <section className="mt-4 rounded-[18px] bg-wb-sage-mist px-[18px] py-4 text-wb-mist-ink" aria-labelledby="learns-title">
@@ -657,12 +660,12 @@ function LearnsYou({ inputs, isMember }: { inputs: { energy: string; goals: stri
         <Sparkles className="h-4 w-4" strokeWidth={1.5} aria-hidden /> A planner that learns you
       </p>
       <p id="learns-title" className="mt-1.5 font-wb-serif text-[18px] leading-[1.35]">
-        {dayCopy(isMember).learnsIntro}
+        {intro}
       </p>
       <ol className="mt-3 space-y-2">
         {steps.map((s, i) => (
           <li key={s.day} className="flex gap-2.5">
-            <span className={cx('flex h-6 w-[62px] shrink-0 items-center justify-center rounded-full border text-[14px]', i === 0 ? 'border-[#5C6B52] bg-[#5C6B52] text-wb-shell' : 'border-[#B7C4A9]')}>
+            <span className={cx('flex h-6 w-[62px] shrink-0 items-center justify-center rounded-full border text-[14px]', i === on ? 'border-[#5C6B52] bg-[#5C6B52] text-wb-shell' : 'border-[#B7C4A9]')}>
               {s.day}
             </span>
             <span className="text-[14px] leading-[1.45]">{s.text}</span>

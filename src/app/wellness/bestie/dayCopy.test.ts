@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayCopy } from './dayCopy'
+import { dayCopy, learnsIntro, learnsStepOn } from './dayCopy'
 
 describe('dayCopy: what the Day plan says to who is looking', () => {
   it('a Member is never told she is on a free day or asked to Join', () => {
@@ -16,4 +16,19 @@ describe('dayCopy: what the Day plan says to who is looking', () => {
     for (const line of Object.values({ ...c, lockedTitle: c.lockedTitle('Thursday') }))
       expect(String(line)).not.toMatch(/waitlist|membership|is for members|every day planned|whole week|swipe/i)
   })
+})
+
+describe('"A planner that learns you": the day it names is her real day', () => {
+  it('a Member sees the day she is on, for her first seven days', () => {
+    expect(learnsIntro(true, 1)).toMatch(/^This is day 1\./)
+    expect(learnsIntro(true, 5)).toMatch(/^This is day 5\./)
+    expect(learnsIntro(true, 7)).toMatch(/^This is day 7\./)
+  })
+  it('after that, or while her day is unknown, the card is gone', () => {
+    expect(learnsIntro(true, 8)).toBeNull()
+    expect(learnsIntro(true, 34)).toBeNull()
+    expect(learnsIntro(true, undefined)).toBeNull()
+  })
+  it('a visitor is on day 1', () => expect(learnsIntro(false, undefined)).toMatch(/^This is day 1\./))
+  it('marks the step she has reached', () => expect([1, 2, 3, 6, 7].map(learnsStepOn)).toEqual([0, 0, 1, 1, 2]))
 })

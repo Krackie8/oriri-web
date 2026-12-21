@@ -1,6 +1,6 @@
 -- #74 Morning with Bestie, Wrap-up and Streak: the daily line checks, member_lines, and the exact
 -- statements the edge function's Postgres store runs (supabase/functions/server/index.tsx,
--- postgresBestieStore: completionDays, dailyLines, recentLines, recordLine, morningSignals).
+-- postgresBestieStore: checkInDays, dailyLines, recentLines, recordLine, morningSignals).
 \set ON_ERROR_STOP on
 set client_min_messages = warning;
 create or replace function pg_temp.check(ok boolean, what text) returns void language plpgsql as $$
@@ -90,12 +90,15 @@ select pg_temp.check((
   from (select line_id, to_char(shown_on, 'YYYY-MM-DD') as shown_on from bestie.member_lines
         where member_id = '00000000-0000-0000-0000-0000000008a1' and shown_on >= '2026-11-11'::date) r), 'recentLines reads only her lines from the date on');
 
--- 5. completionDays: live Completions by Dubai day; 19:59:59Z is still the 24th.
+-- 5. checkInDays: the days she checked in, once each, a replaced plan included (DEC-067).
+insert into bestie.day_plans (member_id, check_in_id, plan_date, status, replaced_at) values
+  ('00000000-0000-0000-0000-0000000008a1', '00000000-0000-0000-0000-0000000008c1', '2026-11-23', 'replaced', now()),
+  ('00000000-0000-0000-0000-0000000008a1', '00000000-0000-0000-0000-0000000008c1', '2026-11-24', 'replaced', now());
 select pg_temp.check((
-  select array_agg(day order by day) = array['2026-11-24', '2026-11-25']
-  from (select distinct to_char(completed_at at time zone 'Asia/Dubai', 'YYYY-MM-DD') as day
-        from bestie.completions where member_id = '00000000-0000-0000-0000-0000000008a1' and undone_at is null) d),
-  'completionDays splits at Dubai midnight and leaves out an undone Completion');
+  select array_agg(day order by day) = array['2026-11-23', '2026-11-24']
+  from (select distinct to_char(plan_date, 'YYYY-MM-DD') as day
+        from bestie.day_plans where member_id = '00000000-0000-0000-0000-0000000008a1') d),
+  'checkInDays gives each day she checked in once');
 
 -- 6. morningSignals: joined day in Dubai, the latest personalisation Consent, the latest Check-in.
 select pg_temp.check((

@@ -8,7 +8,7 @@ const ID = '11111111-2222-3333-4444-555555555555'
 const noRow = {
   email: 'a@example.test', display_name: null, joined: new Date('2026-11-01T08:00:00Z'), email_confirmed: true,
   last_sign_in_at: null, banned: false, providers: [], home_area: null, instagram_handle: null, adult_confirmed: false,
-  consents: {}, check_ins: '0', last_check_in: null, completions: 0, flagged: 0n, completion_days: [], sums: {}, recorded: [],
+  consents: {}, check_ins: '0', last_check_in: null, completions: 0, flagged: 0n, check_in_dates: [], sums: {}, recorded: [],
   membership_status: null,
 }
 
@@ -138,7 +138,7 @@ describe('toDetail', () => {
       check_ins: '4', completions: '5', flagged: 1n,
       last_check_in: new Date('2026-11-22T09:00:00Z'),
       last_sign_in_at: new Date('2026-11-22T10:00:00Z'),
-      completion_days: ['2026-11-22', '2026-11-23'],
+      check_in_dates: ['2026-11-22', '2026-11-23'],
       providers: ['email'],
       banned: true,
     }, ID, new Set([ID]), new Set(), '2026-11-23')

@@ -246,8 +246,8 @@ function reasonFor(o: Option, i: PlanInputs, ren: boolean): string {
 }
 
 /** Where an option happens and its follow-through links, for her area. */
-function present(o: Option, area: string): { venue: string; links: PlanLink[]; ren: boolean } {
-  const v = pickVenue(o.key, area, hash(area + o.key));
+function present(o: Option, area: string, date = ''): { venue: string; links: PlanLink[]; ren: boolean } {
+  const v = pickVenue(o.key, area, hash(area + o.key + date));
   const extra = o.links?.() || [];
   let venue = o.place(area);
   let itemLinks = extra;
@@ -261,18 +261,62 @@ function present(o: Option, area: string): { venue: string; links: PlanLink[]; r
   return { venue, links: itemLinks, ren: !!v?.ren };
 }
 
+/** The Five-minute journal's questions. A Member gets a different set each day; the first is the option's own. */
+export const JOURNAL_PROMPTS: string[][] = [
+  ["Three things I'm grateful for", 'What would make today feel good?', "One kind thing I'll do for myself"],
+  ['What went well yesterday?', "What am I looking forward to?", 'One thing I can let go of today'],
+  ['How do I feel right now, in one word?', 'What does that feeling need from me?', 'One small thing that would help'],
+  ['Who or what made me smile this week?', 'What did I like about that moment?', 'How could I have more of it?'],
+  ['What am I proud of this week?', 'What was harder than I expected?', "What would I say to a friend who'd done the same?"],
+  ['Where did I feel most like myself lately?', 'What was I doing?', 'When can I do it again?'],
+  ['What is taking up space in my head?', 'Which part of it is mine to solve?', 'One next step, or permission to rest'],
+];
+
+const journalPrompts = (date: string) => {
+  const n = Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+  return JOURNAL_PROMPTS[n % JOURNAL_PROMPTS.length];
+};
+
 /**
  * The place, links, steps and price label for an option by its key (a Catalogue slug), or null
- * when the key has no option in code (an item Ren added in Admin).
+ * when the key has no option in code (an item Ren added in Admin). With her plan's `date`, equally good
+ * places and the journal's questions change from day to day, and stay put within one.
  */
 /** Server-only quick items (DEC-049) that borrow an option's links: ten minutes of Tea for Two opens its episodes. */
 const PRESENT_AS: Record<string, string> = { teafortwoclip: 'teafortwo' };
 
-export function presentOption(key: string, area: string): { venue: string; links: PlanLink[]; steps?: string[]; priceLabel: string } | null {
+/**
+ * The free sixteen (DEC-067): how each shows in a Member's plan. The Catalogue holds their time, energy and
+ * goals; a visitor's plan does not use them.
+ */
+const watch = (phrase: string): Pick<HomeItem, 'links'> => ({ links: [{ label: 'Watch on YouTube', url: links.youtube(phrase) }] });
+interface HomeItem { venue: string; links?: PlanLink[]; steps?: string[] }
+export const HOME_ITEMS: Record<string, HomeItem> = {
+  legsup: { venue: 'At home · wall, chair or sofa', steps: ['Rest your legs up a wall or on a chair', 'Breathe in for four, out for six', 'Pregnant, or not comfy flat? Sit propped on cushions, feet up'] },
+  dance: { venue: 'At home · your own playlist', steps: ['Pick three songs you love', 'Move however you like, big or small', 'Slow down for the last one'] },
+  yogahome: { venue: 'At home · follow-along video', ...watch('15 minute slow gentle yoga flow for beginners') },
+  homestrength: { venue: 'At home · follow-along video', ...watch('15 minute beginner bodyweight strength no jumping no equipment') },
+  lentilsoup: { venue: 'Recipe · free to follow', ...watch('easy red lentil soup') },
+  yoghurtbowl: { venue: 'At home · from your fridge', steps: ['Spoon out any yoghurt you like, dairy or plant-based', 'Add whatever fruit you have', 'Top with seeds, nuts or oats'] },
+  mezze: { venue: 'At home · nothing to cook', steps: ['Spoon out the hummus; shop-bought is fine', 'Slice any veg you have', "Warm the bread, then sit down and share it, or don't"] },
+  toast: { venue: 'At home · from your kitchen', steps: ['Toast any bread you like', 'Top it with eggs, beans, cheese or avocado', 'Add lemon, herbs or chilli, and eat it sitting down'] },
+  bodyscan: { venue: 'At home · guided audio', ...watch('10 minute guided body scan relaxation') },
+  letter: { venue: 'Notebook or notes app', steps: ['Start with "Dear me, lately..."', "Write what you'd tell a friend in your place", "Keep it or tear it up. It's only for you"] },
+  window: { venue: 'At home · any window', steps: ['Put your phone in another room', 'Sit and look out', "Notice three things you'd usually miss"] },
+  tidy: { venue: 'At home · one small space', steps: ['Pick the smallest one and empty it', 'Put back only what you use', 'Stop there. One is enough'] },
+  photomemory: { venue: 'On your phone', steps: ['Scroll back to a photo that makes you smile', 'Send it to a friend or family', 'Add one line: "This made me think of you"'] },
+  teafriend: { venue: 'At home · or over a call', steps: ['Ask a friend, neighbour or flatmate: "Tea today?"', 'Make a drink and something small to eat', "Can't meet? Have it together on a call"] },
+  listentogether: { venue: 'On a call · or side by side', steps: ['Pick an episode and call a friend', 'Both play the first 15 minutes', 'Talk about the bit that stayed with you'] },
+  stretchcall: { venue: 'At home · on a call', steps: ['Ask a friend: "Free for 20 minutes today?"', 'Take turns choosing an easy stretch', 'Camera off is fine. Stop at anything that hurts'] },
+};
+
+export function presentOption(key: string, area: string, date = ''): { venue: string; links: PlanLink[]; steps?: string[]; priceLabel: string } | null {
+  const h = HOME_ITEMS[key];
+  if (h) return { venue: h.venue, links: h.links ?? [], steps: h.steps, priceLabel: 'Free' };
   const o = OPTIONS.find((x) => x.key === (PRESENT_AS[key] ?? key));
   if (!o) return null;
-  const { venue, links: l } = present(o, area);
-  return { venue, links: l, steps: o.steps, priceLabel: rangeLabel(o.range) };
+  const { venue, links: l } = present(o, area, date);
+  return { venue, links: l, steps: date && o.key === 'journal' ? journalPrompts(date) : o.steps, priceLabel: rangeLabel(o.range) };
 }
 
 function toItem(o: Option, dur: number, i: PlanInputs): PlanItem {

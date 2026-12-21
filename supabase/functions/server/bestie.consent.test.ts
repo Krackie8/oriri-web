@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { checkIn, swapOptions, skipSuggestion, leansWeakest, leaningPillar, createMemoryBestieStore, type DayPlan } from './bestie'
+import { smallCatalogue } from './testCatalogue'
 
 const MEMBER = { id: 'm1' }
 const at = (date: string, hour = 5) => new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`)
@@ -12,7 +13,7 @@ const GOOD = { energy: 'low', minutes: 120, budgetAed: 250, goal: 'unwind' }
 
 type Consent = { granted: boolean; at: string }
 const setup = (consents: Consent[] = []) =>
-  createMemoryBestieStore({
+  createMemoryBestieStore({ catalogue: smallCatalogue(),
     members: [{ id: 'm1', home_area: 'Dubai Marina' }],
     consents: consents.map((c) => ({ memberId: 'm1', purpose: 'personalisation', ...c })),
   })
@@ -142,21 +143,21 @@ describe('the weakest-Pillar lean needs the Consent', () => {
 
 describe('swap options', () => {
   it('without the Consent, are ranked as for a Member with no history', async () => {
-    // Day one she skips Meal and swaps away Move; on day five, past the rest (DEC-054), swap her Move.
-    async function dayFiveOptions(store: Store, act: boolean) {
-      const d1 = await plan(store, GOOD, at('2026-11-16'))
+    // Day one she skips everything; on day nine, past the rest (DEC-054), swap her Meal.
+    const GLOW = { ...GOOD, goal: 'glow' }
+    async function dayNineOptions(store: Store, act: boolean) {
+      const d1 = await plan(store, GLOW, at('2026-11-16'))
       if (act) {
-        await skipSuggestion(store, MEMBER, single(d1, 'meal').id, at('2026-11-16'))
-        await skipSuggestion(store, MEMBER, single(d1, 'mindset').id, at('2026-11-16'))
+        for (const s of d1.suggestions) await skipSuggestion(store, MEMBER, s.id, at('2026-11-16'))
       }
-      const d5 = await plan(store, GOOD, at('2026-11-20'))
-      const r = await swapOptions(store, MEMBER, single(d5, 'meal').id, at('2026-11-20'))
+      const d9 = await plan(store, GLOW, at('2026-11-24'))
+      const r = await swapOptions(store, MEMBER, single(d9, 'meal').id, at('2026-11-24'))
       if (r.outcome !== 'options') throw new Error(r.outcome)
       return r.options.map((o) => o.slug)
     }
-    const yes = await dayFiveOptions(setup([{ granted: true, at: '2026-10-01T00:00:00Z' }]), true)
-    const none = await dayFiveOptions(setup(), true)
-    const fresh = await dayFiveOptions(setup(), false)
+    const yes = await dayNineOptions(setup([{ granted: true, at: '2026-10-01T00:00:00Z' }]), true)
+    const none = await dayNineOptions(setup(), true)
+    const fresh = await dayNineOptions(setup(), false)
     expect(none).toEqual(fresh)
     expect(yes).not.toEqual(fresh) // the fixture moves the options when learning is on
   })

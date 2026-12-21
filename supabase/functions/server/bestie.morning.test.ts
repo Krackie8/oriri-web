@@ -111,16 +111,24 @@ describe('the Streak (prototype scenario "Streak and the rest day")', () => {
     expect(before.profile.streak.count).toBe(2)
   })
 
-  it('an undone Completion does not count; a flagged one does', async () => {
+  it('checking in keeps it, whether she ticks, undoes or does nothing', async () => {
     const store = setup()
     const p = await planAndDo(store, '2026-11-23')
     const id = p.suggestions.find((s) => s.done)!.done!.completionId
     await undoCompletion(store, createMemoryPhotoStore(), MEMBER, id, dubai('11:00', '2026-11-23'))
-    expect((await card(store, dubai('12:00', '2026-11-23'))).streak).toMatchObject({ count: 0, todayDone: false })
+    expect((await card(store, dubai('12:00', '2026-11-23'))).streak).toMatchObject({ count: 1, todayDone: true })
+    for (const d of ['24', '25', '26']) await checkIn(store, MEMBER, LOW30, dubai('08:00', `2026-11-${d}`))
+    await checkIn(store, MEMBER, STEADY, dubai('09:00', '2026-11-26')) // again the same day: still one day
+    expect((await card(store, dubai('12:00', '2026-11-26'))).streak).toMatchObject({ count: 4, todayDone: true })
+    expect((await card(store, dubai('07:00', '2026-11-27'))).streak).toMatchObject({ count: 4, todayDone: false })
+  })
+})
 
-    store.completions.forEach((c) => { c.flagged = true })
-    await planAndDo(store, '2026-11-24')
-    store.completions.forEach((c) => { c.flagged = true })
-    expect((await card(store, dubai('12:00', '2026-11-24'))).streak).toMatchObject({ count: 1, todayDone: true })
+describe('which day of Oriri it is', () => {
+  it('is 1 on the day she joined and counts Dubai days from there', async () => {
+    const store = setup({ joinedOn: '2026-11-23' })
+    expect((await card(store, dubai('08:00', '2026-11-23'))).day).toBe(1)
+    expect((await card(store, dubai('00:30', '2026-11-24'))).day).toBe(2)
+    expect((await card(store, dubai('08:00', '2026-12-21'))).day).toBe(29)
   })
 })

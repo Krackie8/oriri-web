@@ -8504,12 +8504,12 @@ const postgresBestieStore: BestieStore = {
   },
   // #74: every date comes back as text (to_char), never as a postgres.js Date. SQL replayed in
   // supabase/tests/morning_lines.test.sql.
-  async completionDays(memberId) {
+  async checkInDays(memberId) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select distinct to_char(completed_at at time zone 'Asia/Dubai', 'YYYY-MM-DD') as day
-        from bestie.completions where member_id = ${memberId} and undone_at is null order by 1`;
+        select distinct to_char(plan_date, 'YYYY-MM-DD') as day
+        from bestie.day_plans where member_id = ${memberId} order by 1`;
     });
     return rows.map((r: any) => r.day as string);
   },

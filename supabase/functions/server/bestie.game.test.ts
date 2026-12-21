@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { checkIn, complete, createMemoryBestieStore, skipSuggestion, todayPlan, undoCompletion, createMemoryPhotoStore, type DayPlan, type SuggestionView } from './bestie'
+import { smallCatalogue } from './testCatalogue'
 import { GAME_LAUNCH, SURPRISE_POOL } from './game'
 
 const MEMBER = { id: 'm1' }
@@ -17,7 +18,7 @@ const never = () => 0.99
 const always = () => 0
 const SURPRISES = SURPRISE_POOL.map((p) => p.key)
 
-const setup = () => ({ store: createMemoryBestieStore({ members: [{ id: 'm1', home_area: 'Dubai Marina' }] }), photos: createMemoryPhotoStore() })
+const setup = () => ({ store: createMemoryBestieStore({ catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }] }), photos: createMemoryPhotoStore() })
 type Store = ReturnType<typeof setup>['store']
 
 async function plan(store: Store, input: unknown, now: Date): Promise<DayPlan> {

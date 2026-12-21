@@ -48,10 +48,10 @@ const STREAK_MOMENT_AT = 3
 const FRESH_DAYS = 14
 
 /** Which moment of her journey today is. Comeback > rest day > first week > Streak > low energy > any. */
-export function momentOf(i: { today: string; joinedOn: string; lastDoneOn: string | null; streak: StreakView; lastEnergy: Energy | null }): LineMoment {
+export function momentOf(i: { today: string; joinedOn: string; /** The last day before today she checked in. */ lastHereOn: string | null; streak: StreakView; lastEnergy: Energy | null }): LineMoment {
   const t = dayNumber(i.today)
   const firstWeek = t - dayNumber(i.joinedOn) < FIRST_WEEK_DAYS
-  const away = i.lastDoneOn === null ? Infinity : t - dayNumber(i.lastDoneOn)
+  const away = i.lastHereOn === null ? Infinity : t - dayNumber(i.lastHereOn)
   if (!firstWeek && away >= COMEBACK_DAYS) return 'comeback'
   if (i.streak.restDayYesterday) return 'rest_day'
   if (firstWeek) return 'first_week'

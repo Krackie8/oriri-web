@@ -145,6 +145,8 @@ export interface MorningCard {
   sky: { sunset: string; hot: boolean; hint: string }
   meetUp: { title: string; date: string; time: string | null; location: string | null; url: string | null } | null
   streak: StreakView
+  /** Which day of Oriri today is; 1 is the day she joined. Optional: a function from before 12-21 does not send it. */
+  day?: number
 }
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 

@@ -211,11 +211,11 @@ select u.email,
   (select count(*)::int from bestie.completions where member_id = m.id and undone_at is null) as completions,
   (select count(*)::int from bestie.completions where member_id = m.id and undone_at is null and flagged) as flagged,
   array(
-    select distinct to_char(completed_at at time zone 'Asia/Dubai', 'YYYY-MM-DD')
-    from bestie.completions
-    where member_id = m.id and undone_at is null
+    select distinct to_char(plan_date, 'YYYY-MM-DD')
+    from bestie.day_plans
+    where member_id = m.id
     order by 1
-  ) as completion_days,
+  ) as check_in_dates,
   coalesce((
     select jsonb_object_agg(s.pillar, s.total)
     from (
@@ -249,8 +249,8 @@ select pg_temp.check((select consents from d_sara) = '{"marketing": false, "term
 select pg_temp.check((select check_ins from d_sara) = 2 and (select last_check_in from d_sara) = pg_temp.d(2), 'detail: check-ins and the latest');
 select pg_temp.check((select completions from d_sara) = 2, 'detail: the undone Completion is not counted');
 select pg_temp.check((select flagged from d_sara) = 1, 'detail: one flagged');
-select pg_temp.check((select completion_days from d_sara) = array[to_char((now() at time zone 'Asia/Dubai')::date - 2, 'YYYY-MM-DD')],
-  'detail: live Completions on one Dubai day give one day; the undone one adds none');
+select pg_temp.check((select check_in_dates from d_sara) = array[to_char(current_date, 'YYYY-MM-DD')],
+  'detail: the days she checked in, from her Day plans; Completions add none');
 select pg_temp.check((select sums from d_sara) = '{"move": 15, "meal": 7}'::jsonb, 'detail: points summed per pillar');
 select pg_temp.check(jsonb_array_length((select recorded from d_sara)) = 2
   and (select recorded -> 0 ->> 'kind' from d_sara) = 'level' and (select (recorded -> 0 ->> 'level')::int from d_sara) = 2
@@ -268,7 +268,7 @@ select pg_temp.check((select last_check_in from d_empty) is null, 'empty Member:
 select pg_temp.check((select consents from d_empty) = '{}'::jsonb, 'empty Member: consents are {}');
 select pg_temp.check((select membership_status from d_empty) is null, 'empty Member: no membership');
 select pg_temp.check((select display_name from d_empty) is null, 'empty Member: no display name');
-select pg_temp.check((select completion_days from d_empty) = '{}'::text[] and (select sums from d_empty) = '{}'::jsonb and (select recorded from d_empty) = '[]'::jsonb, 'empty Member: empty progress');
+select pg_temp.check((select check_in_dates from d_empty) = '{}'::text[] and (select sums from d_empty) = '{}'::jsonb and (select recorded from d_empty) = '[]'::jsonb, 'empty Member: empty progress');
 
 create temp table d_none as execute md('00000000-0000-0000-0000-0000000c0004');
 select pg_temp.check((select count(*) from d_none) = 0, 'an auth user who is not a Member has no detail');
