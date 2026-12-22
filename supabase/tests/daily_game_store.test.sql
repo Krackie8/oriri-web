@@ -171,25 +171,36 @@ commit;
 -- 5. todayMinutes and minutesSince: live Completions only, the first breath left out. (f101 is undone by section 3.)
 begin;
 set local role service_role;
-select pg_temp.check((select coalesce(sum(i.duration_min), 0)::int
+select pg_temp.check((select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where c.member_id = '00000000-0000-0000-0000-0000000009a1' and c.undone_at is null and i.slug is distinct from 'firstbreath'
     and c.completed_at >= '2026-12-19T20:00:00.000Z'::timestamptz and c.completed_at < '2026-12-20T20:00:00.000Z'::timestamptz) = 10,
   'todayMinutes: the undone walk and the first breath are left out, leaving the 10-minute fridge');
-select pg_temp.check((select coalesce(sum(i.duration_min), 0)::int
+select pg_temp.check((select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where c.member_id = '00000000-0000-0000-0000-0000000009a1' and c.undone_at is null and i.slug is distinct from 'firstbreath'
     and c.completed_at >= '2026-12-19T20:00:00.000Z'::timestamptz) = 10, 'minutesSince: the same, with no end');
-select pg_temp.check((select coalesce(sum(i.duration_min), 0)::int
+select pg_temp.check((select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where c.member_id = '00000000-0000-0000-0000-0000000009a1' and c.undone_at is null and i.slug is distinct from 'firstbreath'
     and c.completed_at >= '2026-12-20T09:00:00.000Z'::timestamptz and c.completed_at < '2026-12-20T09:00:00.000Z'::timestamptz) = 0,
   'an empty window sums to 0, not null');
-select pg_temp.check((select coalesce(sum(i.duration_min), 0)::int
+select pg_temp.check((select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where c.member_id = '00000000-0000-0000-0000-0000000009a2' and c.undone_at is null and i.slug is distinct from 'firstbreath'
     and c.completed_at >= '2026-12-19T20:00:00.000Z'::timestamptz) = 20, 'another Member''s minutes are her own');
 commit;
+
+-- 5b. A Suggestion with its venue's own minutes (bestie-10) counts those, never the catalogue's or travel.
+begin;
+set local role service_role;
+update bestie.suggestions set activity_min = 7, travel_min = 20 where id = '00000000-0000-0000-0000-00000009e102';
+select pg_temp.check((select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int
+  from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id join bestie.catalogue_items i on i.id = s.catalogue_item_id
+  where c.member_id = '00000000-0000-0000-0000-0000000009a1' and c.undone_at is null and i.slug is distinct from 'firstbreath'
+    and c.completed_at >= '2026-12-19T20:00:00.000Z'::timestamptz and c.completed_at < '2026-12-20T20:00:00.000Z'::timestamptz) = 7,
+  'todayMinutes: a snapshot activity_min replaces the catalogue minutes, and travel is not counted');
+rollback;
 
 -- 6. First-breath offer and profile photo.
 begin;

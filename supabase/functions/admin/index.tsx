@@ -11,6 +11,7 @@ import { MEMBERS_LIST_SQL, MEMBER_DETAIL_SQL } from './membersQuery.ts'
 import { TEAM_LIST_SQL, TEAM_GRANT_SQL, TEAM_REMOVE_SQL, TEAM_CHANGES_SQL } from './teamQuery.ts'
 import { PLACE_SQL, ACTIVITY_SQL, EVENT_SQL, CONTENT_SQL, UNDO_SQL, placeParams, activityParams, eventParams, contentParams, undoParams, decideResultFrom, undoFromJson, UNDO_DECISION_SQL, undoDecisionParams, undoDecisionResultFrom } from './catalogueQuery.ts'
 import { REVIEW_SQL, PLACE_CARD_SQL, LATEST_RUN_SQL } from './catalogueRead.ts'
+import { DEMAND_SQL, STALE_SQL } from './placeDemand.ts'
 import {
   INTAKE_ADD_SQL, REMOVE_SQL, TRUSTED_SQL, INTAKE_COUNTS_SQL, INTAKE_RECENT_SQL, SLUGS_SQL, SET_SLUG_SQL,
   intakeResultFrom, removeResultFrom, trustedFrom, countsFrom, recentFrom, slugsFrom,
@@ -205,6 +206,10 @@ const app = createAdminApp({
     review: async () => (await asServiceRole(REVIEW_SQL, []))[0]?.result ?? null,
     placeCard: async (id) => (await asServiceRole(PLACE_CARD_SQL, [id]))[0]?.result ?? null,
     latestRun: async () => (await asServiceRole(LATEST_RUN_SQL, []))[0]?.result ?? null,
+  },
+  placeDemand: {
+    demand: async (weeks) => await asServiceRole(DEMAND_SQL, [weeks]),
+    stale: async () => await asServiceRole(STALE_SQL, []),
   },
   // Ren's intake: her links, the trusted lane's places, removals and the slug switches (catalogueIntake.ts).
   catalogueIntake: {

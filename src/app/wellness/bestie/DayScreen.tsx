@@ -23,6 +23,9 @@ import { GameMoment } from './GameMoment';
 import { momentsFrom, type Moment } from './momentQueue';
 import { itemMeta } from './swapView';
 import { fromServerPlan } from './serverPlan';
+import { PlacesNearYou } from './PlacesNearYou';
+import { nextWent, wentOf, type WentMap } from './wentView';
+import { ELSEWHERE, WENT_QUESTION, travelLine } from './placesCopy';
 import { toCleanJpeg } from './photo';
 import { readyLabel } from './proofView';
 import { MorningCard, WrapUpHeader, useMorning } from './MorningCard';
@@ -312,6 +315,25 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     say('Bestie could not save that right now. Please try again.');
   };
 
+  // Taps on a venue or the search link are logged and never block the link: a failure is ignored.
+  const placeTap = (item: PlanItem, placeId: string | null) => {
+    if (isMember) void Promise.resolve()
+      .then(() => functionClient.bestie.placeTap(item.id, placeId))
+      .catch(() => null);
+  };
+  // "Where did you go?": her answer for this session, saved at once and taken back if it could not be.
+  const [went, setWent] = useState<WentMap>({});
+  const answerWent = async (item: PlanItem, choice: string) => {
+    const completionId = item.completionId ?? item.proof?.done?.completionId;
+    if (!completionId) return;
+    const before = wentOf(went, completionId);
+    const next = nextWent(before, choice);
+    setWent((w) => ({ ...w, [completionId]: next }));
+    const arg = next === null ? null : next === 'elsewhere' ? ('elsewhere' as const) : { placeId: next };
+    const r = await functionClient.bestie.went(completionId, arg).catch(() => null);
+    if (!r || !r.ok) setWent((w) => ({ ...w, [completionId]: before }));
+  };
+
   if (!inputs || !plan || (!isMember && (!inputs.area || !inputs.goals.length))) return <Navigate to={withUtm('/plan/inputs')} replace />;
 
   const unlocked = !!unlockedFor || isAdmin;
@@ -411,6 +433,9 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
             feel={feelOf(item)}
             feelNote={feelNotes[item.id]}
             onFeel={(f) => rate(item, f)}
+            onPlaceTap={(placeId) => placeTap(item, placeId)}
+            went={wentOf(went, item.completionId ?? item.proof?.done?.completionId)}
+            onWent={(choice) => answerWent(item, choice)}
             onSwap={item.id === 'rest' ? undefined : isMember ? () => openChoices(item.id) : () => swap(item.id)}
             onSkip={isMember ? () => skip(item.id) : undefined}
             busy={busy === item.id}
@@ -717,6 +742,9 @@ function PlanRow({
   feel,
   feelNote: said,
   onFeel,
+  onPlaceTap,
+  went,
+  onWent,
   onSwap,
   onSkip,
   busy,
@@ -734,6 +762,10 @@ function PlanRow({
   /** What Bestie says back after a tap on the heart or a face. */
   feelNote?: string;
   onFeel: (f: Feel | null) => void;
+  onPlaceTap: (placeId: string | null) => void;
+  /** Where she said she went: a place id, 'elsewhere', or null. */
+  went: string | null;
+  onWent: (choice: string) => void;
   onSwap?: () => void;
   onSkip?: () => void;
   busy?: boolean;
@@ -785,11 +817,16 @@ function PlanRow({
               <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
               {item.minutes} min
             </span>
-            <span className="inline-flex min-w-0 items-start gap-1">
-              <MapPin className="mt-[3px] h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
-              <span>{item.venue}</span>
-            </span>
+            {item.placeScope == null && (
+              <span className="inline-flex min-w-0 items-start gap-1">
+                <MapPin className="mt-[3px] h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+                <span>{item.venue}</span>
+              </span>
+            )}
+            {item.placeScope != null && (item.travelMin ?? 0) > 0 && <span>{travelLine(item.travelMin ?? 0)}</span>}
           </p>
+          {item.placeScope != null && <PlacesNearYou item={item} onTap={onPlaceTap} />}
+          {item.placeScope == null && item.venueNote && <p className="mt-1.5 text-[14px] text-wb-taupe">{item.venueNote}</p>}
           {ready && <p className="mt-1.5 text-[14px] text-wb-taupe">{ready}</p>}
           {item.timing && (
             <p className="mt-1.5 flex items-start gap-1 text-[14px] text-wb-soft">
@@ -817,6 +854,27 @@ function PlanRow({
                 <p className="text-[14px] text-wb-soft">How did it feel?</p>
                 <FeelFaces title={item.title} feel={feel} onFeel={onFeel} />
               </div>
+              {item.proof?.done && (item.places?.length ?? 0) > 0 && (
+                <div role="group" aria-label={WENT_QUESTION} className="mt-2 rounded-[16px] bg-wb-paper px-3.5 py-2">
+                  <p className="text-[14px] text-wb-soft">{WENT_QUESTION}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-2">
+                    {[...(item.places ?? []).map((p) => ({ key: p.id, label: p.name })), { key: 'elsewhere', label: ELSEWHERE }].map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        aria-pressed={went === c.key}
+                        onClick={() => onWent(c.key)}
+                        className={cx(
+                          'wb-press min-h-[36px] rounded-full border px-3 text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum',
+                          went === c.key ? 'border-wb-sage bg-wb-sage text-wb-shell' : 'border-[#8F806F] text-wb-soft hover:border-wb-plum',
+                        )}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </Reveal>
           )}
           {item.links.length > 0 && (

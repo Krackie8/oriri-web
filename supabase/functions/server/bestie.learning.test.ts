@@ -216,7 +216,7 @@ describe('new for you', () => {
 })
 
 describe('the engine version', () => {
-  it('is bestie-9: feelings, longer rest and one suitability score for everyone, learning only with the personalisation Consent (#102)', () => {
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-9')
+  it('is bestie-10: real venue numbers for place activities, on top of bestie-9 (feelings, longer rest, one suitability score, learning only with the personalisation Consent, #102)', () => {
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-10')
   })
 })

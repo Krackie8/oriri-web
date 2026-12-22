@@ -13,8 +13,8 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
-  deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, tapPlace, wentTo, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
+  deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type PlaceCard, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
 const app = new Hono()
@@ -8220,7 +8220,8 @@ const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
     from bestie.check_ins where id = ${plan.check_in_id}`;
   const suggestions = await tx`
     select id, catalogue_item_id, pillar::text, is_light, is_new_for_you, reason, outcome::text, engine_version, replaces_id, feel,
-           to_json(created_at) #>> '{}' as created_at
+           to_json(created_at) #>> '{}' as created_at,
+           cost_aed::float8 as cost_aed, activity_min, travel_min, place_scope, places_shown
     from bestie.suggestions where day_plan_id = ${plan.id} order by pillar, created_at, id`;
   const completions = await tx`
     select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at, c.reflection
@@ -8280,6 +8281,41 @@ const postgresBestieStore: BestieStore = {
       light: r.is_light, fallback: r.is_fallback,
       needsPlace: r.needs_place, intensity: r.intensity, timeNote: r.time_note, endsOn: r.ends_on,
     }));
+  },
+  // The venue filter's database half; replayed in supabase/tests/day_plan_store.test.sql. Freshness is judged in placesNearby.ts.
+  async placeOffers(city) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select p.id as place_id, pa.catalogue_item_id, p.name, p.area, p.lat::float8 as lat, p.lng::float8 as lng,
+               case when p.source = 'google' then p.source_id end as google_place_id,
+               pa.price_max_aed::float8 as price_max_aed, pa.duration_min,
+               to_json(pa.price_checked_at) #>> '{}' as price_checked_at
+        from bestie.places p
+        join bestie.place_activities pa on pa.place_id = p.id
+        join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+        where ci.city = ${city} and ci.retired_at is null
+          and p.status = 'approved' and pa.status = 'approved'
+          and p.lat is not null and p.lng is not null
+          and pa.price_max_aed is not null and pa.price_checked_at is not null
+        order by p.id, pa.catalogue_item_id`;
+    });
+    return rows.map((r: any) => ({
+      placeId: r.place_id, catalogueItemId: r.catalogue_item_id, name: r.name, area: r.area, lat: r.lat, lng: r.lng,
+      googlePlaceId: r.google_place_id ?? null, priceMaxAed: r.price_max_aed, durationMin: r.duration_min, priceCheckedAt: r.price_checked_at,
+    }));
+  },
+  async placeCards(ids) {
+    const out = new Map<string, PlaceCard>();
+    if (ids.length === 0) return out;
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        select id, name, area, lat::float8 as lat, lng::float8 as lng, case when source = 'google' then source_id end as google_place_id
+        from bestie.places where id = any(${ids}::uuid[]) and status = 'approved'`;
+    });
+    for (const r of rows as any[]) out.set(r.id, { name: r.name, area: r.area, lat: r.lat, lng: r.lng, googlePlaceId: r.google_place_id ?? null });
+    return out;
   },
   async activePlan(memberId, planDate) {
     return await bestieDb().begin(async (tx: any) => {
@@ -8353,6 +8389,35 @@ const postgresBestieStore: BestieStore = {
     });
     return rows.length === 1;
   },
+  // Venue shortlist: replayed on the twin in supabase/tests/venue_shortlist.test.sql. The checks are in the statement itself,
+  // so a forged id writes nothing. A null place is the search link: any place Suggestion (place_scope set) has one.
+  async recordPlaceTap(memberId, suggestionId, placeId, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        insert into bestie.place_taps (suggestion_id, member_id, place_id, tapped_at)
+        select s.id, s.member_id, ${placeId}::uuid, ${at}
+        from bestie.suggestions s
+        where s.id = ${suggestionId} and s.member_id = ${memberId}
+          and (case when ${placeId}::uuid is null then s.place_scope is not null else ${placeId}::uuid = any(coalesce(s.places_shown, '{}')) end)
+        returning id`;
+    });
+    return rows.length === 1;
+  },
+  async setWent(memberId, completionId, went, _at) {
+    const placeId = went && went !== 'elsewhere' ? went.placeId : null;
+    const elsewhere = went === 'elsewhere';
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        update bestie.completions c set went_place_id = ${placeId}::uuid, went_elsewhere = ${elsewhere}
+        from bestie.suggestions s
+        where c.id = ${completionId} and c.member_id = ${memberId} and c.undone_at is null and s.id = c.suggestion_id
+          and (${placeId}::uuid is null or ${placeId}::uuid = any(coalesce(s.places_shown, '{}')))
+        returning c.id`;
+    });
+    return rows.length === 1;
+  },
   async recordSwap(sw) {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
@@ -8377,7 +8442,7 @@ const postgresBestieStore: BestieStore = {
       await tx`set local role service_role`;
       return tx`
         select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version,
-               s.replaces_id, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
+               s.replaces_id, s.activity_min, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
         where s.id = ${suggestionId} and s.member_id = ${memberId}`;
     });
@@ -8650,7 +8715,7 @@ const postgresBestieStore: BestieStore = {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select coalesce(sum(i.duration_min), 0)::int as minutes
+        select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int as minutes
         from bestie.completions c
         join bestie.suggestions s on s.id = c.suggestion_id
         join bestie.catalogue_items i on i.id = s.catalogue_item_id
@@ -8663,7 +8728,7 @@ const postgresBestieStore: BestieStore = {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select coalesce(sum(i.duration_min), 0)::int as minutes
+        select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int as minutes
         from bestie.completions c
         join bestie.suggestions s on s.id = c.suggestion_id
         join bestie.catalogue_items i on i.id = s.catalogue_item_id
@@ -8719,9 +8784,10 @@ const postgresBestieStore: BestieStore = {
       await tx`select 1 from bestie.members where id = ${memberId} for update`;
       const [row] = await tx`
         insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
-                                        outcome, engine_version)
+                                        outcome, engine_version, cost_aed, activity_min, travel_min, place_scope, places_shown)
         select p.member_id, p.id, p.check_in_id, ${s.catalogue_item_id}::uuid, ${s.pillar}::bestie.pillar, ${s.is_light}, ${s.is_new_for_you},
-               ${s.reason}, 'shown', ${s.engine_version}
+               ${s.reason}, 'shown', ${s.engine_version}, ${s.cost_aed ?? null}::numeric, ${s.activity_min ?? null}::integer,
+               ${s.travel_min ?? null}::integer, ${s.place_scope ?? null}::text, coalesce(${s.places_shown ?? null}::uuid[], '{}')
         from bestie.day_plans p
         where p.id = ${planId} and p.member_id = ${memberId} and p.status = 'active'
           and not exists (
@@ -8765,12 +8831,15 @@ const supabasePhotoStore: PhotoStore = {
 const insertSuggestions = async (tx: any, rows: Record<string, unknown>[]) => {
   await tx`
     insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
-                                    outcome, engine_version, replaces_id, created_at)
+                                    outcome, engine_version, replaces_id, created_at,
+                                    cost_aed, activity_min, travel_min, place_scope, places_shown)
     select member_id, day_plan_id, check_in_id, catalogue_item_id, pillar::bestie.pillar, is_light, is_new_for_you, reason,
-           outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at
+           outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at,
+           cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}')
     from jsonb_to_recordset(${tx.json(rows)}::jsonb)
       as s(member_id uuid, day_plan_id uuid, check_in_id uuid, catalogue_item_id uuid, pillar text, is_light boolean, is_new_for_you boolean,
-           reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz)`;
+           reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz,
+           cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[])`;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -8838,6 +8907,38 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/feel', async (c) => {
   } catch (e) {
     console.log(`bestie/feel failed: ${e}`);
     return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+// Venue shortlist: a tap on a venue (or the search link, placeId null) and "Where did you go?". Never blocks, earns nothing.
+app.post('/make-server-a278ea32/bestie/suggestions/:id/place-tap', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const r = UUID.test(id) ? await tapPlace(postgresBestieStore, { id: user.id }, id, body, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'saved') return c.json({ success: true });
+    return changeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/place-tap failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now.' }, 500);
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/completions/:id/went', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const r = UUID.test(id) ? await wentTo(postgresBestieStore, { id: user.id }, id, body, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'saved') return c.json({ success: true });
+    if (r.outcome === 'invalid') return c.json({ success: false, error: 'Pick one of the places, or Somewhere else.' }, 400);
+    return changeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/went failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now.' }, 500);
   }
 });
 

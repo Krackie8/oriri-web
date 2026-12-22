@@ -43,10 +43,33 @@ describe('fromServerPlan', () => {
     expect(ren).toMatchObject({ title: "Ren's new pick", pillar: 'mindset', priceLabel: 'Free', links: [] })
   })
 
+  it('a place Suggestion carries its places and no typed-in venue', () => {
+    const places = [{ id: 'p1', name: 'Reform Club', area: 'Dubai Marina', km: 0.8, mapsUrl: 'https://maps.example/p1' }];
+    const p = fromServerPlan({
+      ...plan,
+      suggestions: [
+        { ...plan.suggestions[0], places, placeScope: 'nearby', travelMin: 20, searchUrl: null },
+        plan.suggestions[1],
+      ],
+    });
+    expect(p.items[0]).toMatchObject({ venue: '', links: [], places, placeScope: 'nearby', travelMin: 20, searchUrl: null });
+    expect(p.items[1].venue).not.toBe('');
+    expect(p.items[1].links.length).toBeGreaterThan(0);
+  });
+
   it('adds up time and spend', () => {
     const p = fromServerPlan(plan)
     expect(p.minutes).toBe(130)
     expect(p.total).toBe(140)
+  })
+
+  it('counts travel in the Member total, but not in the activity minutes', () => {
+    const p = fromServerPlan({
+      ...plan,
+      suggestions: [{ ...plan.suggestions[0], places: [], placeScope: 'nearby', travelMin: 20, searchUrl: null }, ...plan.suggestions.slice(1)],
+    })
+    expect(p.minutes).toBe(150) // 130 activity minutes + 20 travel
+    expect(p.items[0].minutes).toBe(plan.suggestions[0].minutes)
   })
 })
 
@@ -88,9 +111,9 @@ describe('fromServerPlan, day to day', () => {
     for (const s of week) expect(s).toHaveLength(3)
     expect(journalOn('2026-12-21')).toEqual(week[0])
   })
-  it('varies between equally good places', () => {
+  it('names no venue: a place activity reads the same generic place every day', () => {
     const walks = Array.from({ length: 14 }, (_, n) =>
       fromServerPlan({ ...plan, date: `2026-12-${10 + n}`, suggestions: [{ ...plan.suggestions[3], slug: 'walk' }] }).items[0].venue)
-    expect(new Set(walks).size).toBeGreaterThan(1)
+    expect(new Set(walks).size).toBe(1)
   })
 })

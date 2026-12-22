@@ -31,6 +31,8 @@
 import { HOME_AREAS } from './join.ts'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
+import { cheapestFitting, localise, mapsUrl, shortlistFor, venuesNear, type Localised, type PlaceOffer, type ShortlistEntry } from './placesNearby.ts'
+import { centreOf, distanceKm } from './areas.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
@@ -43,7 +45,7 @@ export type { Energy, Goal, Pillar }
 export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-9'
+export const BESTIE_ENGINE_VERSION = 'bestie-10'
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
@@ -93,6 +95,12 @@ export interface SuggestionRow {
   /** How it felt to her, once she says, and when. */
   feel?: Feel | null
   felt_at?: string | null
+  /** The snapshot the plan was cut from: real cost, venue minutes, travel each way, scope and the venues shown. */
+  cost_aed?: number | null
+  activity_min?: number | null
+  travel_min?: number | null
+  place_scope?: 'nearby' | 'none' | null
+  places_shown?: string[] | null
   /** When she was shown it (her Check-in, or the swap): the time gate starts here. */
   created_at: string
 }
@@ -104,6 +112,8 @@ export interface StoredPlan {
   /** The live (not undone) Completions of this plan's Suggestions. */
   completions: { id: string; suggestion_id: string; completed_at: string; reflection: string | null }[]
 }
+
+export interface PlaceCard { name: string; area: string | null; lat: number; lng: number; googlePlaceId: string | null }
 
 export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at' | 'feel' | 'felt_at'>
 
@@ -153,6 +163,9 @@ export interface CompletionRow {
   flag_reason: string | null
   completed_at: string
   undone_at: string | null
+  /** "Where did you go?": a venue from the shortlist, or somewhere else. Never both. */
+  went_place_id?: string | null
+  went_elsewhere?: boolean
 }
 
 /** A Suggestion she wants to complete, with its plan. */
@@ -202,6 +215,13 @@ export interface BestieStore {
   getMember(id: string): Promise<{ id: string; home_area: string | null } | null>
   /** Live (not retired) Catalogue items for a city. */
   catalogue(city: string): Promise<CatalogueItem[]>
+  /**
+   * The database half of the venue filter: approved place with lat/lng, approved activity row, a price and the date it
+   * was checked, on a live Catalogue item of that city. Freshness is judged in placesNearby, not here.
+   */
+  placeOffers(city: string): Promise<PlaceOffer[]>
+  /** What a card shows of each place; a place that is no longer approved is simply missing. */
+  placeCards(ids: string[]): Promise<Map<string, PlaceCard>>
   activePlan(memberId: string, planDate: string): Promise<StoredPlan | null>
   /**
    * In one transaction: mark her active plan for that date replaced (and its shown or accepted
@@ -219,6 +239,16 @@ export interface BestieStore {
    * since replaced counts too: what she thought of the activity is still true.
    */
   setFeel(memberId: string, suggestionId: string, feel: Feel | null, at: string): Promise<boolean>
+  /**
+   * Logs a tap on a venue of her Suggestion's shortlist. A null place is the search link, allowed for any place
+   * Suggestion (place_scope set). False, and nothing written, unless the Suggestion is hers and the place was shown.
+   */
+  recordPlaceTap(memberId: string, suggestionId: string, placeId: string | null, at: string): Promise<boolean>
+  /**
+   * "Where did you go?" on her live Completion: a venue of its Suggestion's shortlist, 'elsewhere', or null to clear.
+   * False, and nothing written, unless the Completion is hers and live (and a place was shown).
+   */
+  setWent(memberId: string, completionId: string, went: { placeId: string } | 'elsewhere' | null, at: string): Promise<boolean>
   /**
    * In one transaction: mark the old Suggestion swapped (only if still shown or accepted), then record
    * her pick as shown and the ones she passed on as not_picked, all pointing to it. Null if it was no longer open.
@@ -302,7 +332,8 @@ export interface BestieStore {
    * the first-breath item and she has ever had one (on any plan, any day, undone or not): checked under the
    * same lock, so two finishes at once add one.
    */
-  appendSuggestion(memberId: string, planId: string, s: NewSuggestion): Promise<{ id: string } | null>
+  /** `at` stamps created_at (the Proof time gate counts from it); the live store lets the database say now(), the same instant. */
+  appendSuggestion(memberId: string, planId: string, s: NewSuggestion, at?: string): Promise<{ id: string } | null>
 }
 
 /** Where this week's Meet ups come from: the Stepsisters moments and events in the key-value store. */
@@ -335,6 +366,14 @@ export interface SuggestionView {
   readyAt: string
   /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
   done: { completionId: string; at: string; reflection: string | null } | null
+  /** Up to three approved venues near her Check-in area, nearest first; a venue no longer approved drops out. */
+  places: { id: string; name: string; area: string | null; km: number; mapsUrl: string }[]
+  /** 'nearby' with venues, 'none' when no checked venue is near her, null when it needs no place. */
+  placeScope: 'nearby' | 'none' | null
+  /** Travel there and back, in minutes, on top of `minutes`. */
+  travelMin: number
+  /** A Maps search for it near her area, only when no checked venue is near her. */
+  searchUrl: string | null
 }
 
 export interface DayPlan {
@@ -407,6 +446,8 @@ export interface MorningCard {
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' }
 /** `learns`: whether Bestie may learn from it, which needs her personalisation Consent. */
 export type FeelOutcome = { outcome: 'saved'; learns: boolean } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'invalid' }
+export type TapOutcome = { outcome: 'saved' } | { outcome: 'notJoined' } | { outcome: 'notFound' }
+export type WentOutcome = TapOutcome | { outcome: 'invalid' }
 export type ProfileOutcome = { outcome: 'profile'; profile: ProfileView } | { outcome: 'notJoined' }
 export type CompleteOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress }
@@ -585,14 +626,34 @@ interface Ctx {
   resting: Map<string, string>
   /** How often she has seen each item lately. */
   seen: Map<string, number>
+  /**
+   * What an item would take from `money` and `minutes`, or null when it does not fit. A place activity with venues
+   * near her fits when any of them does, at the cheapest that does (ties: nearest, then name); anything else at its
+   * own numbers. Ranking still reads the item's `costAed` and `durationMin`.
+   */
+  fitIn: (i: CatalogueItem, money: number, minutes: number) => Charge | null
+  /** What each pick was charged when it was taken: what the plan holds for it until its shortlist is cut. */
+  charged: Map<string, Charge>
 }
 
+/** An item's cost, its own minutes and travel there and back, as the plan holds them. */
+interface Charge { cost: number; minutes: number; travel: number }
+const timeOfCharge = (c: Charge) => c.minutes + c.travel
+/** The pick's charge, or for an item never charged (the plan's last-resort light version) its own numbers. */
+const chargeOf = (i: CatalogueItem, ctx: Ctx): Charge => ctx.charged.get(i.id) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
+
 async function context(store: BestieStore, memberId: string, input: Input, today: string) {
-  const [full, history, ever, consent] = await Promise.all([
+  const [full, history, ever, consent, offers] = await Promise.all([
     store.catalogue('dubai'), store.history(memberId, addDays(today, -FADE_DAYS)), store.everShown(memberId), store.personalisation(memberId),
+    store.placeOffers('dubai'),
   ])
   // The first breath is never picked or offered as a swap; `full` stays for looking Suggestions up (view()).
-  const catalogue = full.filter((i) => i.slug !== FIRST_BREATH_SLUG)
+  // What is picked from is fitted with real numbers: a place activity costs and lasts what its cheapest venue near her does.
+  const local = localise(full.filter((i) => i.slug !== FIRST_BREATH_SLUG), offers, input.area, today)
+  const catalogue = [...local.values()].map((l) => l.item)
+  // Every fresh venue near her, for each place activity that has some.
+  const venues = new Map<string, ShortlistEntry[]>()
+  for (const i of full) if (local.get(i.id)?.scope === 'nearby') venues.set(i.id, venuesNear(i.id, i.durationMin, offers, input.area, today))
   const yesterday = addDays(today, -1)
   // What Bestie may learn from: nothing without her yes, and only from the day she gave it (DEC-019).
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
@@ -612,8 +673,17 @@ async function context(store: BestieStore, memberId: string, input: Input, today
     out,
     resting: restOf(history, today),
     seen: seenOf(history, today),
+    fitIn: (i, money, minutes) => {
+      const near = venues.get(i.id)
+      if (near) {
+        const v = cheapestFitting(near, money, minutes)
+        return v ? { cost: v.costAed, minutes: v.activityMin, travel: v.travelMin } : null
+      }
+      return i.durationMin <= minutes && i.costAed <= money ? { cost: i.costAed, minutes: i.durationMin, travel: 0 } : null
+    },
+    charged: new Map(),
   }
-  return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx }
+  return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx, local, offers }
 }
 
 /* ── Fitting ────────────────────────────────────────────────────────────── */
@@ -678,13 +748,15 @@ function fill(catalogue: CatalogueItem[], ctx: Ctx, allowed: (i: CatalogueItem) 
   const open: Open = { filled: new Set(), time: ctx.input.minutes, money: ctx.input.budgetAed }
   const picked: CatalogueItem[] = []
   const order: Pillar[] = ctx.input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
-  const fits = (i: CatalogueItem) => i.pillars.every((q) => !open.filled.has(q)) && i.durationMin <= open.time && i.costAed <= open.money
+  const fits = (i: CatalogueItem) => i.pillars.every((q) => !open.filled.has(q)) && ctx.fitIn(i, open.money, open.time) !== null
   const take = (pick: CatalogueItem) => {
+    const charge = ctx.fitIn(pick, open.money, open.time)!
     onPick?.(pick, open)
     picked.push(pick)
+    ctx.charged.set(pick.id, charge)
     pick.pillars.forEach((q) => open.filled.add(q))
-    open.time -= pick.durationMin
-    open.money -= pick.costAed
+    open.time -= timeOfCharge(charge)
+    open.money -= charge.cost
   }
   const rested = (p: Pillar, from: (i: CatalogueItem) => boolean) =>
     catalogue.filter((i) => !ctx.resting.has(i.id) && i.pillars.includes(p) && from(i) && fits(i)).sort(by)[0]
@@ -724,7 +796,7 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   const picked = fill(catalogue, ctx, (i) => fuller(i) || suitingLight(i), beats, (pick, open) => {
     // "Short on time" only when a fuller pick she would have got fitted her budget but not her time.
     if (pick.light && catalogue.some((i) => fuller(i) && i.pillars.includes(pick.pillars[0]) && i.pillars.every((q) => !open.filled.has(q))
-      && i.costAed <= open.money && i.durationMin > open.time && beats(i, pick) < 0)) shortOnTime.add(pick.id)
+      && ctx.fitIn(i, open.money, Infinity) !== null && ctx.fitIn(i, open.money, open.time) === null && beats(i, pick) < 0)) shortOnTime.add(pick.id)
   }, quickItem)
   if (!picked.length) {
     const quickest = catalogue
@@ -788,16 +860,20 @@ function newForYou(catalogue: CatalogueItem[], items: CatalogueItem[], ctx: Ctx,
     const i = full(p)
     if (i && !ever.has(i.id)) return { items, fresh: i.id }
   }
-  const slackMin = ctx.input.minutes - items.reduce((t, i) => t + i.durationMin, 0)
-  const slackAed = ctx.input.budgetAed - items.reduce((t, i) => t + i.costAed, 0)
+  const slackMin = ctx.input.minutes - items.reduce((t, i) => t + timeOfCharge(chargeOf(i, ctx)), 0)
+  const slackAed = ctx.input.budgetAed - items.reduce((t, i) => t + chargeOf(i, ctx).cost, 0)
   for (const p of order) {
     const old = full(p)
     if (!old) continue
+    const room = { money: chargeOf(old, ctx).cost + slackAed, minutes: timeOfCharge(chargeOf(old, ctx)) + slackMin }
     const swapIn = catalogue
       .filter((i) => !i.light && !ever.has(i.id) && !ctx.banned.has(i.id) && !items.includes(i) && samePillars(i, old) && offered(i, ctx.input)
-        && i.durationMin <= old.durationMin + slackMin && i.costAed <= old.costAed + slackAed)
+        && ctx.fitIn(i, room.money, room.minutes) !== null)
       .sort(better(ctx))[0]
-    if (swapIn) return { items: items.map((i) => (i === old ? swapIn : i)), fresh: swapIn.id }
+    if (swapIn) {
+      ctx.charged.set(swapIn.id, ctx.fitIn(swapIn, room.money, room.minutes)!)
+      return { items: items.map((i) => (i === old ? swapIn : i)), fresh: swapIn.id }
+    }
   }
   return { items, fresh: null }
 }
@@ -836,8 +912,73 @@ const IN_PLAN: Outcome[] = ['shown', 'accepted', 'completed']
 /** What she can still swap or skip. */
 const OPEN: Outcome[] = ['shown', 'accepted']
 
-function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingState): DayPlan {
+/* ── Places near her (bestie-10) ────────────────────────────────────────── */
+type Snapshot = Pick<NewSuggestion, 'cost_aed' | 'activity_min' | 'travel_min' | 'place_scope' | 'places_shown'>
+const NO_PLACE: Snapshot = { cost_aed: null, activity_min: null, travel_min: null, place_scope: null, places_shown: null }
+
+/** What a Suggestion already in her plan takes from her budget and day: its snapshot, or the catalogue's numbers for an older one. */
+function plannedOf(s: SuggestionRow, byId: Map<string, CatalogueItem>): { cost: number; time: number } {
+  const i = byId.get(s.catalogue_item_id)
+  return {
+    cost: s.cost_aed != null ? Number(s.cost_aed) : i?.costAed ?? 0,
+    time: (s.activity_min ?? i?.durationMin ?? 0) + (s.travel_min ?? 0),
+  }
+}
+
+/**
+ * The venues each place item shows, and the numbers it is planned with. Place items are walked in Pillar order; each
+ * gets what is left of her budget and time after every other item (the ones already cut at their anchor's numbers,
+ * the rest at what they were charged when picked) and `fixed`, the rest of a plan she is swapping in. The nearest
+ * venue that fits is the anchor. Because each item was charged at a venue that fitted, one always fits; if none
+ * somehow does, it is planned as if no venue were near her.
+ */
+function cutShortlists(
+  items: CatalogueItem[], input: Input, today: string, local: Map<string, Localised>, offers: PlaceOffer[],
+  byId: Map<string, CatalogueItem>, charge: (i: CatalogueItem) => Charge, fixed: { cost: number; time: number }[] = [],
+): Map<string, Snapshot> {
+  const snaps = new Map<string, Snapshot>()
+  const costOf = (i: CatalogueItem) => { const sn = snaps.get(i.id); return sn?.cost_aed != null ? sn.cost_aed : charge(i).cost }
+  const timeIn = (i: CatalogueItem) => {
+    const sn = snaps.get(i.id)
+    return sn?.activity_min != null ? sn.activity_min + (sn.travel_min ?? 0) : timeOfCharge(charge(i))
+  }
+  const none = (i: CatalogueItem): Snapshot => ({ cost_aed: i.costAed, activity_min: i.durationMin, travel_min: 0, place_scope: 'none', places_shown: [] })
+  const walk = [...items].sort((a, b) => PILLARS.indexOf(a.pillars[0]) - PILLARS.indexOf(b.pillars[0]))
+  for (const item of walk) {
+    const l = local.get(item.id)
+    const raw = byId.get(item.id) ?? item
+    if (!l || l.scope === null) { snaps.set(item.id, NO_PLACE); continue }
+    if (l.scope === 'none') { snaps.set(item.id, none(raw)); continue }
+    const others = items.filter((i) => i !== item)
+    const money = input.budgetAed - others.reduce((t, i) => t + costOf(i), 0) - fixed.reduce((t, f) => t + f.cost, 0)
+    const minutes = input.minutes - others.reduce((t, i) => t + timeIn(i), 0) - fixed.reduce((t, f) => t + f.time, 0)
+    const entries = shortlistFor(item.id, raw.durationMin, offers, input.area, today, money, minutes)
+    const anchor = entries[0]
+    if (!anchor) {
+      console.log(`bestie: no venue near ${input.area} fits what is left for ${item.slug}; planned without one`)
+      snaps.set(item.id, none(raw))
+      continue
+    }
+    snaps.set(item.id, {
+      cost_aed: anchor.costAed, activity_min: anchor.activityMin, travel_min: anchor.travelMin, place_scope: 'nearby',
+      places_shown: entries.map((e) => e.placeId),
+    })
+  }
+  return snaps
+}
+
+/** The cards of every venue a plan shows, in one read. */
+async function cardsFor(store: BestieStore, stored: StoredPlan): Promise<Map<string, PlaceCard>> {
+  const ids = [...new Set(stored.suggestions.flatMap((s) => s.places_shown ?? []))]
+  return ids.length ? store.placeCards(ids) : new Map()
+}
+
+const searchUrlFor = (title: string, area: string) =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${title} near ${centreOf(area) ? area : 'Dubai'}`)}`
+
+function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingState, cards: Map<string, PlaceCard>): DayPlan {
   const c = stored.checkIn
+  const centre = centreOf(c.area)
   // A Suggestion whose item was retired since (DEC-052 retired the Stepsisters meetup) drops out of the view
   // instead of failing the whole plan.
   const live = stored.suggestions.filter((s) => {
@@ -854,11 +995,23 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
     checkIn: { energy: c.energy, minutes: c.time_min, budgetAed: c.budget_aed, goal: c.goal, area: c.area },
     suggestions: live.map((s) => {
       const i = byId.get(s.catalogue_item_id)!
+      const minutes = s.activity_min ?? i.durationMin
+      const placeScope = s.place_scope ?? null
+      // A venue closed or unapproved since drops from the card; the plan's numbers stay as they were cut.
+      const places = (s.places_shown ?? []).flatMap((id) => {
+        const card = cards.get(id)
+        if (!card) return []
+        const km = centre ? Math.round(distanceKm(centre, card) * 10) / 10 : 0
+        return [{ id, name: card.name, area: card.area, km, mapsUrl: mapsUrl(card) }]
+      })
       return {
-        id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: i.durationMin, costAed: i.costAed,
+        id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
         light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
-        readyAt: gateOpensAt(s.created_at, i.durationMin).toISOString(),
+        readyAt: gateOpensAt(s.created_at, minutes).toISOString(),
         done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
+        // With no checked venue near her, or every one shown since closed, the card still has something to tap.
+        places, placeScope, travelMin: s.travel_min ?? 0,
+        searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i.title, c.area) : null,
       }
     }),
     ring,
@@ -875,12 +1028,14 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
 
   const today = dubaiDate(now)
   if (sawFirstBreath(raw)) await store.markFirstBreathOffered(member.id, now)
-  const { catalogue, full, learnFrom, ever, ctx } = await context(store, member.id, input, today)
+  const { catalogue, full, learnFrom, ever, ctx, local, offers } = await context(store, member.id, input, today)
   const quick = isQuick(catalogue, input)
   const fitted = quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
   const pillarsOf = new Map(full.map((i) => [i.id, i.pillars]))
   const lean = leaningPillar(learnFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar])
   const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean)
+  const byId = new Map(full.map((i) => [i.id, i]))
+  const snaps = cutShortlists(items, input, today, local, offers, byId, (i) => chargeOf(i, ctx))
   const stored = await store.recordPlan({
     memberId: member.id,
     planDate: today,
@@ -889,11 +1044,13 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
     suggestions: items.map((i) => ({
       catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: i.id === fresh,
       reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick), engine_version: BESTIE_ENGINE_VERSION,
+      ...(snaps.get(i.id) ?? NO_PLACE),
     })),
   })
+  const [ring, cards] = await Promise.all([ringFrom(store, member.id, stored, now), cardsFor(store, stored)])
   return {
     outcome: 'planned',
-    plan: view(stored, new Map(full.map((i) => [i.id, i])), await ringFrom(store, member.id, stored, now)),
+    plan: view(stored, byId, ring, cards),
     offerFirstBreath: (await store.firstBreathOfferedAt(member.id)) === null,
   }
 }
@@ -902,8 +1059,8 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
 export async function todayPlan(store: BestieStore, user: { id: string }, now: Date): Promise<DayPlan | null> {
   const stored = await store.activePlan(user.id, dubaiDate(now))
   if (!stored) return null
-  const [catalogue, ring] = await Promise.all([store.catalogue('dubai'), ringFrom(store, user.id, stored, now)])
-  return view(stored, new Map(catalogue.map((i) => [i.id, i])), ring)
+  const [catalogue, ring, cards] = await Promise.all([store.catalogue('dubai'), ringFrom(store, user.id, stored, now), cardsFor(store, stored)])
+  return view(stored, new Map(catalogue.map((i) => [i.id, i])), ring, cards)
 }
 
 /* ── Swap and skip ──────────────────────────────────────────────────────── */
@@ -925,16 +1082,21 @@ async function openSuggestion(store: BestieStore, user: { id: string }, suggesti
 
 async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'open' }>) {
   const input = inputOf(o.stored.checkIn)
-  const { catalogue, full, history, ctx } = await context(store, o.memberId, input, o.today)
+  const { catalogue, full, history, ctx, local, offers } = await context(store, o.memberId, input, o.today)
   const byId = new Map(full.map((i) => [i.id, i]))
   const old = byId.get(o.target.catalogue_item_id)
   const quick = isQuick(catalogue, input)
-  if (!old) return { options: [] as CatalogueItem[], input, byId, quick }
-  const others = o.stored.suggestions.filter((s) => s.id !== o.target.id && IN_PLAN.includes(s.outcome)).map((s) => byId.get(s.catalogue_item_id)).filter(Boolean) as CatalogueItem[]
-  const timeLeft = input.minutes - others.reduce((t, i) => t + i.durationMin, 0)
-  const moneyLeft = input.budgetAed - others.reduce((t, i) => t + i.costAed, 0)
+  // The rest of today's plan, at the numbers it was cut with.
+  const others: { cost: number; time: number }[] = o.stored.suggestions
+    .filter((s: SuggestionRow) => s.id !== o.target.id && IN_PLAN.includes(s.outcome) && byId.has(s.catalogue_item_id))
+    .map((s: SuggestionRow) => plannedOf(s, byId))
+  const timeLeft = input.minutes - others.reduce((t, x) => t + x.time, 0)
+  const moneyLeft = input.budgetAed - others.reduce((t, x) => t + x.cost, 0)
+  // What each option would take from what is left: it is shown, and its shortlist cut, at these numbers.
+  const charge = (i: CatalogueItem): Charge => ctx.fitIn(i, moneyLeft, timeLeft) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
+  if (!old) return { options: [] as CatalogueItem[], input, byId, quick, local, offers, others, charge }
   const shownToday = new Set(history.filter((r) => r.plan_date === o.today).map((r) => r.catalogue_item_id))
-  const fits = (i: CatalogueItem) => !shownToday.has(i.id) && i.durationMin <= timeLeft && i.costAed <= moneyLeft
+  const fits = (i: CatalogueItem) => !shownToday.has(i.id) && ctx.fitIn(i, moneyLeft, timeLeft) !== null
   const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
   const all = [
     ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i)).sort(better(ctx)),
@@ -945,19 +1107,19 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const from = rested.length ? rested : all
   const withLight = from.filter((i) => i === light)
   const fuller = from.filter((i) => i !== light).slice(0, 3 - withLight.length)
-  return { options: [...fuller, ...withLight], input, byId, quick }
+  return { options: [...fuller, ...withLight], input, byId, quick, local, offers, others, charge }
 }
 
 /** Up to three things she could do instead. Looking records nothing. */
 export async function swapOptions(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<SwapOptionsOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, quick } = await alternatives(store, o)
+  const { options, input, quick, charge } = await alternatives(store, o)
   const today = dubaiDate(now)
   return {
     outcome: 'options',
     options: options.map((i) => ({
-      catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: i.durationMin, costAed: i.costAed,
+      catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: charge(i).minutes, costAed: charge(i).cost,
       light: i.light, outdoor: i.outdoor, why: why(i, input, today, false, false, quick),
     })),
   }
@@ -967,20 +1129,22 @@ export async function swapOptions(store: BestieStore, user: { id: string }, sugg
 export async function swapSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, catalogueItemId: string, now: Date): Promise<ChangeOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, byId, quick } = await alternatives(store, o)
+  const { options, input, byId, quick, local, offers, others, charge } = await alternatives(store, o)
   const pick = options.find((i) => i.id === catalogueItemId)
   if (!pick) return { outcome: 'notOffered' }
   const today = dubaiDate(now)
+  const snap = cutShortlists([pick], input, today, local, offers, byId, charge, others).get(pick.id) ?? NO_PLACE
   const row = (i: CatalogueItem): NewSuggestion => ({
     catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: false,
     reason: why(i, input, today, false, false, quick), engine_version: BESTIE_ENGINE_VERSION,
   })
   const stored = await store.recordSwap({
     memberId: o.memberId, planId: o.stored.plan.id, oldId: o.target.id, at: now.toISOString(),
-    picked: row(pick), passedOn: options.filter((i) => i !== pick).map(row),
+    picked: { ...row(pick), ...snap }, passedOn: options.filter((i) => i !== pick).map(row),
   })
   if (!stored) return { outcome: 'notFound' }
-  return { outcome: 'planned', plan: view(stored, byId, await ringFrom(store, o.memberId, stored, now)) }
+  const [ring, cards] = await Promise.all([ringFrom(store, o.memberId, stored, now), cardsFor(store, stored)])
+  return { outcome: 'planned', plan: view(stored, byId, ring, cards) }
 }
 
 /** She doesn't want this one today. */
@@ -1003,6 +1167,41 @@ export async function feelSuggestion(store: BestieStore, user: { id: string }, s
   if (raw !== null && !FEELS.includes(raw as Feel)) return { outcome: 'invalid' }
   if (!(await store.setFeel(member.id, suggestionId, raw as Feel | null, now.toISOString()))) return { outcome: 'notFound' }
   return { outcome: 'saved', learns: (await store.personalisation(member.id)) !== null }
+}
+
+/** A place id is a UUID; anything else is refused before it reaches the store (Postgres would 500 on a bad uuid cast). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * She tapped a venue on a card, or the search link (placeId null). Logged for Ren's demand numbers; it never changes
+ * her plan. A place that was not shown to her, or someone else's Suggestion, writes nothing.
+ */
+export async function tapPlace(store: BestieStore, user: { id: string }, suggestionId: string, raw: unknown, now: Date): Promise<TapOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const placeId = (raw as { placeId?: unknown } | null | undefined)?.placeId
+  if (placeId !== null && (typeof placeId !== 'string' || !UUID.test(placeId))) return { outcome: 'notFound' }
+  if (!(await store.recordPlaceTap(member.id, suggestionId, placeId, now.toISOString()))) return { outcome: 'notFound' }
+  return { outcome: 'saved' }
+}
+
+/**
+ * "Where did you go?", one optional tap after her tick: a venue she was shown, somewhere else, or taking it back.
+ * It earns nothing and never blocks anything.
+ */
+export async function wentTo(store: BestieStore, user: { id: string }, completionId: string, raw: unknown, now: Date): Promise<WentOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const keys = Object.keys(r)
+  if (keys.length !== 1) return { outcome: 'invalid' }
+  const went = keys[0] === 'placeId' && typeof r.placeId === 'string' && r.placeId !== '' ? { placeId: r.placeId }
+    : keys[0] === 'elsewhere' && r.elsewhere === true ? ('elsewhere' as const)
+    : keys[0] === 'clear' && r.clear === true ? null
+    : undefined
+  if (went === undefined || (went && went !== 'elsewhere' && !UUID.test(went.placeId))) return { outcome: 'invalid' }
+  if (!(await store.setWent(member.id, completionId, went, now.toISOString()))) return { outcome: 'notFound' }
+  return { outcome: 'saved' }
 }
 
 /* ── Completing with Proof (#72, DEC-003) ───────────────────────────────── */
@@ -1043,7 +1242,9 @@ export async function complete(
   const item = byId.get(target.suggestion.catalogue_item_id)
   if (!item) return { outcome: 'notFound' }
 
-  const readyAt = gateOpensAt(target.suggestion.created_at, item.durationMin)
+  // The activity's own minutes (its anchor venue's, when it has one), never travel.
+  const minutes = target.suggestion.activity_min ?? item.durationMin
+  const readyAt = gateOpensAt(target.suggestion.created_at, minutes)
   if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
 
   // The first breath never takes a Reflection or earns points, even re-completed by hand after an undo.
@@ -1070,7 +1271,7 @@ export async function complete(
   const NEW = '__new__'
   const flags = burstFlags([
     ...today.map((c) => asLive(c, byId)),
-    { id: NEW, completedAt: now.toISOString(), shownAt: target.suggestion.created_at, minutes: item.durationMin },
+    { id: NEW, completedAt: now.toISOString(), shownAt: target.suggestion.created_at, minutes },
   ])
   const id = await store.recordCompletion({
     memberId: member.id, suggestionId, proofKind: kind, reflection, at: now.toISOString(),
@@ -1242,7 +1443,7 @@ export async function firstBreathDone(
   const added = await store.appendSuggestion(member.id, stored.plan.id, {
     catalogue_item_id: item.id, pillar: 'mindset', is_light: true, is_new_for_you: false,
     reason: 'One slow minute to start your day.', engine_version: BESTIE_ENGINE_VERSION,
-  })
+  }, now.toISOString())
   if (!added) return { outcome: 'notFound' }
   const completionId = await store.recordCompletion({
     memberId: member.id, suggestionId: added.id, proofKind: 'tick', reflection: null, at: now.toISOString(),
@@ -1429,6 +1630,8 @@ export function createMemoryBestieStore(opts: {
   catalogue?: CatalogueItem[]
   lines?: DailyLine[]
   consents?: { memberId: string; purpose: string; granted: boolean; at: string }[]
+  offers?: PlaceOffer[]
+  placeCards?: Map<string, PlaceCard>
 } = {}) {
   const dailyLines = opts.lines ?? []
   const consents = opts.consents ?? []
@@ -1445,6 +1648,7 @@ export function createMemoryBestieStore(opts: {
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
   const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
   const badgeRows: { member_id: string; badge_key: string; completion_id: string | null; earned_at: string; undone_at: string | null }[] = []
+  const placeTaps: { suggestion_id: string; member_id: string; place_id: string | null; tapped_at: string }[] = []
   const rolls = new Map<string, string | null>()
   const firstBreath = new Map<string, string>()
   const photoPaths = new Map<string, string>()
@@ -1454,8 +1658,10 @@ export function createMemoryBestieStore(opts: {
     completions
       .filter((c) => c.member_id === memberId && !c.undone_at && Date.parse(c.completed_at) >= from && Date.parse(c.completed_at) < to)
       .reduce((sum, c) => {
-        const item = items.find((i) => i.id === suggestions.find((x) => x.id === c.suggestion_id)?.catalogue_item_id)
-        return item && item.slug !== FIRST_BREATH_SLUG ? sum + item.durationMin : sum
+        // The activity's own minutes (its anchor venue's, when the Suggestion has one), never travel.
+        const s = suggestions.find((x) => x.id === c.suggestion_id)
+        const item = items.find((i) => i.id === s?.catalogue_item_id)
+        return item && item.slug !== FIRST_BREATH_SLUG ? sum + (s?.activity_min ?? item.durationMin) : sum
       }, 0)
   let rowId = 1000
   const inputs = (memberId: string, before: string | null): ProgressInputs => {
@@ -1482,7 +1688,7 @@ export function createMemoryBestieStore(opts: {
   })
   const store: BestieStore & {
     checkIns: typeof checkIns; plans: typeof plans; suggestions: typeof suggestions; completions: typeof completions
-    points: typeof points; levelRows: typeof levelRows; consents: typeof consents
+    points: typeof points; levelRows: typeof levelRows; consents: typeof consents; placeTaps: typeof placeTaps
     /** Test helper: ledger points from an earlier Completion, at a time. */
     seedPoints(memberId: string, pillar: Pillar, amount: number, at: string): void
   } = {
@@ -1492,7 +1698,7 @@ export function createMemoryBestieStore(opts: {
     completions,
     points,
     levelRows,
-    consents,
+    consents, placeTaps,
     seedPoints(memberId, pillar, amount, at) {
       points.push({ id: ++rowId, member_id: memberId, pillar, amount, reason: 'completion', completion_id: null, created_at: at })
     },
@@ -1511,6 +1717,17 @@ export function createMemoryBestieStore(opts: {
     },
     async catalogue() {
       return items
+    },
+    async placeOffers() {
+      return opts.offers ?? []
+    },
+    async placeCards(ids) {
+      const out = new Map<string, PlaceCard>()
+      for (const pid of ids) {
+        const c = opts.placeCards?.get(pid)
+        if (c) out.set(pid, c)
+      }
+      return out
     },
     async activePlan(memberId, planDate) {
       const p = plans.find((x) => x.member_id === memberId && x.plan_date === planDate && x.status === 'active')
@@ -1540,6 +1757,24 @@ export function createMemoryBestieStore(opts: {
       if (!s) return false
       s.feel = feel
       s.felt_at = at
+      return true
+    },
+    async recordPlaceTap(memberId, suggestionId, placeId, at) {
+      const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId)
+      if (!s) return false
+      if (placeId === null ? !s.place_scope : !(s.places_shown ?? []).includes(placeId)) return false
+      placeTaps.push({ suggestion_id: s.id, member_id: memberId, place_id: placeId, tapped_at: at })
+      return true
+    },
+    async setWent(memberId, completionId, went, _at) {
+      const c = completions.find((x) => x.id === completionId && x.member_id === memberId && !x.undone_at)
+      if (!c) return false
+      if (went && went !== 'elsewhere') {
+        const s = suggestions.find((x) => x.id === c.suggestion_id)
+        if (!(s?.places_shown ?? []).includes(went.placeId)) return false
+      }
+      c.went_place_id = went && went !== 'elsewhere' ? went.placeId : null
+      c.went_elsewhere = went === 'elsewhere'
       return true
     },
     async everShown(memberId) {
@@ -1705,12 +1940,12 @@ export function createMemoryBestieStore(opts: {
       if (name === null) firstNames.delete(memberId)
       else firstNames.set(memberId, name)
     },
-    async appendSuggestion(memberId, planId, ns) {
+    async appendSuggestion(memberId, planId, ns, at) {
       const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
       if (!plan) return null
       const isFirstBreath = (itemId: string) => items.some((i) => i.id === itemId && i.slug === FIRST_BREATH_SLUG)
       if (isFirstBreath(ns.catalogue_item_id) && suggestions.some((x) => x.member_id === memberId && isFirstBreath(x.catalogue_item_id))) return null
-      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
+      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: at ?? new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
       suggestions.push(row)
       return { id: row.id }
     },

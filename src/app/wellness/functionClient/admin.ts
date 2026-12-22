@@ -146,6 +146,9 @@ export type UndoTarget = 'place' | 'place_activity' | 'event' | 'content'
 export interface UndoIds { placeId?: string; itemId?: string; contentId?: string }
 
 /* -- Ren's intake and the trusted lane: mirrors of supabase/functions/admin catalogueIntake.ts -- */
+/** A cell with fewer than 5 distinct Members arrives with every number null. */
+export type DemandRow = { weekStart: string; activity: string; area: string; shown: number | null; taps: number | null; went: number | null; members: number | null }
+export type StalePrice = { placeId: string; placeName: string; activity: string; priceCheckedAt: string | null; days: number | null }
 export type IntakeAnswer = 'queued' | 'duplicate'
 export type RemoveAnswer = 'removed' | 'notApproved' | 'notTrusted'
 export type TrustedPlace = { placeId: string; name: string; area: string | null; slug: string; priceMinAed: number; priceMaxAed: number; approvedAt: string }
@@ -239,6 +242,16 @@ export function createAdmin(core: Core) {
 
     async catalogueReview(): Promise<Result<ReviewList>> {
       const r = await core.request<{ data: ReviewList }>('GET', '/catalogue/review')
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    async placeDemand(weeks = 4): Promise<Result<DemandRow[]>> {
+      const r = await core.request<{ data: DemandRow[] }>('GET', `/catalogue/demand?weeks=${encodeURIComponent(String(weeks))}`)
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    async stalePrices(): Promise<Result<StalePrice[]>> {
+      const r = await core.request<{ data: StalePrice[] }>('GET', '/catalogue/stale-prices')
       return r.ok ? { ok: true, data: r.data.data } : r
     },
 

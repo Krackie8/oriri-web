@@ -4,7 +4,6 @@
  * Every item carries real links so they can follow through: book, cook, watch, listen.
  */
 import { links, money } from './config';
-import { pickVenue } from './venues';
 
 export type Energy = 'Low' | 'Steady' | 'High';
 export type Goal = 'Recharge' | 'Focus' | 'Glow' | 'Connect' | 'Unwind';
@@ -34,6 +33,9 @@ export interface PlanLink {
   url: string;
 }
 
+/** Shown to a visitor under a place activity, where a Member sees "Places near you". */
+export const VISITOR_VENUE_NOTE = 'Join to see places near you';
+
 export interface PlanItem {
   id: string;
   pillar: PlanPillar;
@@ -53,6 +55,18 @@ export interface PlanItem {
   timing?: string;
   /** How it felt to a Member, as Bestie has it (DEC-068). A visitor's stays on her device. */
   feel?: 'loved' | 'ok' | 'skip' | null;
+  /** A visitor's place activity: the line that points her to Joining for named places. Never set for a Member. */
+  venueNote?: string;
+  /** A Member's place activity: up to three venues near her, nearest first (no prices or hours). */
+  places?: { id: string; name: string; area: string | null; km: number; mapsUrl: string }[];
+  /** Set for a place activity: 'none' means no venue is checked near her. Null/absent for anything else. */
+  placeScope?: 'nearby' | 'none' | null;
+  /** Round-trip travel minutes; 0 or absent when none. */
+  travelMin?: number;
+  /** A map search shown when no venue is. */
+  searchUrl?: string | null;
+  /** Her Completion's id once ticked; "Where did you go?" is saved against it. */
+  completionId?: string;
   /** A Member's Suggestion from Bestie (#72): when she can tick it, whether it needs a Reflection, her Completion. */
   proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string; reflection?: string | null } | null };
 }
@@ -96,7 +110,7 @@ const near = (area: string) => (area && area !== 'Somewhere else' ? `near ${area
 const home = (what: string) => () => what;
 
 /* ── Options ─────────────────────────────────────────────────────────────
- * Edit titles, prices and links here. Named places for each activity live in venues.ts.
+ * Edit titles, prices and links here. Named places come from the server's approved venues, never from here.
  */
 const OPTIONS: Option[] = [
   // Move · workouts
@@ -224,10 +238,9 @@ function score(o: Option, i: PlanInputs, cap: number) {
   return s;
 }
 
-const hash = (t: string) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** "Why this for you", written back in the visitor's own words. */
-function reasonFor(o: Option, i: PlanInputs, ren: boolean): string {
+function reasonFor(o: Option, i: PlanInputs): string {
   const goal = i.goals.find((g) => o.goals.includes(g));
   const e = i.energy.toLowerCase();
   const energyLine: Partial<Record<Kind, string>> = {
@@ -244,23 +257,18 @@ function reasonFor(o: Option, i: PlanInputs, ren: boolean): string {
     ? ({ Recharge: 'It helps you recharge.', Focus: 'It helps you focus.', Glow: 'Good for that glow.', Connect: 'Easy to do with a friend.', Unwind: 'It helps you unwind.' } as Record<Goal, string>)[goal]
     : '';
   const money_ = i.budget > 0 ? 'Fits your budget.' : '';
-  return [energyLine[o.kind], goalLine, money_, ren ? 'One of Ren’s picks.' : ''].filter(Boolean).join(' ');
+  return [energyLine[o.kind], goalLine, money_].filter(Boolean).join(' ');
 }
 
-/** Where an option happens and its follow-through links, for her area. */
-function present(o: Option, area: string, date = ''): { venue: string; links: PlanLink[]; ren: boolean } {
-  const v = pickVenue(o.key, area, hash(area + o.key + date));
+/**
+ * Where an option happens and its follow-through links, for her area. No venue is ever named here: a Member's
+ * places come from the server's shortlist, and a visitor sees the generic place and a map search.
+ */
+function present(o: Option, area: string): { venue: string; links: PlanLink[] } {
   const extra = o.links?.() || [];
-  let venue = o.place(area);
-  let itemLinks = extra;
-  if (v) {
-    venue = v.chain ? `${v.name} · branch ${near(area)}` : `${v.name} · ${v.where}`;
-    const map = v.chain ? links.maps(v.name, area) : links.maps(`${v.name} ${v.where?.split(' · ')[0] || ''}`);
-    itemLinks = [{ label: 'Open in Maps', url: map }, ...extra]; // Maps only, no business websites (Ren's rule)
-  } else if (o.search) {
-    itemLinks = [{ label: o.range ? 'Find & book nearby' : 'Find one nearby', url: links.maps(o.search, area) }, ...extra];
-  }
-  return { venue, links: itemLinks, ren: !!v?.ren };
+  const venue = o.place(area);
+  if (!o.search) return { venue, links: extra };
+  return { venue, links: [{ label: o.range ? 'Find & book nearby' : 'Find one nearby', url: links.maps(o.search, area) }, ...extra] };
 }
 
 /** The Five-minute journal's questions. A Member gets a different set each day; the first is the option's own. */
@@ -317,21 +325,22 @@ export function presentOption(key: string, area: string, date = ''): { venue: st
   if (h) return { venue: h.venue, links: h.links ?? [], steps: h.steps, priceLabel: 'Free' };
   const o = OPTIONS.find((x) => x.key === (PRESENT_AS[key] ?? key));
   if (!o) return null;
-  const { venue, links: l } = present(o, area, date);
+  const { venue, links: l } = present(o, area);
   return { venue, links: l, steps: date && o.key === 'journal' ? journalPrompts(date) : o.steps, priceLabel: rangeLabel(o.range) };
 }
 
 function toItem(o: Option, dur: number, i: PlanInputs): PlanItem {
   const label = o.kind === 'recovery' ? 'Recover' : o.kind === 'treat' ? 'Treat' : o.kind === 'meetup' ? 'Meetup' : o.kind === 'meal' || o.kind === 'snack' ? 'Meal' : o.kind === 'mindset' ? 'Mindset' : 'Move';
   const pillar: PlanPillar = o.kind === 'meal' || o.kind === 'snack' ? 'meal' : o.kind === 'mindset' || o.kind === 'treat' ? 'mindset' : o.kind === 'meetup' ? 'meetup' : 'move';
-  const { venue, links: itemLinks, ren } = present(o, i.area);
+  const { venue, links: itemLinks } = present(o, i.area);
   return {
     id: o.key,
     pillar,
     label,
     title: o.title,
     venue,
-    reason: reasonFor(o, i, ren),
+    reason: reasonFor(o, i),
+    venueNote: o.search ? VISITOR_VENUE_NOTE : undefined,
     cost: costOf(o),
     priceLabel: rangeLabel(o.range),
     minutes: dur,

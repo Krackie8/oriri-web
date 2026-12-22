@@ -24,6 +24,9 @@ export interface CheckInInput {
 /** The heart and the three faces; `skip` is "Not for me". */
 export type Feel = 'loved' | 'ok' | 'skip'
 
+/** One approved venue near her for a place Suggestion: no price, hours or rating (DEC-026). */
+export interface SuggestedPlace { id: string; name: string; area: string | null; km: number; mapsUrl: string }
+
 export interface Suggestion {
   id: string
   /** The engine option it comes from: the browser looks up its place and links by this. */
@@ -40,6 +43,14 @@ export interface Suggestion {
   newForYou: boolean
   /** How it felt to her, or null. Optional: a function from before DEC-068 does not send it. */
   feel?: Feel | null
+  /** Up to three venues near her, nearest first. Optional: a function from before the venue shortlist does not send it. */
+  places?: SuggestedPlace[]
+  /** 'nearby' or 'none' for a place activity; null for anything else. */
+  placeScope?: 'nearby' | 'none' | null
+  /** Round-trip travel minutes, 0 when none. */
+  travelMin?: number
+  /** A map search to use when no venue is shown. */
+  searchUrl?: string | null
   /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
   readyAt?: string
   /** Her Completion of it, or null. */
@@ -240,6 +251,19 @@ export function createBestie(core: Core) {
       const r = await core.request<{ learns: boolean }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/feel`, { body: { feel } })
       if (r.ok) return { ok: true, data: { outcome: 'saved', learns: r.data.learns } }
       return changeError(r)
+    },
+
+    /** She tapped a venue on a card, or the search link (null). Fire and forget: a failed tap is ignored. */
+    async placeTap(suggestionId: string, placeId: string | null): Promise<Result<void>> {
+      const r = await core.request('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/place-tap`, { body: { placeId } })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    /** "Where did you go?": a venue from the card, 'elsewhere', or null to take it back. Optional, earns nothing. */
+    async went(completionId: string, went: { placeId: string } | 'elsewhere' | null): Promise<Result<void>> {
+      const body = went === null ? { clear: true } : went === 'elsewhere' ? { elsewhere: true } : { placeId: went.placeId }
+      const r = await core.request('POST', `/bestie/completions/${encodeURIComponent(completionId)}/went`, { body })
+      return r.ok ? { ok: true, data: undefined } : r
     },
 
     async skip(suggestionId: string): Promise<Result<ChangeOutcome>> {
