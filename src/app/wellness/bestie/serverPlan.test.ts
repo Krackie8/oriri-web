@@ -43,6 +43,20 @@ describe('fromServerPlan', () => {
     expect(ren).toMatchObject({ title: "Ren's new pick", pillar: 'mindset', priceLabel: 'Free', links: [] })
   })
 
+  it('a place Suggestion carries its places and no typed-in venue', () => {
+    const places = [{ id: 'p1', name: 'Reform Club', area: 'Dubai Marina', km: 0.8, mapsUrl: 'https://maps.example/p1' }];
+    const p = fromServerPlan({
+      ...plan,
+      suggestions: [
+        { ...plan.suggestions[0], places, placeScope: 'nearby', travelMin: 20, searchUrl: null },
+        plan.suggestions[1],
+      ],
+    });
+    expect(p.items[0]).toMatchObject({ venue: '', links: [], places, placeScope: 'nearby', travelMin: 20, searchUrl: null });
+    expect(p.items[1].venue).not.toBe('');
+    expect(p.items[1].links.length).toBeGreaterThan(0);
+  });
+
   it('adds up time and spend', () => {
     const p = fromServerPlan(plan)
     expect(p.minutes).toBe(130)

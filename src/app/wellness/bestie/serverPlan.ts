@@ -29,17 +29,20 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
   const items: PlanItem[] = p.suggestions.map((s) => {
     const shown = presentOption(s.slug, p.checkIn.area, p.date);
     const label = s.pillars.map((x) => PILLAR[x].name).join(' + ') + (s.light ? ' · light' : '') + (s.newForYou ? ' · new for you' : '');
+    const isPlace = s.placeScope != null;
     return {
       id: s.id,
       pillar: PILLAR[s.pillars[0]].key,
       label,
       title: s.title,
-      venue: shown?.venue ?? '',
+      venue: isPlace ? '' : (shown?.venue ?? ''),
       reason: s.why,
       cost: s.costAed,
       priceLabel: shown?.priceLabel ?? money(s.costAed),
       minutes: s.minutes,
-      links: shown?.links ?? [],
+      links: isPlace ? [] : (shown?.links ?? []),
+      ...(isPlace ? { places: s.places ?? [], placeScope: s.placeScope, travelMin: s.travelMin ?? 0, searchUrl: s.searchUrl ?? null } : {}),
+      ...(s.done ? { completionId: s.done.completionId } : {}),
       steps: shown?.steps,
       feel: s.feel ?? null,
       proof: { readyAt: s.readyAt, needsReflection: s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID, done: s.done ?? null },
