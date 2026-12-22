@@ -62,6 +62,15 @@ describe('fromServerPlan', () => {
     expect(p.minutes).toBe(130)
     expect(p.total).toBe(140)
   })
+
+  it('counts travel in the Member total, but not in the activity minutes', () => {
+    const p = fromServerPlan({
+      ...plan,
+      suggestions: [{ ...plan.suggestions[0], places: [], placeScope: 'nearby', travelMin: 20, searchUrl: null }, ...plan.suggestions.slice(1)],
+    })
+    expect(p.minutes).toBe(150) // 130 activity minutes + 20 travel
+    expect(p.items[0].minutes).toBe(plan.suggestions[0].minutes)
+  })
 })
 
 describe('toServerCheckIn', () => {

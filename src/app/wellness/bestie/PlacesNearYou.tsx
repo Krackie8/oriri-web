@@ -32,7 +32,7 @@ export function PlacesNearYou({ item, onTap }: { item: PlanItem; onTap: (placeId
         <ul className="mt-1 space-y-1">
           {places.map((p) => (
             <li key={p.id} className="text-[14px] text-wb-soft">
-              <a href={p.mapsUrl} target="_blank" rel="noopener" onClick={() => onTap(p.id)} className={LINK}>
+              <a href={p.mapsUrl} target="_blank" rel="noopener noreferrer" onClick={() => onTap(p.id)} className={LINK}>
                 {p.name}
                 {p.area ? ` · ${p.area}` : ''} · {p.km} km
               </a>
@@ -44,7 +44,7 @@ export function PlacesNearYou({ item, onTap }: { item: PlanItem; onTap: (placeId
       )}
       {item.searchUrl && (
         <p className="mt-1 text-[14px]">
-          <a href={item.searchUrl} target="_blank" rel="noopener" onClick={() => onTap(null)} className={LINK + ' text-wb-plum'}>
+          <a href={item.searchUrl} target="_blank" rel="noopener noreferrer" onClick={() => onTap(null)} className={LINK + ' text-wb-plum'}>
             {SEARCH_LABEL}
           </a>
         </p>

@@ -149,3 +149,13 @@ The visitor planner (`src/app/wellness/bestie/engine.ts`) keeps its own copy of 
 - The plan's Suggestions in the database carry the shortlist and snapshot; a tap is recorded; "Where did you go?" saves.
 - No Member or visitor card shows a venue from the typed-in list or the words "Ren's picks".
 - The ADR (internal) and the public "How Bestie picks places" page (no ad wording) exist.
+
+## Release order
+
+Apply and deploy in this order, never the reverse:
+
+1. Apply the migration `20261222000100_bestie_venue_shortlist.sql` on the hosted database first.
+2. Then deploy the edge functions `server` and `admin`. The new `server` reads the new columns, so deploying it before the migration would 500 every check-in.
+3. Then ship the web bundle.
+
+The old `server` is safe on the new schema (it ignores the new columns). If the web bundle goes out before the new `server`, Members see generic places only (no named venues), which is safe.

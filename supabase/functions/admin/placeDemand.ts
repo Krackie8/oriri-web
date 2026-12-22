@@ -3,8 +3,8 @@
  * index.tsx builds the deps (each runs one SQL statement and returns its rows).
  *
  * - Demand: per ISO week (Dubai, Monday), catalogue activity title and Check-in area. "Shown" counts the
- *   Suggestions of place activities that stayed on her plan (shown, accepted, completed); "taps" every
- *   place_taps row on them; "went" her live Completions that named a place or "somewhere else".
+ *   Suggestions of place activities that stayed on her plan (shown, accepted, completed); "taps" its distinct
+ *   venue-or-search taps (a repeat tap on the same venue counts once); "went" her live Completions that named a place or "somewhere else".
  * - A cell with fewer than K_MIN distinct Members shows no numbers at all (null), never per Member.
  *   The floor is applied here, not only in SQL, so no caller can skip it.
  */
@@ -23,7 +23,7 @@ export type StalePrice = { placeId: string; placeName: string; activity: string;
 export const DEMAND_SQL = `with s as (
   select s.id, s.member_id, ci.title as activity, coalesce(k.area, 'Unknown') as area,
     to_char(date_trunc('week', s.created_at at time zone 'Asia/Dubai'), 'YYYY-MM-DD') as week_start,
-    (select count(*) from bestie.place_taps t where t.suggestion_id = s.id) as taps,
+    (select count(distinct (t.suggestion_id, coalesce(t.place_id::text, 'search'))) from bestie.place_taps t where t.suggestion_id = s.id) as taps,
     (select count(*) from bestie.completions c
       where c.suggestion_id = s.id and c.undone_at is null and (c.went_place_id is not null or c.went_elsewhere)) as went
   from bestie.suggestions s

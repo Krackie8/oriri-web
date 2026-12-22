@@ -7,7 +7,7 @@ Plan cards for place activities show a neutral shortlist, "Places near you": up 
 ## The rules
 
 1. Bestie chooses the activity first. Money is never consulted to choose an activity.
-2. A paid venue can only appear for an activity already chosen, and only if it passes the same eligibility rule as every other venue (approved place with a position, approved activity, price checked within the last 60 days, within 5 km of her area).
+2. A paid venue can only appear for an activity already chosen, and only if it passes the same eligibility rule as every other venue (approved place with a position, approved activity, price checked within the last 60 days, within 5 km of her area). It must also fit her remaining budget and time (the activity plus travel there and back), like every other venue.
 3. At most one ad line per Day plan, in its own bordered block, labelled "Ad · إعلان", below the neutral shortlist, never inside it and never reordering it.
 4. Each Member sees the same advertiser at most twice a week. At most 3 advertisers per activity and area, rotated evenly. No exclusivity.
 5. Every venue shown carries a placement type: `nearby` now, `ad` later.

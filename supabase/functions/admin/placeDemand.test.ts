@@ -21,6 +21,8 @@ describe('demandFrom', () => {
     expect(DEMAND_SQL).toContain("outcome in ('shown', 'accepted', 'completed')")
     expect(DEMAND_SQL).toContain('c.undone_at is null')
     expect(DEMAND_SQL).toContain('c.went_place_id is not null or c.went_elsewhere')
+    expect(DEMAND_SQL).toContain("count(distinct (t.suggestion_id, coalesce(t.place_id::text, 'search')))")
+    expect(DEMAND_SQL).not.toContain('select count(*) from bestie.place_taps')
     expect(DEMAND_SQL).toContain('count(distinct member_id)')
     expect(DEMAND_SQL).toContain("'Asia/Dubai'")
   })

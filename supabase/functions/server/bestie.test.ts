@@ -489,6 +489,7 @@ describe('bestie-10: places near her', () => {
 })
 
 describe('taps and "Where did you go?"', () => {
+  const P1 = '00000000-0000-4000-8000-0000000000a1', P2 = '00000000-0000-4000-8000-0000000000a2', P9 = '00000000-0000-4000-8000-0000000000a9'
   const PLAN_DATE = '2026-11-16'
   function seeded() {
     const store = createMemoryBestieStore({
@@ -515,21 +516,29 @@ describe('taps and "Where did you go?"', () => {
 
   it('a tap on a shortlisted venue is saved', async () => {
     const store = seeded()
-    const sid = await planFor(store, 'm1', 'nearby', ['p1', 'p2'])
-    expect(await tapPlace(store, MEMBER, sid, { placeId: 'p2' }, NOV)).toEqual({ outcome: 'saved' })
-    expect(taps(store)).toEqual([{ suggestion_id: sid, member_id: 'm1', place_id: 'p2', tapped_at: NOV.toISOString() }])
+    const sid = await planFor(store, 'm1', 'nearby', [P1, P2])
+    expect(await tapPlace(store, MEMBER, sid, { placeId: P2 }, NOV)).toEqual({ outcome: 'saved' })
+    expect(taps(store)).toEqual([{ suggestion_id: sid, member_id: 'm1', place_id: P2, tapped_at: NOV.toISOString() }])
   })
 
   it("a tap on a venue not shown, or on her friend's Suggestion, is notFound and writes nothing", async () => {
     const store = seeded()
-    const mine = await planFor(store, 'm1', 'nearby', ['p1'])
-    const hers = await planFor(store, 'm2', 'nearby', ['p9'])
-    expect(await tapPlace(store, MEMBER, mine, { placeId: 'p9' }, NOV)).toEqual({ outcome: 'notFound' })
-    expect(await tapPlace(store, MEMBER, hers, { placeId: 'p9' }, NOV)).toEqual({ outcome: 'notFound' })
-    expect(await tapPlace(store, MEMBER, 'nope', { placeId: 'p1' }, NOV)).toEqual({ outcome: 'notFound' })
-    expect(await tapPlace(store, { id: 'stranger' }, mine, { placeId: 'p1' }, NOV)).toEqual({ outcome: 'notJoined' })
+    const mine = await planFor(store, 'm1', 'nearby', [P1])
+    const hers = await planFor(store, 'm2', 'nearby', [P9])
+    expect(await tapPlace(store, MEMBER, mine, { placeId: P9 }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, MEMBER, hers, { placeId: P9 }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, MEMBER, 'nope', { placeId: P1 }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, { id: 'stranger' }, mine, { placeId: P1 }, NOV)).toEqual({ outcome: 'notJoined' })
     expect(await tapPlace(store, MEMBER, mine, { placeId: 5 }, NOV)).toEqual({ outcome: 'notFound' })
     expect(await tapPlace(store, MEMBER, mine, undefined, NOV)).toEqual({ outcome: 'notFound' })
+    expect(taps(store)).toEqual([])
+  })
+
+  it('a placeId that is not a UUID is notFound before the store is touched', async () => {
+    const store = seeded()
+    const mine = await planFor(store, 'm1', 'nearby', [P1])
+    for (const placeId of ['p1', 'not-a-uuid', '', P1 + 'x'])
+      expect(await tapPlace(store, MEMBER, mine, { placeId }, NOV), placeId).toEqual({ outcome: 'notFound' })
     expect(taps(store)).toEqual([])
   })
 
@@ -540,7 +549,7 @@ describe('taps and "Where did you go?"', () => {
     expect(taps(store)).toHaveLength(1)
     expect(taps(store)[0].place_id).toBeNull()
     // Every shown venue has closed: the card shows the search link, so that tap is saved too.
-    const nearby = await planFor(store, 'm1', 'nearby', ['p1'])
+    const nearby = await planFor(store, 'm1', 'nearby', [P1])
     expect(await tapPlace(store, MEMBER, nearby, { placeId: null }, NOV)).toEqual({ outcome: 'saved' })
     // A Suggestion with no place scope at all (an older plan) has no search link.
     const old = (await store.recordPlan({
@@ -554,46 +563,54 @@ describe('taps and "Where did you go?"', () => {
 
   it('where did you go saves a shown venue, elsewhere, or clears', async () => {
     const store = seeded()
-    const sid = await planFor(store, 'm1', 'nearby', ['p1', 'p2'])
+    const sid = await planFor(store, 'm1', 'nearby', [P1, P2])
     const cid = await tick(store, 'm1', sid)
     const went = () => { const c = store.completions.find((x) => x.id === cid)!; return [c.went_place_id ?? null, c.went_elsewhere ?? false] }
-    expect(await wentTo(store, MEMBER, cid, { placeId: 'p2' }, NOV)).toEqual({ outcome: 'saved' })
-    expect(went()).toEqual(['p2', false])
+    expect(await wentTo(store, MEMBER, cid, { placeId: P2 }, NOV)).toEqual({ outcome: 'saved' })
+    expect(went()).toEqual([P2, false])
     expect(await wentTo(store, MEMBER, cid, { elsewhere: true }, NOV)).toEqual({ outcome: 'saved' })
     expect(went()).toEqual([null, true])
-    expect(await wentTo(store, MEMBER, cid, { placeId: 'p1' }, NOV)).toEqual({ outcome: 'saved' })
-    expect(went()).toEqual(['p1', false])
+    expect(await wentTo(store, MEMBER, cid, { placeId: P1 }, NOV)).toEqual({ outcome: 'saved' })
+    expect(went()).toEqual([P1, false])
     expect(await wentTo(store, MEMBER, cid, { clear: true }, NOV)).toEqual({ outcome: 'saved' })
     expect(went()).toEqual([null, false])
   })
 
   it('anything but exactly one answer is invalid', async () => {
     const store = seeded()
-    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', ['p1']))
-    for (const raw of [null, undefined, 'p1', {}, { placeId: '' }, { placeId: 4 }, { elsewhere: false }, { clear: false }, { elsewhere: true, clear: true }, { placeId: 'p1', elsewhere: true }])
+    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', [P1]))
+    for (const raw of [null, undefined, P1, {}, { placeId: '' }, { placeId: 4 }, { elsewhere: false }, { clear: false }, { elsewhere: true, clear: true }, { placeId: P1, elsewhere: true }])
       expect(await wentTo(store, MEMBER, cid, raw, NOV), JSON.stringify(raw)).toEqual({ outcome: 'invalid' })
     expect(await wentTo(store, { id: 'stranger' }, cid, { clear: true }, NOV)).toEqual({ outcome: 'notJoined' })
   })
 
+  it('a placeId that is not a UUID is invalid and writes nothing', async () => {
+    const store = seeded()
+    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', [P1]))
+    for (const placeId of ['p1', 'not-a-uuid', P1 + 'x'])
+      expect(await wentTo(store, MEMBER, cid, { placeId }, NOV), placeId).toEqual({ outcome: 'invalid' })
+    expect(store.completions.every((c) => !c.went_place_id && !c.went_elsewhere)).toBe(true)
+  })
+
   it('a place not shown is notFound', async () => {
     const store = seeded()
-    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', ['p1']))
-    const other = await tick(store, 'm2', await planFor(store, 'm2', 'nearby', ['p1']))
-    expect(await wentTo(store, MEMBER, cid, { placeId: 'p9' }, NOV)).toEqual({ outcome: 'notFound' })
-    expect(await wentTo(store, MEMBER, other, { placeId: 'p1' }, NOV)).toEqual({ outcome: 'notFound' })
+    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', [P1]))
+    const other = await tick(store, 'm2', await planFor(store, 'm2', 'nearby', [P1]))
+    expect(await wentTo(store, MEMBER, cid, { placeId: P9 }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await wentTo(store, MEMBER, other, { placeId: P1 }, NOV)).toEqual({ outcome: 'notFound' })
     expect(await wentTo(store, MEMBER, 'nope', { elsewhere: true }, NOV)).toEqual({ outcome: 'notFound' })
     expect(store.completions.every((c) => !c.went_place_id && !c.went_elsewhere)).toBe(true)
   })
 
   it('after undo and a new tick she can answer again', async () => {
     const store = seeded()
-    const sid = await planFor(store, 'm1', 'nearby', ['p1'])
+    const sid = await planFor(store, 'm1', 'nearby', [P1])
     const first = await tick(store, 'm1', sid)
-    await wentTo(store, MEMBER, first, { placeId: 'p1' }, NOV)
+    await wentTo(store, MEMBER, first, { placeId: P1 }, NOV)
     const undone = await undoCompletion(store, createMemoryPhotoStore(), MEMBER, first, new Date(NOV.getTime() + 60_000))
     expect(undone.outcome).toBe('planned')
     // Undo clears nothing else, and an undone Completion takes no more answers.
-    expect(store.completions.find((c) => c.id === first)!.went_place_id).toBe('p1')
+    expect(store.completions.find((c) => c.id === first)!.went_place_id).toBe(P1)
     expect(await wentTo(store, MEMBER, first, { elsewhere: true }, NOV)).toEqual({ outcome: 'notFound' })
     const second = await tick(store, 'm1', sid, new Date(NOV.getTime() + 120_000).toISOString())
     expect(second).not.toBe(first)

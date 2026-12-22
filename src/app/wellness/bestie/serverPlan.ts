@@ -49,5 +49,5 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
     };
   });
   const total = items.reduce((t, x) => t + x.cost, 0);
-  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes, 0) };
+  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0) };
 }

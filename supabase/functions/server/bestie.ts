@@ -1169,6 +1169,9 @@ export async function feelSuggestion(store: BestieStore, user: { id: string }, s
   return { outcome: 'saved', learns: (await store.personalisation(member.id)) !== null }
 }
 
+/** A place id is a UUID; anything else is refused before it reaches the store (Postgres would 500 on a bad uuid cast). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /**
  * She tapped a venue on a card, or the search link (placeId null). Logged for Ren's demand numbers; it never changes
  * her plan. A place that was not shown to her, or someone else's Suggestion, writes nothing.
@@ -1177,7 +1180,7 @@ export async function tapPlace(store: BestieStore, user: { id: string }, suggest
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const placeId = (raw as { placeId?: unknown } | null | undefined)?.placeId
-  if (placeId !== null && typeof placeId !== 'string') return { outcome: 'notFound' }
+  if (placeId !== null && (typeof placeId !== 'string' || !UUID.test(placeId))) return { outcome: 'notFound' }
   if (!(await store.recordPlaceTap(member.id, suggestionId, placeId, now.toISOString()))) return { outcome: 'notFound' }
   return { outcome: 'saved' }
 }
@@ -1196,7 +1199,7 @@ export async function wentTo(store: BestieStore, user: { id: string }, completio
     : keys[0] === 'elsewhere' && r.elsewhere === true ? ('elsewhere' as const)
     : keys[0] === 'clear' && r.clear === true ? null
     : undefined
-  if (went === undefined) return { outcome: 'invalid' }
+  if (went === undefined || (went && went !== 'elsewhere' && !UUID.test(went.placeId))) return { outcome: 'invalid' }
   if (!(await store.setWent(member.id, completionId, went, now.toISOString()))) return { outcome: 'notFound' }
   return { outcome: 'saved' }
 }

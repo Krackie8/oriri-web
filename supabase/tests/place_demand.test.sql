@@ -42,6 +42,10 @@ insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalog
 insert into bestie.place_taps (suggestion_id, member_id)
   select ('00000000-0000-0000-0000-00000000e0' || lpad(g::text, 2, '0'))::uuid,
          ('00000000-0000-0000-0000-00000000b0' || lpad(g::text, 2, '0'))::uuid from generate_series(1, 3) g;
+-- Repeat taps on the search link: Suggestion 1 gets 2 more (3 rows in all), Suggestion 2 gets 1 more. Each still counts once.
+insert into bestie.place_taps (suggestion_id, member_id)
+  select '00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000b001'::uuid from generate_series(1, 2)
+  union all select '00000000-0000-0000-0000-00000000e002'::uuid, '00000000-0000-0000-0000-00000000b002'::uuid;
 insert into bestie.completions (member_id, suggestion_id, proof_kind, went_elsewhere) values
   ('00000000-0000-0000-0000-00000000b001', '00000000-0000-0000-0000-00000000e001', 'tick', true);
 insert into bestie.completions (member_id, suggestion_id, proof_kind, went_elsewhere, undone_at) values
@@ -51,7 +55,7 @@ create temp table demand as
 with s as (
   select s.id, s.member_id, ci.title as activity, coalesce(k.area, 'Unknown') as area,
     to_char(date_trunc('week', s.created_at at time zone 'Asia/Dubai'), 'YYYY-MM-DD') as week_start,
-    (select count(*) from bestie.place_taps t where t.suggestion_id = s.id) as taps,
+    (select count(distinct (t.suggestion_id, coalesce(t.place_id::text, 'search'))) from bestie.place_taps t where t.suggestion_id = s.id) as taps,
     (select count(*) from bestie.completions c
       where c.suggestion_id = s.id and c.undone_at is null and (c.went_place_id is not null or c.went_elsewhere)) as went
   from bestie.suggestions s
@@ -70,7 +74,7 @@ grant select on demand to public;
 select pg_temp.check((select count(*) from demand where activity = 'Demand Yoga') = 2, 'demand returns one row per activity and area cell');
 select pg_temp.check((select members from demand where area = 'Jumeirah') = 5, 'a cell with 5 distinct Members counts 5 Members');
 select pg_temp.check((select shown from demand where area = 'Jumeirah') = 5, 'the full cell counts 5 shown');
-select pg_temp.check((select taps from demand where area = 'Jumeirah') = 3, 'the full cell counts its 3 taps');
+select pg_temp.check((select taps from demand where area = 'Jumeirah') = 3, 'the full cell counts its 3 taps (repeat taps on the same venue or search link count once per Suggestion)');
 select pg_temp.check((select went from demand where area = 'Jumeirah') = 1, 'the full cell counts 1 went (the undone Completion is left out)');
 select pg_temp.check((select members from demand where area = 'Marina') = 2, 'the small cell reports 2 Members (the app floors it to null)');
 select pg_temp.check((select bool_and(week_start ~ '^\d{4}-\d{2}-\d{2}$' and extract(isodow from week_start::date) = 1) from demand), 'week_start is a Monday as YYYY-MM-DD');
