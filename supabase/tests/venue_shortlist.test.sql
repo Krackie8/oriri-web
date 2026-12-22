@@ -19,6 +19,7 @@ set client_min_messages = notice;
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000d1a01', 'vs1@example.test');
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000d1a02', 'vs2@example.test');
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000d1a03', 'vs3@example.test');
 
 set role service_role;
 
@@ -135,6 +136,49 @@ select pg_temp.check((bestie.sweep_refresh_place(jsonb_build_object('runId', '00
   'a changed price answers changed 2');
 select pg_temp.check((select price_checked_at > now() - interval '1 minute' and price_min_aed = 90 from bestie.place_activities where place_id = '00000000-0000-0000-0000-0000000d1e04'),
   'and price_checked_at moves too');
+
+-- ===== sweep_add_place stamps price_checked_at (trusted: approved; otherwise pending) =====
+insert into bestie.catalogue_runs (id, model) values ('00000000-0000-0000-0000-0000000d1c0b', 'test-model');
+create or replace function pg_temp.find_vs(p_place text, p_extra jsonb default '{}') returns jsonb language sql as $f$
+  select jsonb_build_object('runId', '00000000-0000-0000-0000-0000000d1c0b', 'placeId', p_place, 'name', 'Find ' || p_place, 'area', 'Dubai Marina',
+    'website', 'https://' || p_place || '.example.test/', 'sourceUrl', 'https://' || p_place || '.example.test/',
+    'openingHours', jsonb_build_object('mon', '07-21'),
+    'activities', jsonb_build_array(jsonb_build_object('slug', 'yoga', 'priceMinAed', 80, 'priceMaxAed', 120, 'durationMin', 60,
+      'priceSource', 'https://' || p_place || '.example.test/prices'))) || p_extra
+$f$;
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find_vs('vs-trusted', '{"trusted": true}')) = 'trusted', 'a trusted find is added');
+select pg_temp.check((select pa.status = 'approved' and pa.price_checked_at > now() - interval '1 minute' from bestie.place_activities pa
+  join bestie.places p on p.id = pa.place_id where p.source_id = 'vs-trusted'), 'a trusted find''s activity has price_checked_at set');
+select pg_temp.check(bestie.sweep_add_place(pg_temp.find_vs('vs-pending')) = 'added', 'a pending find is added');
+select pg_temp.check((select pa.status = 'pending' and pa.price_checked_at > now() - interval '1 minute' from bestie.place_activities pa
+  join bestie.places p on p.id = pa.place_id where p.source_id = 'vs-pending'), 'a pending find''s activity has price_checked_at set');
+
+-- ===== Admin approval stamps price_checked_at; a rejection does not =====
+-- The price is unconfirmed until Ren checks it (a find from the door has no position yet; Ren's approval needs one).
+update bestie.places set lat = 25.08, lng = 55.14 where source_id = 'vs-pending';
+update bestie.place_activities set price_checked_at = null
+  where place_id = (select id from bestie.places where source_id = 'vs-pending');
+select pg_temp.check(bestie.decide_place('00000000-0000-0000-0000-0000000d1a03', (select id from bestie.places where source_id = 'vs-pending'),
+  'approved', null, null, (select jsonb_agg(jsonb_build_object('catalogue_item_id', id, 'approve', true)) from bestie.catalogue_items where slug = 'yoga'), null) = 'decided',
+  'Ren approves a pending place');
+select pg_temp.check((select pa.status = 'approved' and pa.price_checked_at > now() - interval '1 minute' from bestie.place_activities pa
+  join bestie.places p on p.id = pa.place_id where p.source_id = 'vs-pending'), 'approving a place sets price_checked_at on its approved activity');
+-- A new activity at an approved place: approve (with an edit) stamps, reject does not.
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, status)
+  select (select id from bestie.places where source_id = 'vs-trusted'), id, 100, 150, 50, 'pending' from bestie.catalogue_items where slug = 'reformer';
+select pg_temp.check(bestie.decide_place_activity('00000000-0000-0000-0000-0000000d1a03', (select id from bestie.places where source_id = 'vs-trusted'),
+  (select id from bestie.catalogue_items where slug = 'reformer'), 'edited_approved', null, null, '{"price_min_aed": 110}') = 'decided',
+  'Ren edits and approves a new activity');
+select pg_temp.check((select pa.status = 'approved' and pa.price_min_aed = 110 and pa.price_checked_at > now() - interval '1 minute' from bestie.place_activities pa
+  join bestie.places p on p.id = pa.place_id join bestie.catalogue_items i on i.id = pa.catalogue_item_id where p.source_id = 'vs-trusted' and i.slug = 'reformer'),
+  'edit-then-approve sets price_checked_at');
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, status)
+  select (select id from bestie.places where source_id = 'vs-trusted'), id, 100, 150, 50, 'pending' from bestie.catalogue_items where slug = 'sauna';
+select pg_temp.check(bestie.decide_place_activity('00000000-0000-0000-0000-0000000d1a03', (select id from bestie.places where source_id = 'vs-trusted'),
+  (select id from bestie.catalogue_items where slug = 'sauna'), 'rejected', 'not_a_fit', null, null) = 'decided', 'Ren rejects an activity');
+select pg_temp.check((select pa.status = 'rejected' and pa.price_checked_at is null from bestie.place_activities pa
+  join bestie.places p on p.id = pa.place_id join bestie.catalogue_items i on i.id = pa.catalogue_item_id where p.source_id = 'vs-trusted' and i.slug = 'sauna'),
+  'a rejection leaves price_checked_at null');
 
 select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_refresh_place(jsonb)', 'execute')
   and not has_function_privilege('authenticated', 'bestie.sweep_refresh_place(jsonb)', 'execute'), 'sweep_refresh_place stays locked to service_role');
