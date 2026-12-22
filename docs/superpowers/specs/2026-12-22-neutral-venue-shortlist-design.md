@@ -16,7 +16,7 @@ Decision (Khairul, 2026-12-22): **a neutral shortlist.** Bestie names real appro
 
 ## Goals
 
-- A card for an activity that needs a venue shows **up to 3 approved venues near her**, nearest first, labelled **"Not paid · nearest first"**.
+- A card for an activity that needs a venue shows **up to 3 approved venues near her**, nearest first, under the heading **"Places near you"** (Khairul, 2026-12-22: no "Not paid" wording for now).
 - The plan's cost and time for that activity come from **real, recently checked venue prices** and travel, so the plan fits her budget and minutes honestly.
 - **No price, opening hours or other venue facts shown by Oriri.** Each venue opens on its Google Maps page, where hours and details are Google's and current.
 - The rules for any future paid placement are written in code and in a public page **before any partner exists**.
@@ -88,7 +88,7 @@ Excluded always: anything a health authority regulates (physio, cupping, IV, cli
 
 ```
 Reformer Pilates                                50 min
-Not paid · nearest first                         ⓘ
+Places near you                                  ⓘ
   Studio A · Dubai Marina · 1.2 km               ↗
   Studio B · JLT · 2.8 km                        ↗
   Studio C · JBR · 3.4 km                        ↗
@@ -96,7 +96,7 @@ Not paid · nearest first                         ⓘ
 
 - Each row: venue name, its area, its distance. Tap ↗ opens Google Maps: with a Google place ID, `https://www.google.com/maps/search/?api=1&query=<name>&query_place_id=<id>`; without one (Overture), `query=<name> <lat>,<lng>`.
 - No price, no hours, no "open now", no rating.
-- ⓘ opens **"How Bestie picks places"**: a short sheet, and the same text as a public page, saying: places are checked from the venue's own website; Bestie shows the nearest ones that fit your time and budget; nobody pays to be here; if we ever show a paid place it will be marked **Ad** and kept separate.
+- ⓘ opens **"How Bestie picks places"**: a short sheet, and the same text as a public page, saying only how places are picked: checked from the venue's own website; the nearest ones that fit your time and budget; nearest first. It says nothing about payment or ads for now (Khairul, 2026-12-22). The ad rules in 8 stay internal until ads exist; the page gains its ad wording then.
 - The minutes shown are the activity's own; travel is a quiet extra line ("+ about 20 min travel") so her time adds up honestly.
 - The "One of Ren's picks" wording and Ren-first ordering disappear from Member cards.
 
@@ -109,7 +109,9 @@ Not paid · nearest first                         ⓘ
 
 ### 6. Proof: "Where did you go?"
 
-When she completes a place activity, Proof adds one optional question: **"Where did you go?"** with the venues she was shown plus "Somewhere else". Stored on the completion. This is the honest measure of whether a shortlist sends women to venues, and the number a venue would pay for.
+**Her tick is the Proof** (Khairul, 2026-12-22). Nothing about Proof changes: no photo check, no extra evidence. Members gain nothing by faking, and venues don't need strong evidence; Members must not be burdened to give brands more data.
+
+Only when she ticks a place activity as done, the same moment shows one optional, one-tap row: **"Where did you go?"** with the venues she was shown plus "Somewhere else". Skipping it costs nothing, it never blocks the tick, it is never asked again or reminded, and it earns nothing. The answer is stored on the completion. It is a soft signal of whether the shortlist sends women to venues, read only in aggregate.
 
 ### 7. Logging (from day one)
 
@@ -119,7 +121,7 @@ When she completes a place activity, Proof adds one optional question: **"Where 
 
 ### 8. The rules for future ads (written now, built later)
 
-Recorded as an ADR in `docs/adr/` and in the public "How Bestie picks places" page:
+Recorded as an ADR in `docs/adr/` (internal; added to the public page only when ads launch):
 1. Bestie chooses the activity first. Money is never consulted to choose an activity.
 2. A paid venue can only appear for an activity already chosen, and only if it passes the same eligibility rule as everyone else (1.).
 3. At most **one** ad line per Day plan, in its own bordered block, labelled **"Ad · إعلان"**, below the neutral shortlist, never inside it and never reordering it.
@@ -146,4 +148,4 @@ The visitor planner (`src/app/wellness/bestie/engine.ts`) keeps its own copy of 
 - Her plan total fits her budget using real prices, and her time with travel counted; Proof unlocks on the activity's own minutes.
 - The plan's Suggestions in the database carry the shortlist and snapshot; a tap is recorded; "Where did you go?" saves.
 - No Member or visitor card shows a venue from the typed-in list or the words "Ren's picks".
-- The ADR and the public "How Bestie picks places" page exist.
+- The ADR (internal) and the public "How Bestie picks places" page (no ad wording) exist.
