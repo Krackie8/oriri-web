@@ -408,6 +408,17 @@ describe('bestie-10: places near her', () => {
     expect((await complete(store, MEMBER, s.id, {}, new Date(NOV.getTime() + 45 * 60_000), () => 0.99)).outcome).toBe('planned')
   })
 
+  it('a completed place Suggestion adds its activity minutes to the ring, never the catalogue minutes or travel', async () => {
+    const { store } = placesStore(REFORMER)
+    const s = reformerOf(await plan(store, GLOW))!
+    expect([s.minutes, s.travelMin]).toEqual([45, 20]) // the catalogue says 50
+    const at = new Date(NOV.getTime() + 45 * 60_000)
+    expect((await complete(store, MEMBER, s.id, {}, at, () => 0.99)).outcome).toBe('planned')
+    const dayStart = new Date('2026-11-15T20:00:00Z'), dayEnd = new Date('2026-11-16T20:00:00Z')
+    expect(await store.todayMinutes('m1', dayStart, dayEnd)).toBe(45)
+    expect(await store.minutesSince('m1', dayStart)).toBe(45)
+  })
+
   it('a venue closed after planning drops from the card, the snapshot stays', async () => {
     const { store, cards } = placesStore(REFORMER)
     const s = reformerOf(await plan(store, GLOW))!

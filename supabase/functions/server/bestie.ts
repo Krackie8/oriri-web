@@ -1576,8 +1576,10 @@ export function createMemoryBestieStore(opts: {
     completions
       .filter((c) => c.member_id === memberId && !c.undone_at && Date.parse(c.completed_at) >= from && Date.parse(c.completed_at) < to)
       .reduce((sum, c) => {
-        const item = items.find((i) => i.id === suggestions.find((x) => x.id === c.suggestion_id)?.catalogue_item_id)
-        return item && item.slug !== FIRST_BREATH_SLUG ? sum + item.durationMin : sum
+        // The activity's own minutes (its anchor venue's, when the Suggestion has one), never travel.
+        const s = suggestions.find((x) => x.id === c.suggestion_id)
+        const item = items.find((i) => i.id === s?.catalogue_item_id)
+        return item && item.slug !== FIRST_BREATH_SLUG ? sum + (s?.activity_min ?? item.durationMin) : sum
       }, 0)
   let rowId = 1000
   const inputs = (memberId: string, before: string | null): ProgressInputs => {

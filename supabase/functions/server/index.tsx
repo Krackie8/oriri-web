@@ -8686,7 +8686,7 @@ const postgresBestieStore: BestieStore = {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select coalesce(sum(i.duration_min), 0)::int as minutes
+        select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int as minutes
         from bestie.completions c
         join bestie.suggestions s on s.id = c.suggestion_id
         join bestie.catalogue_items i on i.id = s.catalogue_item_id
@@ -8699,7 +8699,7 @@ const postgresBestieStore: BestieStore = {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select coalesce(sum(i.duration_min), 0)::int as minutes
+        select coalesce(sum(coalesce(s.activity_min, i.duration_min)), 0)::int as minutes
         from bestie.completions c
         join bestie.suggestions s on s.id = c.suggestion_id
         join bestie.catalogue_items i on i.id = s.catalogue_item_id
