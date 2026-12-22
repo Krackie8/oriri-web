@@ -183,4 +183,86 @@ select pg_temp.check((select pa.status = 'rejected' and pa.price_checked_at is n
 select pg_temp.check(not has_function_privilege('anon', 'bestie.sweep_refresh_place(jsonb)', 'execute')
   and not has_function_privilege('authenticated', 'bestie.sweep_refresh_place(jsonb)', 'execute'), 'sweep_refresh_place stays locked to service_role');
 
+-- ===== recordPlaceTap / setWent: the exact statements postgresBestieStore runs (index.tsx) refuse what was not shown =====
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000d2a01', 'vs4@example.test'), ('00000000-0000-0000-0000-0000000d2a02', 'vs5@example.test');
+set role service_role;
+insert into bestie.members (id, home_area, adult_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000d2a01', 'Dubai Marina', now()), ('00000000-0000-0000-0000-0000000d2a02', 'Dubai Marina', now());
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area) values
+  ('00000000-0000-0000-0000-0000000d2e01', 'google', 'vt-p1', 'Tap Studio', 25.08, 55.14, 'approved', 'Dubai Marina'),
+  ('00000000-0000-0000-0000-0000000d2e02', 'google', 'vt-p2', 'Not Shown Studio', 25.09, 55.15, 'approved', 'Dubai Marina');
+insert into bestie.check_ins (id, member_id, energy, time_min, budget_aed, goal, city, area) values
+  ('00000000-0000-0000-0000-0000000d2c01', '00000000-0000-0000-0000-0000000d2a01', 'steady', 90, 200, 'glow', 'dubai', 'Dubai Marina'),
+  ('00000000-0000-0000-0000-0000000d2c02', '00000000-0000-0000-0000-0000000d2a02', 'steady', 90, 200, 'glow', 'dubai', 'Dubai Marina');
+insert into bestie.day_plans (id, member_id, check_in_id, plan_date) values
+  ('00000000-0000-0000-0000-0000000d2d01', '00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2c01', '2026-12-22'),
+  ('00000000-0000-0000-0000-0000000d2d02', '00000000-0000-0000-0000-0000000d2a02', '00000000-0000-0000-0000-0000000d2c02', '2026-12-22');
+insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, reason, engine_version, place_scope, places_shown)
+  select s.sid::uuid, s.mid::uuid, s.pid::uuid, s.cid::uuid, i.id, i.pillars[1], 'because', 'bestie-10', s.scope, s.shown
+  from bestie.catalogue_items i, (values
+    ('00000000-0000-0000-0000-0000000d2b01', '00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2d01', '00000000-0000-0000-0000-0000000d2c01',
+     'nearby', array['00000000-0000-0000-0000-0000000d2e01'::uuid]),
+    ('00000000-0000-0000-0000-0000000d2b02', '00000000-0000-0000-0000-0000000d2a02', '00000000-0000-0000-0000-0000000d2d02', '00000000-0000-0000-0000-0000000d2c02',
+     'nearby', array['00000000-0000-0000-0000-0000000d2e02'::uuid])
+  ) as s(sid, mid, pid, cid, scope, shown) where i.slug = 'yoga';
+insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, reason, engine_version)
+  select '00000000-0000-0000-0000-0000000d2b03', '00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2d01',
+         '00000000-0000-0000-0000-0000000d2c01', id, pillars[1], 'because', 'bestie-9' from bestie.catalogue_items where slug = 'walk';
+
+-- Each insert below is the statement of recordPlaceTap with its three parameters filled in.
+create or replace function pg_temp.tap(mid text, sid text, pid text) returns int language plpgsql as $f$
+declare n int;
+begin
+  with ins as (
+    insert into bestie.place_taps (suggestion_id, member_id, place_id, tapped_at)
+    select s.id, s.member_id, pid::uuid, now()
+    from bestie.suggestions s
+    where s.id = sid::uuid and s.member_id = mid::uuid
+      and (case when pid::uuid is null then s.place_scope is not null else pid::uuid = any(coalesce(s.places_shown, '{}')) end)
+    returning id)
+  select count(*) into n from ins;
+  return n;
+end $f$;
+select pg_temp.check(pg_temp.tap('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2b01', '00000000-0000-0000-0000-0000000d2e01') = 1,
+  'recordPlaceTap saves a venue in places_shown');
+select pg_temp.check(pg_temp.tap('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2b01', '00000000-0000-0000-0000-0000000d2e02') = 0,
+  'recordPlaceTap refuses a place outside places_shown');
+select pg_temp.check(pg_temp.tap('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2b02', '00000000-0000-0000-0000-0000000d2e02') = 0,
+  'recordPlaceTap refuses her friend''s Suggestion, even with its own shown place');
+select pg_temp.check(pg_temp.tap('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2b01', null) = 1,
+  'recordPlaceTap saves the search link for a place Suggestion');
+select pg_temp.check(pg_temp.tap('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2b03', null) = 0,
+  'recordPlaceTap refuses the search link on a Suggestion with no place scope');
+select pg_temp.check((select count(*) = 2 from bestie.place_taps where suggestion_id = '00000000-0000-0000-0000-0000000d2b01'), 'only the two good taps were written');
+
+-- setWent: the statement of postgresBestieStore.setWent, on a live Completion; undone ones and other Members' take nothing.
+insert into bestie.completions (id, member_id, suggestion_id, proof_kind) values
+  ('00000000-0000-0000-0000-0000000d2f01', '00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2b01', 'tick');
+create or replace function pg_temp.went(mid text, cid text, pid text, elsewhere boolean) returns int language plpgsql as $f$
+declare n int;
+begin
+  with up as (
+    update bestie.completions c set went_place_id = pid::uuid, went_elsewhere = elsewhere
+    from bestie.suggestions s
+    where c.id = cid::uuid and c.member_id = mid::uuid and c.undone_at is null and s.id = c.suggestion_id
+      and (pid::uuid is null or pid::uuid = any(coalesce(s.places_shown, '{}')))
+    returning c.id)
+  select count(*) into n from up;
+  return n;
+end $f$;
+select pg_temp.check(pg_temp.went('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2f01', '00000000-0000-0000-0000-0000000d2e02', false) = 0, 'setWent refuses a place that was not shown and writes nothing (returns 0)');
+select pg_temp.check((select went_place_id is null from bestie.completions where id = '00000000-0000-0000-0000-0000000d2f01'), 'setWent refuses a place that was not shown and writes nothing');
+select pg_temp.check(pg_temp.went('00000000-0000-0000-0000-0000000d2a02', '00000000-0000-0000-0000-0000000d2f01', '00000000-0000-0000-0000-0000000d2e01', false) = 0,
+  'setWent refuses another Member''s Completion');
+select pg_temp.check(pg_temp.went('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2f01', '00000000-0000-0000-0000-0000000d2e01', false) = 1, 'setWent saves a shown place (returns 1)');
+select pg_temp.check((select went_place_id = '00000000-0000-0000-0000-0000000d2e01' and not went_elsewhere from bestie.completions where id = '00000000-0000-0000-0000-0000000d2f01'),
+  'setWent saves a shown place');
+select pg_temp.check(pg_temp.went('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2f01', null, true) = 1, 'setWent saves somewhere else and drops the place (returns 1)');
+select pg_temp.check((select went_place_id is null and went_elsewhere from bestie.completions where id = '00000000-0000-0000-0000-0000000d2f01'), 'setWent saves somewhere else and drops the place');
+select pg_temp.check(pg_temp.went('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2f01', null, false) = 1, 'setWent clears both (returns 1)');
+select pg_temp.check((select went_place_id is null and not went_elsewhere from bestie.completions where id = '00000000-0000-0000-0000-0000000d2f01'), 'setWent clears both');
+update bestie.completions set undone_at = now() where id = '00000000-0000-0000-0000-0000000d2f01';
+select pg_temp.check(pg_temp.went('00000000-0000-0000-0000-0000000d2a01', '00000000-0000-0000-0000-0000000d2f01', null, true) = 0, 'setWent leaves an undone Completion alone');
+
 do $$ begin raise notice 'VENUE SHORTLIST TESTS PASSED'; end $$;

@@ -316,3 +316,28 @@ describe('the daily game (step 1)', () => {
     })
   })
 })
+
+describe('bestie.placeTap and bestie.went', () => {
+  it('placeTap posts the venue, or null for the search link', async () => {
+    const { fc, fake } = client({ 'POST /bestie/suggestions/s1/place-tap': reply(200, { success: true }) })
+    expect(await fc.bestie.placeTap('s1', 'p1')).toEqual({ ok: true, data: undefined })
+    await fc.bestie.placeTap('s1', null)
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/suggestions/s1/place-tap', body: { placeId: 'p1' }, token: 'user-token' })
+    expect(fake.calls[1]).toMatchObject({ body: { placeId: null } })
+  })
+  it('went posts a place, elsewhere, or a clear', async () => {
+    const { fc, fake } = client({ 'POST /bestie/completions/c1/went': reply(200, { success: true }) })
+    expect(await fc.bestie.went('c1', { placeId: 'p1' })).toEqual({ ok: true, data: undefined })
+    await fc.bestie.went('c1', 'elsewhere')
+    await fc.bestie.went('c1', null)
+    expect(fake.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ['POST', '/bestie/completions/c1/went', { placeId: 'p1' }],
+      ['POST', '/bestie/completions/c1/went', { elsewhere: true }],
+      ['POST', '/bestie/completions/c1/went', { clear: true }],
+    ])
+  })
+  it('a failure comes back as an error for the UI to ignore', async () => {
+    expect((await client({ 'POST /bestie/suggestions/s1/place-tap': reply(500, {}) }).fc.bestie.placeTap('s1', 'p1')).ok).toBe(false)
+    expect((await client({ 'POST /bestie/completions/c1/went': reply(404, {}) }).fc.bestie.went('c1', 'elsewhere')).ok).toBe(false)
+  })
+})

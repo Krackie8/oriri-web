@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
+import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, tapPlace, wentTo, undoCompletion, createMemoryPhotoStore, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
 import { mapsUrl, type PlaceOffer } from './placesNearby'
 import { travelMin } from './areas'
 import { smallCatalogue } from './testCatalogue'
@@ -485,5 +485,120 @@ describe('bestie-10: places near her', () => {
     // The ones she passed on were never shown, so they carry no shortlist.
     for (const x of store.suggestions.filter((q) => q.outcome === 'not_picked')) expect(x.place_scope ?? null).toBeNull()
     expect(totalCost(r.plan)).toBeLessThanOrEqual(300)
+  })
+})
+
+describe('taps and "Where did you go?"', () => {
+  const PLAN_DATE = '2026-11-16'
+  function seeded() {
+    const store = createMemoryBestieStore({
+      catalogue: smallCatalogue(),
+      members: [{ id: 'm1', home_area: 'Dubai Marina' }, { id: 'm2', home_area: 'Dubai Marina' }],
+    })
+    return store
+  }
+  const mkSuggestion = (placeScope: 'nearby' | 'none', shown: string[]) => ({
+    catalogue_item_id: 'cat-reformer', pillar: 'move' as const, is_light: false, is_new_for_you: false, reason: 'r', engine_version: BESTIE_ENGINE_VERSION,
+    cost_aed: 140, activity_min: 50, travel_min: 20, place_scope: placeScope, places_shown: shown,
+  })
+  async function planFor(store: ReturnType<typeof seeded>, memberId: string, placeScope: 'nearby' | 'none', shown: string[]) {
+    const p = await store.recordPlan({
+      memberId, planDate: PLAN_DATE, at: NOV.toISOString(),
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      suggestions: [mkSuggestion(placeScope, shown)],
+    })
+    return p.suggestions[0].id
+  }
+  const tick = async (store: ReturnType<typeof seeded>, memberId: string, suggestionId: string, at = NOV.toISOString()) =>
+    (await store.recordCompletion({ memberId, suggestionId, proofKind: 'tick', reflection: null, at, flagNew: false, flagIds: [], flagReason: '', points: [] }))!
+  const taps = (store: ReturnType<typeof seeded>) => store.placeTaps
+
+  it('a tap on a shortlisted venue is saved', async () => {
+    const store = seeded()
+    const sid = await planFor(store, 'm1', 'nearby', ['p1', 'p2'])
+    expect(await tapPlace(store, MEMBER, sid, { placeId: 'p2' }, NOV)).toEqual({ outcome: 'saved' })
+    expect(taps(store)).toEqual([{ suggestion_id: sid, member_id: 'm1', place_id: 'p2', tapped_at: NOV.toISOString() }])
+  })
+
+  it("a tap on a venue not shown, or on her friend's Suggestion, is notFound and writes nothing", async () => {
+    const store = seeded()
+    const mine = await planFor(store, 'm1', 'nearby', ['p1'])
+    const hers = await planFor(store, 'm2', 'nearby', ['p9'])
+    expect(await tapPlace(store, MEMBER, mine, { placeId: 'p9' }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, MEMBER, hers, { placeId: 'p9' }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, MEMBER, 'nope', { placeId: 'p1' }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, { id: 'stranger' }, mine, { placeId: 'p1' }, NOV)).toEqual({ outcome: 'notJoined' })
+    expect(await tapPlace(store, MEMBER, mine, { placeId: 5 }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await tapPlace(store, MEMBER, mine, undefined, NOV)).toEqual({ outcome: 'notFound' })
+    expect(taps(store)).toEqual([])
+  })
+
+  it('a search tap (no venue) is saved for any place Suggestion, and refused with no scope', async () => {
+    const store = seeded()
+    const none = await planFor(store, 'm1', 'none', [])
+    expect(await tapPlace(store, MEMBER, none, { placeId: null }, NOV)).toEqual({ outcome: 'saved' })
+    expect(taps(store)).toHaveLength(1)
+    expect(taps(store)[0].place_id).toBeNull()
+    // Every shown venue has closed: the card shows the search link, so that tap is saved too.
+    const nearby = await planFor(store, 'm1', 'nearby', ['p1'])
+    expect(await tapPlace(store, MEMBER, nearby, { placeId: null }, NOV)).toEqual({ outcome: 'saved' })
+    // A Suggestion with no place scope at all (an older plan) has no search link.
+    const old = (await store.recordPlan({
+      memberId: 'm1', planDate: '2026-11-15', at: NOV.toISOString(),
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      suggestions: [{ catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: 'bestie-9' }],
+    })).suggestions[0].id
+    expect(await tapPlace(store, MEMBER, old, { placeId: null }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(taps(store)).toHaveLength(2)
+  })
+
+  it('where did you go saves a shown venue, elsewhere, or clears', async () => {
+    const store = seeded()
+    const sid = await planFor(store, 'm1', 'nearby', ['p1', 'p2'])
+    const cid = await tick(store, 'm1', sid)
+    const went = () => { const c = store.completions.find((x) => x.id === cid)!; return [c.went_place_id ?? null, c.went_elsewhere ?? false] }
+    expect(await wentTo(store, MEMBER, cid, { placeId: 'p2' }, NOV)).toEqual({ outcome: 'saved' })
+    expect(went()).toEqual(['p2', false])
+    expect(await wentTo(store, MEMBER, cid, { elsewhere: true }, NOV)).toEqual({ outcome: 'saved' })
+    expect(went()).toEqual([null, true])
+    expect(await wentTo(store, MEMBER, cid, { placeId: 'p1' }, NOV)).toEqual({ outcome: 'saved' })
+    expect(went()).toEqual(['p1', false])
+    expect(await wentTo(store, MEMBER, cid, { clear: true }, NOV)).toEqual({ outcome: 'saved' })
+    expect(went()).toEqual([null, false])
+  })
+
+  it('anything but exactly one answer is invalid', async () => {
+    const store = seeded()
+    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', ['p1']))
+    for (const raw of [null, undefined, 'p1', {}, { placeId: '' }, { placeId: 4 }, { elsewhere: false }, { clear: false }, { elsewhere: true, clear: true }, { placeId: 'p1', elsewhere: true }])
+      expect(await wentTo(store, MEMBER, cid, raw, NOV), JSON.stringify(raw)).toEqual({ outcome: 'invalid' })
+    expect(await wentTo(store, { id: 'stranger' }, cid, { clear: true }, NOV)).toEqual({ outcome: 'notJoined' })
+  })
+
+  it('a place not shown is notFound', async () => {
+    const store = seeded()
+    const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', ['p1']))
+    const other = await tick(store, 'm2', await planFor(store, 'm2', 'nearby', ['p1']))
+    expect(await wentTo(store, MEMBER, cid, { placeId: 'p9' }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await wentTo(store, MEMBER, other, { placeId: 'p1' }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(await wentTo(store, MEMBER, 'nope', { elsewhere: true }, NOV)).toEqual({ outcome: 'notFound' })
+    expect(store.completions.every((c) => !c.went_place_id && !c.went_elsewhere)).toBe(true)
+  })
+
+  it('after undo and a new tick she can answer again', async () => {
+    const store = seeded()
+    const sid = await planFor(store, 'm1', 'nearby', ['p1'])
+    const first = await tick(store, 'm1', sid)
+    await wentTo(store, MEMBER, first, { placeId: 'p1' }, NOV)
+    const undone = await undoCompletion(store, createMemoryPhotoStore(), MEMBER, first, new Date(NOV.getTime() + 60_000))
+    expect(undone.outcome).toBe('planned')
+    // Undo clears nothing else, and an undone Completion takes no more answers.
+    expect(store.completions.find((c) => c.id === first)!.went_place_id).toBe('p1')
+    expect(await wentTo(store, MEMBER, first, { elsewhere: true }, NOV)).toEqual({ outcome: 'notFound' })
+    const second = await tick(store, 'm1', sid, new Date(NOV.getTime() + 120_000).toISOString())
+    expect(second).not.toBe(first)
+    expect(await wentTo(store, MEMBER, second, { elsewhere: true }, NOV)).toEqual({ outcome: 'saved' })
+    expect(store.completions.find((c) => c.id === second)!.went_elsewhere).toBe(true)
+    expect(store.completions.find((c) => c.id === first)!.went_elsewhere ?? false).toBe(false)
   })
 })

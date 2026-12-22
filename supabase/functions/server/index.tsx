@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, tapPlace, wentTo, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type PlaceCard, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8389,6 +8389,35 @@ const postgresBestieStore: BestieStore = {
     });
     return rows.length === 1;
   },
+  // Venue shortlist: replayed on the twin in supabase/tests/venue_shortlist.test.sql. The checks are in the statement itself,
+  // so a forged id writes nothing. A null place is the search link: any place Suggestion (place_scope set) has one.
+  async recordPlaceTap(memberId, suggestionId, placeId, at) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        insert into bestie.place_taps (suggestion_id, member_id, place_id, tapped_at)
+        select s.id, s.member_id, ${placeId}::uuid, ${at}
+        from bestie.suggestions s
+        where s.id = ${suggestionId} and s.member_id = ${memberId}
+          and (case when ${placeId}::uuid is null then s.place_scope is not null else ${placeId}::uuid = any(coalesce(s.places_shown, '{}')) end)
+        returning id`;
+    });
+    return rows.length === 1;
+  },
+  async setWent(memberId, completionId, went, _at) {
+    const placeId = went && went !== 'elsewhere' ? went.placeId : null;
+    const elsewhere = went === 'elsewhere';
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        update bestie.completions c set went_place_id = ${placeId}::uuid, went_elsewhere = ${elsewhere}
+        from bestie.suggestions s
+        where c.id = ${completionId} and c.member_id = ${memberId} and c.undone_at is null and s.id = c.suggestion_id
+          and (${placeId}::uuid is null or ${placeId}::uuid = any(coalesce(s.places_shown, '{}')))
+        returning c.id`;
+    });
+    return rows.length === 1;
+  },
   async recordSwap(sw) {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
@@ -8878,6 +8907,38 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/feel', async (c) => {
   } catch (e) {
     console.log(`bestie/feel failed: ${e}`);
     return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+// Venue shortlist: a tap on a venue (or the search link, placeId null) and "Where did you go?". Never blocks, earns nothing.
+app.post('/make-server-a278ea32/bestie/suggestions/:id/place-tap', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const r = UUID.test(id) ? await tapPlace(postgresBestieStore, { id: user.id }, id, body, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'saved') return c.json({ success: true });
+    return changeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/place-tap failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now.' }, 500);
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/completions/:id/went', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const r = UUID.test(id) ? await wentTo(postgresBestieStore, { id: user.id }, id, body, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'saved') return c.json({ success: true });
+    if (r.outcome === 'invalid') return c.json({ success: false, error: 'Pick one of the places, or Somewhere else.' }, 400);
+    return changeReply(c, r);
+  } catch (e) {
+    console.log(`bestie/went failed: ${e}`);
+    return c.json({ success: false, error: 'Could not save that right now.' }, 500);
   }
 });
 

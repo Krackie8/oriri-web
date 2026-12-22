@@ -242,6 +242,19 @@ export function createBestie(core: Core) {
       return changeError(r)
     },
 
+    /** She tapped a venue on a card, or the search link (null). Fire and forget: a failed tap is ignored. */
+    async placeTap(suggestionId: string, placeId: string | null): Promise<Result<void>> {
+      const r = await core.request('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/place-tap`, { body: { placeId } })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    /** "Where did you go?": a venue from the card, 'elsewhere', or null to take it back. Optional, earns nothing. */
+    async went(completionId: string, went: { placeId: string } | 'elsewhere' | null): Promise<Result<void>> {
+      const body = went === null ? { clear: true } : went === 'elsewhere' ? { elsewhere: true } : { placeId: went.placeId }
+      const r = await core.request('POST', `/bestie/completions/${encodeURIComponent(completionId)}/went`, { body })
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
     async skip(suggestionId: string): Promise<Result<ChangeOutcome>> {
       const r = await core.request<{ plan: DayPlan; game?: GameProgress }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/skip`)
       if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan, ...(r.data.game ? { game: r.data.game } : {}) } }

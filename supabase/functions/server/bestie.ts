@@ -163,6 +163,9 @@ export interface CompletionRow {
   flag_reason: string | null
   completed_at: string
   undone_at: string | null
+  /** "Where did you go?": a venue from the shortlist, or somewhere else. Never both. */
+  went_place_id?: string | null
+  went_elsewhere?: boolean
 }
 
 /** A Suggestion she wants to complete, with its plan. */
@@ -236,6 +239,16 @@ export interface BestieStore {
    * since replaced counts too: what she thought of the activity is still true.
    */
   setFeel(memberId: string, suggestionId: string, feel: Feel | null, at: string): Promise<boolean>
+  /**
+   * Logs a tap on a venue of her Suggestion's shortlist. A null place is the search link, allowed for any place
+   * Suggestion (place_scope set). False, and nothing written, unless the Suggestion is hers and the place was shown.
+   */
+  recordPlaceTap(memberId: string, suggestionId: string, placeId: string | null, at: string): Promise<boolean>
+  /**
+   * "Where did you go?" on her live Completion: a venue of its Suggestion's shortlist, 'elsewhere', or null to clear.
+   * False, and nothing written, unless the Completion is hers and live (and a place was shown).
+   */
+  setWent(memberId: string, completionId: string, went: { placeId: string } | 'elsewhere' | null, at: string): Promise<boolean>
   /**
    * In one transaction: mark the old Suggestion swapped (only if still shown or accepted), then record
    * her pick as shown and the ones she passed on as not_picked, all pointing to it. Null if it was no longer open.
@@ -432,6 +445,8 @@ export interface MorningCard {
 export type MorningOutcome = { outcome: 'morning'; card: MorningCard } | { outcome: 'notJoined' }
 /** `learns`: whether Bestie may learn from it, which needs her personalisation Consent. */
 export type FeelOutcome = { outcome: 'saved'; learns: boolean } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'invalid' }
+export type TapOutcome = { outcome: 'saved' } | { outcome: 'notJoined' } | { outcome: 'notFound' }
+export type WentOutcome = TapOutcome | { outcome: 'invalid' }
 export type ProfileOutcome = { outcome: 'profile'; profile: ProfileView } | { outcome: 'notJoined' }
 export type CompleteOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress }
@@ -1153,6 +1168,38 @@ export async function feelSuggestion(store: BestieStore, user: { id: string }, s
   return { outcome: 'saved', learns: (await store.personalisation(member.id)) !== null }
 }
 
+/**
+ * She tapped a venue on a card, or the search link (placeId null). Logged for Ren's demand numbers; it never changes
+ * her plan. A place that was not shown to her, or someone else's Suggestion, writes nothing.
+ */
+export async function tapPlace(store: BestieStore, user: { id: string }, suggestionId: string, raw: unknown, now: Date): Promise<TapOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const placeId = (raw as { placeId?: unknown } | null | undefined)?.placeId
+  if (placeId !== null && typeof placeId !== 'string') return { outcome: 'notFound' }
+  if (!(await store.recordPlaceTap(member.id, suggestionId, placeId, now.toISOString()))) return { outcome: 'notFound' }
+  return { outcome: 'saved' }
+}
+
+/**
+ * "Where did you go?", one optional tap after her tick: a venue she was shown, somewhere else, or taking it back.
+ * It earns nothing and never blocks anything.
+ */
+export async function wentTo(store: BestieStore, user: { id: string }, completionId: string, raw: unknown, now: Date): Promise<WentOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const keys = Object.keys(r)
+  if (keys.length !== 1) return { outcome: 'invalid' }
+  const went = keys[0] === 'placeId' && typeof r.placeId === 'string' && r.placeId !== '' ? { placeId: r.placeId }
+    : keys[0] === 'elsewhere' && r.elsewhere === true ? ('elsewhere' as const)
+    : keys[0] === 'clear' && r.clear === true ? null
+    : undefined
+  if (went === undefined) return { outcome: 'invalid' }
+  if (!(await store.setWent(member.id, completionId, went, now.toISOString()))) return { outcome: 'notFound' }
+  return { outcome: 'saved' }
+}
+
 /* ── Completing with Proof (#72, DEC-003) ───────────────────────────────── */
 export const MAX_REFLECTION = 280
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
@@ -1597,6 +1644,7 @@ export function createMemoryBestieStore(opts: {
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
   const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
   const badgeRows: { member_id: string; badge_key: string; completion_id: string | null; earned_at: string; undone_at: string | null }[] = []
+  const placeTaps: { suggestion_id: string; member_id: string; place_id: string | null; tapped_at: string }[] = []
   const rolls = new Map<string, string | null>()
   const firstBreath = new Map<string, string>()
   const photoPaths = new Map<string, string>()
@@ -1636,7 +1684,7 @@ export function createMemoryBestieStore(opts: {
   })
   const store: BestieStore & {
     checkIns: typeof checkIns; plans: typeof plans; suggestions: typeof suggestions; completions: typeof completions
-    points: typeof points; levelRows: typeof levelRows; consents: typeof consents
+    points: typeof points; levelRows: typeof levelRows; consents: typeof consents; placeTaps: typeof placeTaps
     /** Test helper: ledger points from an earlier Completion, at a time. */
     seedPoints(memberId: string, pillar: Pillar, amount: number, at: string): void
   } = {
@@ -1646,7 +1694,7 @@ export function createMemoryBestieStore(opts: {
     completions,
     points,
     levelRows,
-    consents,
+    consents, placeTaps,
     seedPoints(memberId, pillar, amount, at) {
       points.push({ id: ++rowId, member_id: memberId, pillar, amount, reason: 'completion', completion_id: null, created_at: at })
     },
@@ -1705,6 +1753,24 @@ export function createMemoryBestieStore(opts: {
       if (!s) return false
       s.feel = feel
       s.felt_at = at
+      return true
+    },
+    async recordPlaceTap(memberId, suggestionId, placeId, at) {
+      const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId)
+      if (!s) return false
+      if (placeId === null ? !s.place_scope : !(s.places_shown ?? []).includes(placeId)) return false
+      placeTaps.push({ suggestion_id: s.id, member_id: memberId, place_id: placeId, tapped_at: at })
+      return true
+    },
+    async setWent(memberId, completionId, went, _at) {
+      const c = completions.find((x) => x.id === completionId && x.member_id === memberId && !x.undone_at)
+      if (!c) return false
+      if (went && went !== 'elsewhere') {
+        const s = suggestions.find((x) => x.id === c.suggestion_id)
+        if (!(s?.places_shown ?? []).includes(went.placeId)) return false
+      }
+      c.went_place_id = went && went !== 'elsewhere' ? went.placeId : null
+      c.went_elsewhere = went === 'elsewhere'
       return true
     },
     async everShown(memberId) {
