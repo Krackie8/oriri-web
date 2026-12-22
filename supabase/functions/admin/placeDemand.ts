@@ -47,7 +47,7 @@ from bestie.place_activities pa
 join bestie.places pl on pl.id = pa.place_id and pl.status = 'approved'
 join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
 where pa.status = 'approved'
-  and (pa.price_checked_at is null or pa.price_checked_at < now() - interval '45 days')
+  and (pa.price_checked_at is null or pa.price_checked_at < now() - interval '${STALE_DAYS} days')
 order by pa.price_checked_at asc nulls first, pl.name, ci.title`
 
 const rec = (v: unknown): Record<string, unknown> =>
