@@ -14,6 +14,7 @@ import { getTeam, addToTeam, removeFromTeam, type TeamDeps } from './team.ts'
 import { decidePlaceHandler, decideActivityHandler, decideEventHandler, decideContentHandler, undoRunHandler,
   undoPlaceHandler, undoActivityHandler, undoEventHandler, undoContentHandler, type CatalogueDeps } from './catalogue.ts'
 import { getReview, getPlaceCard, getLatestRun, type CatalogueReadDeps } from './catalogueRead.ts'
+import { getDemand, getStalePrices, type PlaceDemandDeps } from './placeDemand.ts'
 import { getPlaceLive, type LiveDeps } from './placesLive.ts'
 import { postIntakeAdd, getTrusted, postRemove, getIntake, getSlugs, postSlug, type CatalogueIntakeDeps } from './catalogueIntake.ts'
 import { sweepAuth } from './sweepAuth.ts'
@@ -66,6 +67,7 @@ export interface AdminDeps {
   catalogue: CatalogueDeps
   catalogueRead: CatalogueReadDeps
   catalogueIntake: CatalogueIntakeDeps
+  placeDemand: PlaceDemandDeps
   placesLive: LiveDeps
   sweep: SweepDeps
 }
@@ -214,6 +216,9 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/catalogue/events/:itemId/decision', admin((c, user) => decideEventHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/content/:contentId/decision', admin((c, user) => decideContentHandler(c, deps.catalogue, user)))
   app.get('/admin/catalogue/review', admin((c) => getReview(c, deps.catalogueRead)))
+  // Place demand (5-Member floor) and prices going stale (placeDemand.ts).
+  app.get('/admin/catalogue/demand', admin((c) => getDemand(c, deps.placeDemand)))
+  app.get('/admin/catalogue/stale-prices', admin((c) => getStalePrices(c, deps.placeDemand)))
   app.get('/admin/catalogue/runs/latest', admin((c) => getLatestRun(c, deps.catalogueRead)))
   app.get('/admin/catalogue/places/:placeId', admin((c) => getPlaceCard(c, deps.catalogueRead)))
   app.get('/admin/catalogue/places/:placeId/live', admin((c) => getPlaceLive(c, deps.placesLive)))

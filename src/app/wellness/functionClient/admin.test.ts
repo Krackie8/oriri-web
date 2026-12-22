@@ -264,6 +264,20 @@ describe('admin catalogue review', () => {
   })
 })
 
+describe('admin place demand and stale prices', () => {
+  it('asks for the weeks and for the stale list', async () => {
+    const { admin, fake } = build({
+      'GET /catalogue/demand?weeks=4': reply(200, { data: [{ weekStart: '2026-12-14', activity: 'Pottery', area: 'JLT', shown: null, taps: null, went: null, members: null }] }),
+      'GET /catalogue/demand?weeks=12': reply(200, { data: [] }),
+      'GET /catalogue/stale-prices': reply(200, { data: [] }),
+    })
+    expect((await admin.placeDemand()).ok).toBe(true)
+    expect(await admin.placeDemand(12)).toEqual({ ok: true, data: [] })
+    expect(await admin.stalePrices()).toEqual({ ok: true, data: [] })
+    expect(fake.calls.map((c) => c.path)).toEqual(['/catalogue/demand?weeks=4', '/catalogue/demand?weeks=12', '/catalogue/stale-prices'])
+  })
+})
+
 describe('admin intake and trusted calls', () => {
   it('adds a place with the website, area and note', async () => {
     const { admin, fake } = build({ 'POST /catalogue/intake': reply(200, { result: 'queued' }) })
