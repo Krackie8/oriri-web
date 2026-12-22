@@ -332,7 +332,8 @@ export interface BestieStore {
    * the first-breath item and she has ever had one (on any plan, any day, undone or not): checked under the
    * same lock, so two finishes at once add one.
    */
-  appendSuggestion(memberId: string, planId: string, s: NewSuggestion): Promise<{ id: string } | null>
+  /** `at` stamps created_at (the Proof time gate counts from it); the live store lets the database say now(), the same instant. */
+  appendSuggestion(memberId: string, planId: string, s: NewSuggestion, at?: string): Promise<{ id: string } | null>
 }
 
 /** Where this week's Meet ups come from: the Stepsisters moments and events in the key-value store. */
@@ -1439,7 +1440,7 @@ export async function firstBreathDone(
   const added = await store.appendSuggestion(member.id, stored.plan.id, {
     catalogue_item_id: item.id, pillar: 'mindset', is_light: true, is_new_for_you: false,
     reason: 'One slow minute to start your day.', engine_version: BESTIE_ENGINE_VERSION,
-  })
+  }, now.toISOString())
   if (!added) return { outcome: 'notFound' }
   const completionId = await store.recordCompletion({
     memberId: member.id, suggestionId: added.id, proofKind: 'tick', reflection: null, at: now.toISOString(),
@@ -1936,12 +1937,12 @@ export function createMemoryBestieStore(opts: {
       if (name === null) firstNames.delete(memberId)
       else firstNames.set(memberId, name)
     },
-    async appendSuggestion(memberId, planId, ns) {
+    async appendSuggestion(memberId, planId, ns, at) {
       const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
       if (!plan) return null
       const isFirstBreath = (itemId: string) => items.some((i) => i.id === itemId && i.slug === FIRST_BREATH_SLUG)
       if (isFirstBreath(ns.catalogue_item_id) && suggestions.some((x) => x.member_id === memberId && isFirstBreath(x.catalogue_item_id))) return null
-      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
+      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: at ?? new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
       suggestions.push(row)
       return { id: row.id }
     },

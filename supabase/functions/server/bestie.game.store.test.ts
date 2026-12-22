@@ -201,6 +201,14 @@ describe('appendSuggestion', () => {
     expect(stored!.suggestions.find((x) => x.id === r!.id)!.outcome).toBe('shown')
   })
 
+  it('stamps created_at from the caller\'s clock, not the real one (the Proof time gate counts from it)', async () => {
+    const s = setup()
+    const { plan } = await planWith(s, ['walk'])
+    const at = '2026-12-20T05:00:00.000Z'
+    const r = await s.appendSuggestion(M, plan.id, sug('firstbreath'), at)
+    expect((await s.activePlan(M, '2026-12-20'))!.suggestions.find((x) => x.id === r!.id)!.created_at).toBe(at)
+  })
+
   it('inserts nothing on a replaced plan, or another Member\'s plan', async () => {
     const s = setup()
     const first = await planWith(s, ['walk'])
