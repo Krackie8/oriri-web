@@ -31,6 +31,7 @@
 import { HOME_AREAS } from './join.ts'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
+import type { PlaceOffer } from './placesNearby.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
@@ -93,6 +94,12 @@ export interface SuggestionRow {
   /** How it felt to her, once she says, and when. */
   feel?: Feel | null
   felt_at?: string | null
+  /** The snapshot the plan was cut from: real cost, venue minutes, travel each way, scope and the venues shown. */
+  cost_aed?: number | null
+  activity_min?: number | null
+  travel_min?: number | null
+  place_scope?: 'nearby' | 'none' | null
+  places_shown?: string[] | null
   /** When she was shown it (her Check-in, or the swap): the time gate starts here. */
   created_at: string
 }
@@ -104,6 +111,8 @@ export interface StoredPlan {
   /** The live (not undone) Completions of this plan's Suggestions. */
   completions: { id: string; suggestion_id: string; completed_at: string; reflection: string | null }[]
 }
+
+export interface PlaceCard { name: string; area: string | null; lat: number; lng: number; googlePlaceId: string | null }
 
 export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at' | 'feel' | 'felt_at'>
 
@@ -202,6 +211,13 @@ export interface BestieStore {
   getMember(id: string): Promise<{ id: string; home_area: string | null } | null>
   /** Live (not retired) Catalogue items for a city. */
   catalogue(city: string): Promise<CatalogueItem[]>
+  /**
+   * The database half of the venue filter: approved place with lat/lng, approved activity row, a price and the date it
+   * was checked, on a live Catalogue item of that city. Freshness is judged in placesNearby, not here.
+   */
+  placeOffers(city: string): Promise<PlaceOffer[]>
+  /** What a card shows of each place; a place that is no longer approved is simply missing. */
+  placeCards(ids: string[]): Promise<Map<string, PlaceCard>>
   activePlan(memberId: string, planDate: string): Promise<StoredPlan | null>
   /**
    * In one transaction: mark her active plan for that date replaced (and its shown or accepted
@@ -1429,6 +1445,8 @@ export function createMemoryBestieStore(opts: {
   catalogue?: CatalogueItem[]
   lines?: DailyLine[]
   consents?: { memberId: string; purpose: string; granted: boolean; at: string }[]
+  offers?: PlaceOffer[]
+  placeCards?: Map<string, PlaceCard>
 } = {}) {
   const dailyLines = opts.lines ?? []
   const consents = opts.consents ?? []
@@ -1511,6 +1529,17 @@ export function createMemoryBestieStore(opts: {
     },
     async catalogue() {
       return items
+    },
+    async placeOffers() {
+      return opts.offers ?? []
+    },
+    async placeCards(ids) {
+      const out = new Map<string, PlaceCard>()
+      for (const pid of ids) {
+        const c = opts.placeCards?.get(pid)
+        if (c) out.set(pid, c)
+      }
+      return out
     },
     async activePlan(memberId, planDate) {
       const p = plans.find((x) => x.member_id === memberId && x.plan_date === planDate && x.status === 'active')

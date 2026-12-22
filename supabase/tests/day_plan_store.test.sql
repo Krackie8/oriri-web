@@ -173,4 +173,38 @@ select pg_temp.check(not has_table_privilege('bestie.suggestions', 'insert'), 'a
 select pg_temp.check(not has_table_privilege('bestie.catalogue_items', 'insert'), 'authenticated cannot insert catalogue items');
 rollback;
 
+-- 6. placeOffers(city) and placeCards(ids), as service_role (replayed from index.tsx).
+begin;
+set local role service_role;
+insert into bestie.places (id, source, source_id, name, lat, lng, status, area) values
+  ('00000000-0000-0000-0000-00000000f001', 'google', 'po-g', 'Offer Google', 25.08, 55.14, 'approved', 'Dubai Marina'),
+  ('00000000-0000-0000-0000-00000000f002', 'manual', 'po-m', 'Offer Manual', 25.09, 55.15, 'approved', null),
+  ('00000000-0000-0000-0000-00000000f003', 'google', 'po-x', 'Offer Closed', 25.10, 55.16, 'closed', null);
+insert into bestie.place_activities (place_id, catalogue_item_id, price_min_aed, price_max_aed, duration_min, status, price_checked_at)
+  select p.id, (select id from bestie.catalogue_items where slug = 'reformer'), 90, 140, 50, 'approved', '2026-12-01T10:00:00Z'::timestamptz
+  from bestie.places p where p.source_id in ('po-g', 'po-x')
+  union all
+  select p.id, (select id from bestie.catalogue_items where slug = 'reformer'), 90, 140, null, 'approved', null
+  from bestie.places p where p.source_id = 'po-m';
+create temp table offers on commit drop as
+  select p.id as place_id, pa.catalogue_item_id, p.name, p.area, p.lat::float8 as lat, p.lng::float8 as lng,
+         case when p.source = 'google' then p.source_id end as google_place_id,
+         pa.price_max_aed::float8 as price_max_aed, pa.duration_min,
+         to_json(pa.price_checked_at) #>> '{}' as price_checked_at
+  from bestie.places p
+  join bestie.place_activities pa on pa.place_id = p.id
+  join bestie.catalogue_items ci on ci.id = pa.catalogue_item_id
+  where ci.city = 'dubai' and ci.retired_at is null
+    and p.status = 'approved' and pa.status = 'approved'
+    and p.lat is not null and p.lng is not null
+    and pa.price_max_aed is not null and pa.price_checked_at is not null
+  order by p.id, pa.catalogue_item_id;
+select pg_temp.check((select count(*) from offers where name like 'Offer %') = 1 and (select name from offers where name like 'Offer %') = 'Offer Google',
+  'placeOffers needs an approved place and a price checked date');
+select pg_temp.check((select google_place_id from offers where name = 'Offer Google') = 'po-g' and (select price_max_aed from offers where name = 'Offer Google') = 140, 'a google place carries its google id; the price is a number');
+select pg_temp.check((select price_checked_at from offers where name = 'Offer Google') ~ '^2026-12-01T', 'the checked date comes back as an ISO string');
+select pg_temp.check((select count(*) from bestie.places where id = any(array['00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000f003']::uuid[]) and status = 'approved') = 1,
+  'placeCards leaves a closed place out');
+rollback;
+
 \echo DAY PLAN STORE TESTS PASSED

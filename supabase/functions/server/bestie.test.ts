@@ -278,3 +278,31 @@ describe('the why line and prices (DEC-026)', () => {
     for (const cost of [0, 120]) expect(why(item(cost), input, '2026-11-16', false)).toBe('Fits your 60 minutes and your budget.')
   })
 })
+
+describe('the store keeps venues and the Suggestion snapshot', () => {
+  const offer = {
+    placeId: 'p1', catalogueItemId: 'cat-reformer', name: 'Studio One', area: 'Dubai Marina', lat: 25.08, lng: 55.14,
+    googlePlaceId: 'g1', priceMaxAed: 140, durationMin: 50, priceCheckedAt: '2026-12-01T00:00:00.000Z',
+  }
+  const card = { name: 'Studio One', area: 'Dubai Marina', lat: 25.08, lng: 55.14, googlePlaceId: 'g1' }
+
+  it('memory store round-trips the snapshot', async () => {
+    const store = createMemoryBestieStore({
+      catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }],
+      offers: [offer], placeCards: new Map([['p1', card]]),
+    })
+    await store.recordPlan({
+      memberId: 'm1', planDate: '2026-11-16', at: NOV.toISOString(),
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      suggestions: [{
+        catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: BESTIE_ENGINE_VERSION,
+        cost_aed: 140, activity_min: 50, travel_min: 20, place_scope: 'nearby', places_shown: ['p1', 'p2'],
+      }],
+    })
+    const s = (await store.activePlan('m1', '2026-11-16'))!.suggestions[0]
+    expect([s.cost_aed, s.activity_min, s.travel_min, s.place_scope, s.places_shown]).toEqual([140, 50, 20, 'nearby', ['p1', 'p2']])
+    expect(await store.placeOffers('dubai')).toEqual([offer])
+    expect((await store.placeCards(['p1', 'nope'])).get('p1')).toEqual(card)
+    expect((await store.placeCards(['nope'])).size).toBe(0)
+  })
+})
