@@ -53,7 +53,6 @@ export interface PlanItem {
   timing?: string;
   /** How it felt to a Member, as Bestie has it (DEC-068). A visitor's stays on her device. */
   feel?: 'loved' | 'ok' | 'skip' | null;
-  /** A Member's Suggestion from Bestie (#72): when she can tick it, whether it needs a Reflection, her Completion. */
   /** A Member's place activity: up to three venues near her, nearest first (no prices or hours). */
   places?: { id: string; name: string; area: string | null; km: number; mapsUrl: string }[];
   /** Set for a place activity: 'none' means no venue is checked near her. Null/absent for anything else. */
@@ -64,6 +63,7 @@ export interface PlanItem {
   searchUrl?: string | null;
   /** Her Completion's id once ticked; "Where did you go?" is saved against it. */
   completionId?: string;
+  /** A Member's Suggestion from Bestie (#72): when she can tick it, whether it needs a Reflection, her Completion. */
   proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string; reflection?: string | null } | null };
 }
 

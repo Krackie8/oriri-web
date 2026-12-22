@@ -24,6 +24,7 @@ import { momentsFrom, type Moment } from './momentQueue';
 import { itemMeta } from './swapView';
 import { fromServerPlan } from './serverPlan';
 import { PlacesNearYou } from './PlacesNearYou';
+import { nextWent, wentOf, type WentMap } from './wentView';
 import { ELSEWHERE, WENT_QUESTION, travelLine } from './placesCopy';
 import { toCleanJpeg } from './photo';
 import { readyLabel } from './proofView';
@@ -316,19 +317,21 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
 
   // Taps on a venue or the search link are logged and never block the link: a failure is ignored.
   const placeTap = (item: PlanItem, placeId: string | null) => {
-    if (isMember) void Promise.resolve(functionClient.bestie.placeTap(item.id, placeId)).catch(() => null);
+    if (isMember) void Promise.resolve()
+      .then(() => functionClient.bestie.placeTap(item.id, placeId))
+      .catch(() => null);
   };
   // "Where did you go?": her answer for this session, saved at once and taken back if it could not be.
-  const [went, setWent] = useState<Record<string, string | null>>({});
+  const [went, setWent] = useState<WentMap>({});
   const answerWent = async (item: PlanItem, choice: string) => {
     const completionId = item.completionId ?? item.proof?.done?.completionId;
     if (!completionId) return;
-    const before = went[item.id] ?? null;
-    const next = before === choice ? null : choice;
-    setWent((w) => ({ ...w, [item.id]: next }));
+    const before = wentOf(went, completionId);
+    const next = nextWent(before, choice);
+    setWent((w) => ({ ...w, [completionId]: next }));
     const arg = next === null ? null : next === 'elsewhere' ? ('elsewhere' as const) : { placeId: next };
     const r = await functionClient.bestie.went(completionId, arg).catch(() => null);
-    if (!r || !r.ok) setWent((w) => ({ ...w, [item.id]: before }));
+    if (!r || !r.ok) setWent((w) => ({ ...w, [completionId]: before }));
   };
 
   if (!inputs || !plan || (!isMember && (!inputs.area || !inputs.goals.length))) return <Navigate to={withUtm('/plan/inputs')} replace />;
@@ -431,7 +434,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
             feelNote={feelNotes[item.id]}
             onFeel={(f) => rate(item, f)}
             onPlaceTap={(placeId) => placeTap(item, placeId)}
-            went={went[item.id] ?? null}
+            went={wentOf(went, item.completionId ?? item.proof?.done?.completionId)}
             onWent={(choice) => answerWent(item, choice)}
             onSwap={item.id === 'rest' ? undefined : isMember ? () => openChoices(item.id) : () => swap(item.id)}
             onSkip={isMember ? () => skip(item.id) : undefined}
