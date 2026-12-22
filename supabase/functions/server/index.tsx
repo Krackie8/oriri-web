@@ -8413,7 +8413,7 @@ const postgresBestieStore: BestieStore = {
       await tx`set local role service_role`;
       return tx`
         select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version,
-               s.replaces_id, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
+               s.replaces_id, s.activity_min, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
         where s.id = ${suggestionId} and s.member_id = ${memberId}`;
     });

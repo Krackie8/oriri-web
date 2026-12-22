@@ -51,7 +51,7 @@ begin;
 set local role service_role;
 create temp table t1 on commit drop as
   select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version,
-         s.replaces_id, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
+         s.replaces_id, s.activity_min, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
   from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
   where s.id = '00000000-0000-0000-0000-00000000e101' and s.member_id = '00000000-0000-0000-0000-0000000000c1';
 select pg_temp.check((select plan_active and plan_date = '2026-11-20' and outcome = 'shown' from t1), 'reads her Suggestion with its plan');

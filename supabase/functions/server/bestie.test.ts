@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { checkIn, todayPlan, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan } from './bestie'
+import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
+import { mapsUrl, type PlaceOffer } from './placesNearby'
+import { travelMin } from './areas'
 import { smallCatalogue } from './testCatalogue'
 import { sunsetAt } from './morning'
 import { FIRST_SEED, QUICK_SEED } from './catalogueSeed'
@@ -45,7 +47,7 @@ describe('A good day (Steady, 2 hours, AED 250)', () => {
       expect(s.engine_version).toBe(BESTIE_ENGINE_VERSION)
       expect(s.reason).toBeTruthy()
     }
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-9')
+    expect(BESTIE_ENGINE_VERSION).toBe('bestie-10')
   })
 })
 
@@ -304,5 +306,148 @@ describe('the store keeps venues and the Suggestion snapshot', () => {
     expect(await store.placeOffers('dubai')).toEqual([offer])
     expect((await store.placeCards(['p1', 'nope'])).get('p1')).toEqual(card)
     expect((await store.placeCards(['nope'])).size).toBe(0)
+  })
+})
+
+describe('bestie-10: places near her', () => {
+  const FRESH = '2026-11-10T06:00:00.000Z'
+  const MARINA = { lat: 25.08, lng: 55.14 }
+  /** A venue due north of the Dubai Marina centre: 0.01 degrees is about 1.1 km. */
+  const offer = (placeId: string, slug: string, name: string, dLat: number, priceMaxAed: number, durationMin: number | null = null): PlaceOffer => ({
+    placeId, catalogueItemId: `cat-${slug}`, name, area: 'Dubai Marina', lat: MARINA.lat + dLat, lng: MARINA.lng,
+    googlePlaceId: `g-${placeId}`, priceMaxAed, durationMin, priceCheckedAt: FRESH,
+  })
+  const REFORMER = [
+    offer('r3', 'reformer', 'Balance Lab', 0.02, 170, 55),
+    offer('r1', 'reformer', 'Core Studio', 0.005, 190, 45),
+    offer('r4', 'reformer', 'Zen Reformer', 0.03, 200),
+    offer('r2', 'reformer', 'Align Reformer', 0.01, 180),
+    offer('r5', 'reformer', 'Far Away', 0.2, 100), // about 22 km: not near her
+  ]
+  // In the small catalogue brunch never shares a plan with reformer; the glow bowl is the other place activity that does.
+  const BOWL = [offer('w1', 'bowl', 'Acai Corner', -0.004, 95), offer('w2', 'bowl', 'Green Bowl', -0.012, 60)]
+  const SAUNA = [offer('s1', 'sauna', 'Heat House', 0.006, 150, 40), offer('s2', 'sauna', 'Steam Room', 0.012, 140)]
+
+  function placesStore(offers: PlaceOffer[]) {
+    const cards = new Map<string, PlaceCard>(offers.map((o) => [o.placeId, { name: o.name, area: o.area, lat: o.lat, lng: o.lng, googlePlaceId: o.googlePlaceId }]))
+    const store = createMemoryBestieStore({ catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }], offers, placeCards: cards })
+    return { store, cards }
+  }
+  const GLOW = { energy: 'steady', minutes: 180, budgetAed: 300, goal: 'glow' }
+  const reformerOf = (p: DayPlan) => p.suggestions.find((s) => s.slug === 'reformer')
+
+  it('a reformer plan near the Marina lists up to three venues nearest first', async () => {
+    const { store } = placesStore(REFORMER)
+    const p = await plan(store, GLOW)
+    const s = reformerOf(p)!
+    expect(s).toBeTruthy()
+    expect(s.placeScope).toBe('nearby')
+    expect(s.places.map((x) => x.name)).toEqual(['Core Studio', 'Align Reformer', 'Balance Lab'])
+    expect(s.places.map((x) => x.km)).toEqual([...s.places.map((x) => x.km)].sort((a, b) => a - b))
+    expect(s.places[0]).toEqual({ id: 'r1', name: 'Core Studio', area: 'Dubai Marina', km: 0.6, mapsUrl: mapsUrl({ name: 'Core Studio', googlePlaceId: 'g-r1', lat: 25.085, lng: 55.14 }) })
+    expect(s.minutes).toBe(45) // the anchor's own minutes, not the catalogue's 50
+    expect(s.costAed).toBe(190)
+    expect(s.travelMin).toBe(2 * travelMin(0.6))
+    expect(s.searchUrl).toBeNull()
+    const row = store.suggestions.find((x) => x.id === s.id)!
+    expect([row.cost_aed, row.activity_min, row.travel_min, row.place_scope, row.places_shown]).toEqual([190, 45, 20, 'nearby', ['r1', 'r2', 'r3']])
+    for (const other of p.suggestions.filter((x) => x.id !== s.id && x.placeScope === null)) {
+      const r = store.suggestions.find((x) => x.id === other.id)!
+      expect([r.cost_aed, r.activity_min, r.travel_min, r.place_scope, r.places_shown], other.slug).toEqual([null, null, null, null, null])
+      expect(other.places).toEqual([])
+      expect(other.travelMin).toBe(0)
+    }
+  })
+
+  it('the plan total from snapshots never passes her budget, with two place activities', async () => {
+    const { store } = placesStore([...REFORMER, ...BOWL])
+    const p = await plan(store, { ...GLOW, budgetAed: 250 })
+    const reformer = reformerOf(p)!, bowl = p.suggestions.find((s) => s.slug === 'bowl')!
+    expect(reformer && bowl).toBeTruthy()
+    expect(totalCost(p)).toBeLessThanOrEqual(250)
+    expect(p.suggestions.reduce((t, s) => t + s.minutes + s.travelMin, 0)).toBeLessThanOrEqual(180)
+    expect(reformer.places.length).toBeGreaterThanOrEqual(1)
+    expect(bowl.places.length).toBeGreaterThanOrEqual(1)
+    // Reformer (Move) is cut first and takes the nearest studio; the bowl gets what is left, so the nearer 95 bowl is left out.
+    expect([reformer.costAed, bowl.costAed]).toEqual([190, 60])
+    expect(bowl.places.map((x) => x.name)).toEqual(['Green Bowl'])
+  })
+
+  it('venues exist but none fits her budget: the activity is not picked', async () => {
+    const dear = REFORMER.map((o) => ({ ...o, priceMaxAed: Math.max(140, o.priceMaxAed) }))
+    expect(reformerOf(await plan(placesStore(dear).store, { ...GLOW, budgetAed: 50 }))).toBeUndefined()
+    // Her 300 would hold the catalogue's 200, but every venue near her costs more.
+    const dearer = REFORMER.map((o) => ({ ...o, priceMaxAed: 310 }))
+    expect(reformerOf(await plan(placesStore(REFORMER).store, GLOW))).toBeTruthy()
+    expect(reformerOf(await plan(placesStore(dearer).store, GLOW))).toBeUndefined()
+  })
+
+  it('no fresh venue near her: scope none with a search link', async () => {
+    const { store } = placesStore(REFORMER)
+    const p = await plan(store, { ...GLOW, area: 'Mirdif' })
+    const s = reformerOf(p)!
+    expect(s).toBeTruthy()
+    expect(s.placeScope).toBe('none')
+    expect(s.places).toEqual([])
+    expect(s.travelMin).toBe(0)
+    expect([s.minutes, s.costAed]).toEqual([50, 200]) // the catalogue's
+    expect(s.searchUrl).toContain('Reformer%20Pilates%20near%20Mirdif')
+    const row = store.suggestions.find((x) => x.id === s.id)!
+    expect([row.cost_aed, row.activity_min, row.travel_min, row.place_scope, row.places_shown]).toEqual([200, 50, 0, 'none', []])
+    // A stale price counts as no venue too.
+    const stale = placesStore(REFORMER.map((o) => ({ ...o, priceCheckedAt: '2026-08-01T00:00:00.000Z' })))
+    expect(reformerOf(await plan(stale.store, GLOW))?.placeScope).toBe('none')
+  })
+
+  it('the time gate uses activity minutes, not travel', async () => {
+    const { store } = placesStore(REFORMER)
+    const s = reformerOf(await plan(store, GLOW))!
+    expect(s.readyAt).toBe(new Date(NOV.getTime() + 45 * 60_000).toISOString())
+    const early = await complete(store, MEMBER, s.id, {}, new Date(NOV.getTime() + 44 * 60_000))
+    expect(early).toEqual({ outcome: 'tooSoon', readyAt: s.readyAt })
+    expect((await complete(store, MEMBER, s.id, {}, new Date(NOV.getTime() + 45 * 60_000), () => 0.99)).outcome).toBe('planned')
+  })
+
+  it('a venue closed after planning drops from the card, the snapshot stays', async () => {
+    const { store, cards } = placesStore(REFORMER)
+    const s = reformerOf(await plan(store, GLOW))!
+    cards.delete('r2')
+    const later = reformerOf((await todayPlan(store, MEMBER, new Date(NOV.getTime() + 600_000)))!)!
+    expect(later.places.map((x) => x.name)).toEqual(['Core Studio', 'Balance Lab'])
+    expect([later.costAed, later.minutes, later.travelMin, later.placeScope]).toEqual([s.costAed, s.minutes, s.travelMin, 'nearby'])
+  })
+
+  it('an older Suggestion without a snapshot still shows, with the catalogue numbers', async () => {
+    const store = createMemoryBestieStore({ catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }] })
+    await store.recordPlan({
+      memberId: 'm1', planDate: '2026-11-16', at: NOV.toISOString(),
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      suggestions: [{ catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: 'bestie-9' }],
+    })
+    const s = (await todayPlan(store, MEMBER, NOV))!.suggestions[0]
+    expect([s.minutes, s.costAed, s.places, s.placeScope, s.travelMin, s.searchUrl]).toEqual([50, 200, [], null, 0, null])
+    expect(s.readyAt).toBe(new Date(NOV.getTime() + 50 * 60_000).toISOString())
+  })
+
+  it('swap picks carry their own shortlist', async () => {
+    const { store } = placesStore([...REFORMER, ...SAUNA])
+    const p = await plan(store, GLOW)
+    const s = reformerOf(p)!
+    const o = await swapOptions(store, MEMBER, s.id, NOV)
+    if (o.outcome !== 'options') throw new Error(o.outcome)
+    const sauna = o.options.find((x) => x.slug === 'sauna')!
+    expect(sauna).toBeTruthy()
+    expect([sauna.minutes, sauna.costAed]).toEqual([45, 140]) // fitted with the cheapest venue near her: Steam Room, the catalogue's minutes
+    const r = await swapSuggestion(store, MEMBER, s.id, sauna.catalogueItemId, NOV)
+    if (r.outcome !== 'planned') throw new Error(r.outcome)
+    const y = r.plan.suggestions.find((x) => x.slug === 'sauna')!
+    expect(y.placeScope).toBe('nearby')
+    expect(y.places.map((x) => x.name)).toEqual(['Heat House', 'Steam Room'])
+    expect([y.costAed, y.minutes, y.travelMin]).toEqual([150, 40, 20]) // the nearest that fits is the anchor
+    const row = store.suggestions.find((x) => x.id === y.id)!
+    expect([row.cost_aed, row.activity_min, row.travel_min, row.place_scope, row.places_shown]).toEqual([150, 40, 20, 'nearby', ['s1', 's2']])
+    // The ones she passed on were never shown, so they carry no shortlist.
+    for (const x of store.suggestions.filter((q) => q.outcome === 'not_picked')) expect(x.place_scope ?? null).toBeNull()
+    expect(totalCost(r.plan)).toBeLessThanOrEqual(300)
   })
 })

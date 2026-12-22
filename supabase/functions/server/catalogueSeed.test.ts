@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE_SEED, FREE_SEED, freeSeedSql, QUICK_SEED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
 import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, PILLARS } from './bestie'
+import { AREA_CENTRES } from './areas'
+import type { PlaceOffer } from './placesNearby'
 import { HOME_ITEMS, OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
 
 const migration = () => {
@@ -100,7 +102,36 @@ const FINGERPRINTS: Record<string, string> = {
   'bestie-7': '9ce264352097a22e', // DEC-054: rest; a fresh Member has nothing resting, so her plans are unchanged
   'bestie-8': 'a35764312425e222', // longer rest, one suitability score, quick items instead of repeats, why lines that vary, the free sixteen
   'bestie-9': 'a35764312425e222', // DEC-068: what she loved or said is not for her; a fresh Member has said nothing, so her plans are unchanged
+  // Venues near her fit place activities with real numbers; this grid's store has no venues, so her plans are unchanged.
+  'bestie-10': 'a35764312425e222',
+}
 
+/** The same grid with venues near Deira and Dubai Marina: what places change, and the shortlists cut. */
+const PLACES_FINGERPRINTS: Record<string, string> = {
+  'bestie-10': 'd6e39c2ece7dc1c5',
+}
+
+/**
+ * Four venues for each place activity, around each of the two centres: two close, one further, one past 5 km. Prices
+ * around the catalogue's; the price was checked 10 days before the Check-in. Every third has its own minutes.
+ */
+function placesGrid(now: Date): PlaceOffer[] {
+  const checked = new Date(now.getTime() - 10 * 86_400_000).toISOString()
+  const offers: PlaceOffer[] = []
+  for (const area of ['Deira', 'Dubai Marina'] as const) {
+    const c = AREA_CENTRES[area]
+    CATALOGUE_SEED.filter((i) => i.needsPlace).forEach((item, n) => {
+      ;[0.004, 0.011, 0.025, 0.06].forEach((dLat, k) => {
+        const id = `${area[0]}-${item.slug}-${k}`
+        offers.push({
+          placeId: id, catalogueItemId: `cat-${item.slug}`, name: `${item.slug} ${area} ${k}`, area, lat: c.lat + dLat, lng: c.lng,
+          googlePlaceId: k % 2 ? null : `g-${id}`, priceMaxAed: Math.round(item.costAed * [1.1, 0.8, 0.6, 0.5][k]),
+          durationMin: (n + k) % 3 === 0 ? item.durationMin - 10 : null, priceCheckedAt: checked,
+        })
+      })
+    })
+  }
+  return offers
 }
 
 describe('the engine version', () => {
@@ -118,6 +149,35 @@ describe('the engine version', () => {
             }
     const hash = createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)
     expect(hash, `fitting changed: bump BESTIE_ENGINE_VERSION and add its fingerprint`).toBe(FINGERPRINTS[BESTIE_ENGINE_VERSION])
+  })
+
+  it('changes whenever the places rules change, and every plan still fits her budget and time', async () => {
+    const lines: string[] = []
+    let nearby = 0
+    for (const now of [new Date('2026-11-16T05:00:00Z'), new Date('2026-07-10T05:00:00Z')]) {
+      const offers = placesGrid(now)
+      const placeCards = new Map(offers.map((o) => [o.placeId, { name: o.name, area: o.area, lat: o.lat, lng: o.lng, googlePlaceId: o.googlePlaceId }]))
+      for (const area of ['Deira', 'Dubai Marina'])
+        for (const energy of ['low', 'steady', 'high'])
+          for (const minutes of [30, 60, 120, 240])
+            for (const budgetAed of [0, 100, 250, 500])
+              for (const goal of [null, 'recharge', 'focus', 'glow', 'connect', 'unwind']) {
+                const store = createMemoryBestieStore({ members: [{ id: 'm', home_area: area }], offers, placeCards })
+                const r = await checkIn(store, { id: 'm' }, { energy, minutes, budgetAed, goal }, now)
+                if (r.outcome !== 'planned') throw new Error('no plan')
+                const label = `${area}/${energy}/${minutes}/${budgetAed}/${goal}`
+                expect(r.plan.suggestions.reduce((t, s) => t + s.costAed, 0), label).toBeLessThanOrEqual(budgetAed)
+                expect(r.plan.suggestions.reduce((t, s) => t + s.minutes + s.travelMin, 0), label).toBeLessThanOrEqual(minutes)
+                for (const s of r.plan.suggestions) {
+                  if (s.placeScope === 'nearby') { nearby++; expect(s.places.length, label).toBeGreaterThanOrEqual(1); expect(s.places.length).toBeLessThanOrEqual(3) }
+                }
+                const shown = store.suggestions.map((s) => `${s.catalogue_item_id}:${s.place_scope}:${s.cost_aed}:${s.activity_min}:${s.travel_min}:${(s.places_shown ?? []).join(',')}`)
+                lines.push(`${r.plan.suggestions.map((s) => `${s.slug}:${s.why}`).join('|')}#${shown.join('|')}`)
+              }
+    }
+    expect(nearby).toBeGreaterThan(100)
+    const hash = createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)
+    expect(hash, `places changed: bump BESTIE_ENGINE_VERSION and add its places fingerprint`).toBe(PLACES_FINGERPRINTS[BESTIE_ENGINE_VERSION])
   })
 })
 
