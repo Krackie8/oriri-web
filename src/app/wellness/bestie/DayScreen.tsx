@@ -826,6 +826,7 @@ function PlanRow({
             {item.placeScope != null && (item.travelMin ?? 0) > 0 && <span>{travelLine(item.travelMin ?? 0)}</span>}
           </p>
           {item.placeScope != null && <PlacesNearYou item={item} onTap={onPlaceTap} />}
+          {item.placeScope == null && item.venueNote && <p className="mt-1.5 text-[14px] text-wb-taupe">{item.venueNote}</p>}
           {ready && <p className="mt-1.5 text-[14px] text-wb-taupe">{ready}</p>}
           {item.timing && (
             <p className="mt-1.5 flex items-start gap-1 text-[14px] text-wb-soft">

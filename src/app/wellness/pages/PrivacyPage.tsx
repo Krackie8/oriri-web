@@ -92,6 +92,14 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     ),
   },
   {
+    title: 'Where places come from',
+    body: (
+      <p>
+        Venue data: Overture Maps Foundation
+      </p>
+    ),
+  },
+  {
     title: 'How long',
     body: <p>We keep earlier free-day and waitlist sign-ups for up to 12 months, then delete them, unless you Join.</p>,
   },

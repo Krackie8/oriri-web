@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OPTION_KEYS, buildPlan, presentOption, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
+import { OPTION_KEYS, VISITOR_VENUE_NOTE, buildPlan, presentOption, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
 
 // A fixed date keeps Dubai heat and sunset timing deterministic (January: not a hot month).
 const WINTER = new Date('2026-01-15T09:00:00+04:00')
@@ -154,5 +154,35 @@ describe('presentOption', () => {
   it('gives the quick Tea for Two item the episode links of Tea for Two', () => {
     expect(presentOption('teafortwoclip', 'Dubai Marina')).toEqual(presentOption('teafortwo', 'Dubai Marina'))
     expect(presentOption('teafortwoclip', 'Dubai Marina')?.links.length).toBeGreaterThan(0)
+  })
+})
+
+/** Every distinct name the retired hard-coded venues.ts list carried (53 entries, 38 distinct). */
+const RETIRED_VENUE_NAMES = ['Amara Spa', 'Baker & Spice', 'Bodytree Studio', 'Book Munch Café', 'Bounty Beets', 'Brunch & Cake', 'Comptoir 102', 'DRVN', 'DRYP', 'Dubai Ladies Club', 'Dubai Marina Walk', 'Dubai Water Canal walk', 'Exhale', 'F45 Training', 'Hamdan Sports Complex', 'Jones the Grocer', 'Kcal', 'Kinokuniya', 'Kite Beach', 'Magrudy’s', 'Mushrif Park', 'N.Bar', 'Palm West Beach boardwalk', 'Paus', 'Real Pilates', 'Safa Park', 'Samadhi Wellness', 'Saray Spa', 'SensAsia Urban Spa', 'Seva Experience', 'Seva Table', 'Talise Spa', 'Tips & Toes', 'Tom & Serg', 'Vybe', 'Wild & The Moon', 'Zabeel Park', 'Zen Yoga']
+
+describe('visitor plans', () => {
+  it('name no venue and never say Ren', () => {
+    const areas = ['Downtown Dubai', 'Dubai Marina', 'Jumeirah', 'Somewhere else']
+    let placeCards = 0
+    for (const area of areas)
+      for (const energy of ENERGIES)
+        for (const minutes of DURATIONS)
+          for (const budget of [0, 100, 500])
+            for (const x of plan({ area, energy, minutes, budget }).items) {
+              for (const name of RETIRED_VENUE_NAMES) expect(x.venue).not.toContain(name)
+              expect(x.reason).not.toMatch(/\bRen\b/)
+              expect(x.venue).not.toMatch(/\bRen\b/)
+              if (x.venueNote) {
+                placeCards++
+                expect(x.venueNote).toBe(VISITOR_VENUE_NOTE)
+              }
+            }
+    expect(placeCards).toBeGreaterThan(0)
+  })
+  it('shows the generic place for her area and the join line', () => {
+    const p = plan({ area: 'Dubai Marina', budget: 500, minutes: 240 })
+    const reformer = presentOption('reformer', 'Dubai Marina')
+    expect(reformer?.venue).toBe('Reformer studio near Dubai Marina')
+    expect(p.items.some((x) => x.venueNote === 'Join to see places near you')).toBe(true)
   })
 })

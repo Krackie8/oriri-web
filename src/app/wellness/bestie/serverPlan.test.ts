@@ -102,9 +102,9 @@ describe('fromServerPlan, day to day', () => {
     for (const s of week) expect(s).toHaveLength(3)
     expect(journalOn('2026-12-21')).toEqual(week[0])
   })
-  it('varies between equally good places', () => {
+  it('names no venue: a place activity reads the same generic place every day', () => {
     const walks = Array.from({ length: 14 }, (_, n) =>
       fromServerPlan({ ...plan, date: `2026-12-${10 + n}`, suggestions: [{ ...plan.suggestions[3], slug: 'walk' }] }).items[0].venue)
-    expect(new Set(walks).size).toBeGreaterThan(1)
+    expect(new Set(walks).size).toBe(1)
   })
 })

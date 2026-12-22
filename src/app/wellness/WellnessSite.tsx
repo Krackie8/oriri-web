@@ -9,6 +9,7 @@ import DayScreen from './bestie/DayScreen';
 import JoinScreen from './join/JoinScreen';
 import AboutPage from './pages/AboutPage';
 import PrivacyPage from './pages/PrivacyPage';
+import HowBestiePicksPlacesPage from './pages/HowBestiePicksPlacesPage';
 import ShopPage from './pages/ShopPage';
 import PodcastPage from './pages/PodcastPage';
 import BestiePage from './pages/BestiePage';
@@ -147,6 +148,7 @@ export default function WellnessSite() {
           <Route path="/podcast" element={<PodcastPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/privacy" element={<PrivacyPage onCookieSettings={() => setCookieSettingsOpen(true)} />} />
+          <Route path="/how-bestie-picks-places" element={<HowBestiePicksPlacesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
