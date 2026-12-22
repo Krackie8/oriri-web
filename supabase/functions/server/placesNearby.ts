@@ -74,6 +74,23 @@ export function localise(catalogue: CatalogueItem[], offers: PlaceOffer[], area:
 
 export interface ShortlistEntry { placeId: string; km: number; travelMin: number; costAed: number; activityMin: number }
 
+/** Every fresh venue near her for one item, nearest first (ties by name), with its own minutes and travel there and back. */
+export function venuesNear(itemId: string, catalogueMin: number, offers: PlaceOffer[], area: string, today: string): ShortlistEntry[] {
+  return nearbyFor(itemId, offers, area, today).map(({ offer, km }) => ({
+    placeId: offer.placeId, km: Math.round(km * 10) / 10, travelMin: 2 * travelMin(km), costAed: offer.priceMaxAed,
+    activityMin: offer.durationMin ?? catalogueMin,
+  }))
+}
+
+const fitsIn = (v: ShortlistEntry, money: number, minutes: number) => v.costAed <= money && v.activityMin + v.travelMin <= minutes
+
+/** The cheapest of `venues` (nearest first) within `money` and `minutes` (activity + travel); ties go to the nearer, then the name. */
+export function cheapestFitting(venues: ShortlistEntry[], money: number, minutes: number): ShortlistEntry | null {
+  let best: ShortlistEntry | null = null
+  for (const v of venues) if (fitsIn(v, money, minutes) && (!best || v.costAed < best.costAed)) best = v
+  return best
+}
+
 /** Up to 3 eligible venues within `money` and `minutes` (activity + travel both ways), nearest first, ties by name. */
 export function shortlistFor(
   itemId: string,
@@ -84,15 +101,7 @@ export function shortlistFor(
   money: number,
   minutes: number,
 ): ShortlistEntry[] {
-  const out: ShortlistEntry[] = []
-  for (const { offer, km } of nearbyFor(itemId, offers, area, today)) {
-    const activityMin = offer.durationMin ?? catalogueMin
-    const travel = 2 * travelMin(km)
-    if (offer.priceMaxAed > money || activityMin + travel > minutes) continue
-    out.push({ placeId: offer.placeId, km: Math.round(km * 10) / 10, travelMin: travel, costAed: offer.priceMaxAed, activityMin })
-    if (out.length === SHORTLIST_MAX) break
-  }
-  return out
+  return venuesNear(itemId, catalogueMin, offers, area, today).filter((v) => fitsIn(v, money, minutes)).slice(0, SHORTLIST_MAX)
 }
 
 export function mapsUrl(p: { name: string; googlePlaceId: string | null; lat: number; lng: number }): string {

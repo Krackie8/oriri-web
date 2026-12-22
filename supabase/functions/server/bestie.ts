@@ -31,7 +31,7 @@
 import { HOME_AREAS } from './join.ts'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
-import { localise, mapsUrl, shortlistFor, type Localised, type PlaceOffer } from './placesNearby.ts'
+import { cheapestFitting, localise, mapsUrl, shortlistFor, venuesNear, type Localised, type PlaceOffer, type ShortlistEntry } from './placesNearby.ts'
 import { centreOf, distanceKm } from './areas.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
@@ -610,12 +610,21 @@ interface Ctx {
   resting: Map<string, string>
   /** How often she has seen each item lately. */
   seen: Map<string, number>
-  /** Travel there and back to the venue an item was fitted with (0 when it needs none, or no venue is near her). */
-  travel: (i: CatalogueItem) => number
+  /**
+   * What an item would take from `money` and `minutes`, or null when it does not fit. A place activity with venues
+   * near her fits when any of them does, at the cheapest that does (ties: nearest, then name); anything else at its
+   * own numbers. Ranking still reads the item's `costAed` and `durationMin`.
+   */
+  fitIn: (i: CatalogueItem, money: number, minutes: number) => Charge | null
+  /** What each pick was charged when it was taken: what the plan holds for it until its shortlist is cut. */
+  charged: Map<string, Charge>
 }
 
-/** The time an item takes from her day: its own minutes plus travel there and back. Ranking still reads `durationMin`. */
-const timeOf = (i: CatalogueItem, ctx: Ctx) => i.durationMin + ctx.travel(i)
+/** An item's cost, its own minutes and travel there and back, as the plan holds them. */
+interface Charge { cost: number; minutes: number; travel: number }
+const timeOfCharge = (c: Charge) => c.minutes + c.travel
+/** The pick's charge, or for an item never charged (the plan's last-resort light version) its own numbers. */
+const chargeOf = (i: CatalogueItem, ctx: Ctx): Charge => ctx.charged.get(i.id) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
 
 async function context(store: BestieStore, memberId: string, input: Input, today: string) {
   const [full, history, ever, consent, offers] = await Promise.all([
@@ -626,6 +635,9 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   // What is picked from is fitted with real numbers: a place activity costs and lasts what its cheapest venue near her does.
   const local = localise(full.filter((i) => i.slug !== FIRST_BREATH_SLUG), offers, input.area, today)
   const catalogue = [...local.values()].map((l) => l.item)
+  // Every fresh venue near her, for each place activity that has some.
+  const venues = new Map<string, ShortlistEntry[]>()
+  for (const i of full) if (local.get(i.id)?.scope === 'nearby') venues.set(i.id, venuesNear(i.id, i.durationMin, offers, input.area, today))
   const yesterday = addDays(today, -1)
   // What Bestie may learn from: nothing without her yes, and only from the day she gave it (DEC-019).
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
@@ -645,7 +657,15 @@ async function context(store: BestieStore, memberId: string, input: Input, today
     out,
     resting: restOf(history, today),
     seen: seenOf(history, today),
-    travel: (i) => local.get(i.id)?.travelMin ?? 0,
+    fitIn: (i, money, minutes) => {
+      const near = venues.get(i.id)
+      if (near) {
+        const v = cheapestFitting(near, money, minutes)
+        return v ? { cost: v.costAed, minutes: v.activityMin, travel: v.travelMin } : null
+      }
+      return i.durationMin <= minutes && i.costAed <= money ? { cost: i.costAed, minutes: i.durationMin, travel: 0 } : null
+    },
+    charged: new Map(),
   }
   return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx, local, offers }
 }
@@ -712,13 +732,15 @@ function fill(catalogue: CatalogueItem[], ctx: Ctx, allowed: (i: CatalogueItem) 
   const open: Open = { filled: new Set(), time: ctx.input.minutes, money: ctx.input.budgetAed }
   const picked: CatalogueItem[] = []
   const order: Pillar[] = ctx.input.goal === 'connect' ? ['meet_up', 'move', 'meal', 'mindset'] : PILLARS
-  const fits = (i: CatalogueItem) => i.pillars.every((q) => !open.filled.has(q)) && timeOf(i, ctx) <= open.time && i.costAed <= open.money
+  const fits = (i: CatalogueItem) => i.pillars.every((q) => !open.filled.has(q)) && ctx.fitIn(i, open.money, open.time) !== null
   const take = (pick: CatalogueItem) => {
+    const charge = ctx.fitIn(pick, open.money, open.time)!
     onPick?.(pick, open)
     picked.push(pick)
+    ctx.charged.set(pick.id, charge)
     pick.pillars.forEach((q) => open.filled.add(q))
-    open.time -= timeOf(pick, ctx)
-    open.money -= pick.costAed
+    open.time -= timeOfCharge(charge)
+    open.money -= charge.cost
   }
   const rested = (p: Pillar, from: (i: CatalogueItem) => boolean) =>
     catalogue.filter((i) => !ctx.resting.has(i.id) && i.pillars.includes(p) && from(i) && fits(i)).sort(by)[0]
@@ -758,7 +780,7 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   const picked = fill(catalogue, ctx, (i) => fuller(i) || suitingLight(i), beats, (pick, open) => {
     // "Short on time" only when a fuller pick she would have got fitted her budget but not her time.
     if (pick.light && catalogue.some((i) => fuller(i) && i.pillars.includes(pick.pillars[0]) && i.pillars.every((q) => !open.filled.has(q))
-      && i.costAed <= open.money && timeOf(i, ctx) > open.time && beats(i, pick) < 0)) shortOnTime.add(pick.id)
+      && ctx.fitIn(i, open.money, Infinity) !== null && ctx.fitIn(i, open.money, open.time) === null && beats(i, pick) < 0)) shortOnTime.add(pick.id)
   }, quickItem)
   if (!picked.length) {
     const quickest = catalogue
@@ -822,16 +844,20 @@ function newForYou(catalogue: CatalogueItem[], items: CatalogueItem[], ctx: Ctx,
     const i = full(p)
     if (i && !ever.has(i.id)) return { items, fresh: i.id }
   }
-  const slackMin = ctx.input.minutes - items.reduce((t, i) => t + timeOf(i, ctx), 0)
-  const slackAed = ctx.input.budgetAed - items.reduce((t, i) => t + i.costAed, 0)
+  const slackMin = ctx.input.minutes - items.reduce((t, i) => t + timeOfCharge(chargeOf(i, ctx)), 0)
+  const slackAed = ctx.input.budgetAed - items.reduce((t, i) => t + chargeOf(i, ctx).cost, 0)
   for (const p of order) {
     const old = full(p)
     if (!old) continue
+    const room = { money: chargeOf(old, ctx).cost + slackAed, minutes: timeOfCharge(chargeOf(old, ctx)) + slackMin }
     const swapIn = catalogue
       .filter((i) => !i.light && !ever.has(i.id) && !ctx.banned.has(i.id) && !items.includes(i) && samePillars(i, old) && offered(i, ctx.input)
-        && timeOf(i, ctx) <= timeOf(old, ctx) + slackMin && i.costAed <= old.costAed + slackAed)
+        && ctx.fitIn(i, room.money, room.minutes) !== null)
       .sort(better(ctx))[0]
-    if (swapIn) return { items: items.map((i) => (i === old ? swapIn : i)), fresh: swapIn.id }
+    if (swapIn) {
+      ctx.charged.set(swapIn.id, ctx.fitIn(swapIn, room.money, room.minutes)!)
+      return { items: items.map((i) => (i === old ? swapIn : i)), fresh: swapIn.id }
+    }
   }
   return { items, fresh: null }
 }
@@ -886,19 +912,19 @@ function plannedOf(s: SuggestionRow, byId: Map<string, CatalogueItem>): { cost: 
 /**
  * The venues each place item shows, and the numbers it is planned with. Place items are walked in Pillar order; each
  * gets what is left of her budget and time after every other item (the ones already cut at their anchor's numbers,
- * the rest at their fitted ones) and `fixed`, the rest of a plan she is swapping in. The nearest venue that fits is the
- * anchor. Because an item was fitted with its cheapest venue, one always fits; if none somehow does, it is planned as
- * if no venue were near her.
+ * the rest at what they were charged when picked) and `fixed`, the rest of a plan she is swapping in. The nearest
+ * venue that fits is the anchor. Because each item was charged at a venue that fitted, one always fits; if none
+ * somehow does, it is planned as if no venue were near her.
  */
 function cutShortlists(
   items: CatalogueItem[], input: Input, today: string, local: Map<string, Localised>, offers: PlaceOffer[],
-  byId: Map<string, CatalogueItem>, fixed: { cost: number; time: number }[] = [],
+  byId: Map<string, CatalogueItem>, charge: (i: CatalogueItem) => Charge, fixed: { cost: number; time: number }[] = [],
 ): Map<string, Snapshot> {
   const snaps = new Map<string, Snapshot>()
-  const costOf = (i: CatalogueItem) => { const sn = snaps.get(i.id); return sn?.cost_aed != null ? sn.cost_aed : i.costAed }
+  const costOf = (i: CatalogueItem) => { const sn = snaps.get(i.id); return sn?.cost_aed != null ? sn.cost_aed : charge(i).cost }
   const timeIn = (i: CatalogueItem) => {
     const sn = snaps.get(i.id)
-    return sn?.activity_min != null ? sn.activity_min + (sn.travel_min ?? 0) : i.durationMin + (local.get(i.id)?.travelMin ?? 0)
+    return sn?.activity_min != null ? sn.activity_min + (sn.travel_min ?? 0) : timeOfCharge(charge(i))
   }
   const none = (i: CatalogueItem): Snapshot => ({ cost_aed: i.costAed, activity_min: i.durationMin, travel_min: 0, place_scope: 'none', places_shown: [] })
   const walk = [...items].sort((a, b) => PILLARS.indexOf(a.pillars[0]) - PILLARS.indexOf(b.pillars[0]))
@@ -967,7 +993,9 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
         light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
         readyAt: gateOpensAt(s.created_at, minutes).toISOString(),
         done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
-        places, placeScope, travelMin: s.travel_min ?? 0, searchUrl: placeScope === 'none' ? searchUrlFor(i.title, c.area) : null,
+        // With no checked venue near her, or every one shown since closed, the card still has something to tap.
+        places, placeScope, travelMin: s.travel_min ?? 0,
+        searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i.title, c.area) : null,
       }
     }),
     ring,
@@ -991,7 +1019,7 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
   const lean = leaningPillar(learnFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar])
   const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean)
   const byId = new Map(full.map((i) => [i.id, i]))
-  const snaps = cutShortlists(items, input, today, local, offers, byId)
+  const snaps = cutShortlists(items, input, today, local, offers, byId, (i) => chargeOf(i, ctx))
   const stored = await store.recordPlan({
     memberId: member.id,
     planDate: today,
@@ -1046,11 +1074,13 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const others: { cost: number; time: number }[] = o.stored.suggestions
     .filter((s: SuggestionRow) => s.id !== o.target.id && IN_PLAN.includes(s.outcome) && byId.has(s.catalogue_item_id))
     .map((s: SuggestionRow) => plannedOf(s, byId))
-  if (!old) return { options: [] as CatalogueItem[], input, byId, quick, local, offers, others }
   const timeLeft = input.minutes - others.reduce((t, x) => t + x.time, 0)
   const moneyLeft = input.budgetAed - others.reduce((t, x) => t + x.cost, 0)
+  // What each option would take from what is left: it is shown, and its shortlist cut, at these numbers.
+  const charge = (i: CatalogueItem): Charge => ctx.fitIn(i, moneyLeft, timeLeft) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
+  if (!old) return { options: [] as CatalogueItem[], input, byId, quick, local, offers, others, charge }
   const shownToday = new Set(history.filter((r) => r.plan_date === o.today).map((r) => r.catalogue_item_id))
-  const fits = (i: CatalogueItem) => !shownToday.has(i.id) && timeOf(i, ctx) <= timeLeft && i.costAed <= moneyLeft
+  const fits = (i: CatalogueItem) => !shownToday.has(i.id) && ctx.fitIn(i, moneyLeft, timeLeft) !== null
   const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
   const all = [
     ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i)).sort(better(ctx)),
@@ -1061,19 +1091,19 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const from = rested.length ? rested : all
   const withLight = from.filter((i) => i === light)
   const fuller = from.filter((i) => i !== light).slice(0, 3 - withLight.length)
-  return { options: [...fuller, ...withLight], input, byId, quick, local, offers, others }
+  return { options: [...fuller, ...withLight], input, byId, quick, local, offers, others, charge }
 }
 
 /** Up to three things she could do instead. Looking records nothing. */
 export async function swapOptions(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<SwapOptionsOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, quick } = await alternatives(store, o)
+  const { options, input, quick, charge } = await alternatives(store, o)
   const today = dubaiDate(now)
   return {
     outcome: 'options',
     options: options.map((i) => ({
-      catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: i.durationMin, costAed: i.costAed,
+      catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: charge(i).minutes, costAed: charge(i).cost,
       light: i.light, outdoor: i.outdoor, why: why(i, input, today, false, false, quick),
     })),
   }
@@ -1083,11 +1113,11 @@ export async function swapOptions(store: BestieStore, user: { id: string }, sugg
 export async function swapSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, catalogueItemId: string, now: Date): Promise<ChangeOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, byId, quick, local, offers, others } = await alternatives(store, o)
+  const { options, input, byId, quick, local, offers, others, charge } = await alternatives(store, o)
   const pick = options.find((i) => i.id === catalogueItemId)
   if (!pick) return { outcome: 'notOffered' }
   const today = dubaiDate(now)
-  const snap = cutShortlists([pick], input, today, local, offers, byId, others).get(pick.id) ?? NO_PLACE
+  const snap = cutShortlists([pick], input, today, local, offers, byId, charge, others).get(pick.id) ?? NO_PLACE
   const row = (i: CatalogueItem): NewSuggestion => ({
     catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: false,
     reason: why(i, input, today, false, false, quick), engine_version: BESTIE_ENGINE_VERSION,

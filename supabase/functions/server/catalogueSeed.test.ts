@@ -108,7 +108,7 @@ const FINGERPRINTS: Record<string, string> = {
 
 /** The same grid with venues near Deira and Dubai Marina: what places change, and the shortlists cut. */
 const PLACES_FINGERPRINTS: Record<string, string> = {
-  'bestie-10': 'd6e39c2ece7dc1c5',
+  'bestie-10': 'ef2dd5d5a02c075a', // a place item fits at the cheapest venue that fits (review fix, before release)
 }
 
 /**

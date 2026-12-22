@@ -419,6 +419,31 @@ describe('bestie-10: places near her', () => {
     expect(await store.minutesSince('m1', dayStart)).toBe(45)
   })
 
+  it('a place activity fits when any venue near her fits, charged at the cheapest that does', async () => {
+    // Reviewer's case: A is cheaper but 60 + 20 travel = 80 minutes; B costs 180 and 45 + 20 = 65 fits her 70.
+    const ab = [offer('A', 'reformer', 'Venue A', 0.009, 150, 60), offer('B', 'reformer', 'Venue B', 0.0095, 180, 45)]
+    // Only reformer and the light versions for Move, so nothing else takes the Pillar.
+    const catalogue = smallCatalogue().filter((i) => !i.pillars.includes('move') || i.light || i.slug === 'reformer')
+    const cards = new Map<string, PlaceCard>(ab.map((o) => [o.placeId, { name: o.name, area: o.area, lat: o.lat, lng: o.lng, googlePlaceId: o.googlePlaceId }]))
+    const store = createMemoryBestieStore({ catalogue, members: [{ id: 'm1', home_area: 'Dubai Marina' }], offers: ab, placeCards: cards })
+    const p = await plan(store, { energy: 'steady', minutes: 70, budgetAed: 200, goal: 'glow' })
+    const s = reformerOf(p)!
+    expect(s).toBeTruthy()
+    expect([s.costAed, s.minutes, s.travelMin]).toEqual([180, 45, 20])
+    expect(s.places.map((x) => x.name)).toEqual(['Venue B'])
+    expect(totalCost(p)).toBeLessThanOrEqual(200)
+    expect(p.suggestions.reduce((t, x) => t + x.minutes + x.travelMin, 0)).toBeLessThanOrEqual(70)
+  })
+
+  it('every venue shown has closed since: the card falls back to the search link', async () => {
+    const { store, cards } = placesStore(REFORMER)
+    expect(reformerOf(await plan(store, GLOW))!.searchUrl).toBeNull()
+    cards.clear()
+    const later = reformerOf((await todayPlan(store, MEMBER, new Date(NOV.getTime() + 600_000)))!)!
+    expect([later.places, later.placeScope]).toEqual([[], 'nearby'])
+    expect(later.searchUrl).toContain('Reformer%20Pilates%20near%20Dubai%20Marina')
+  })
+
   it('a venue closed after planning drops from the card, the snapshot stays', async () => {
     const { store, cards } = placesStore(REFORMER)
     const s = reformerOf(await plan(store, GLOW))!

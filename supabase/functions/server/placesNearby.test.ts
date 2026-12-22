@@ -1,6 +1,6 @@
 /** The pure places module: localise the catalogue for her area, cut a shortlist, build a maps link. */
 import { describe, expect, it } from 'vitest'
-import { localise, shortlistFor, mapsUrl, type PlaceOffer } from './placesNearby'
+import { cheapestFitting, localise, shortlistFor, mapsUrl, venuesNear, type PlaceOffer } from './placesNearby'
 import type { CatalogueItem } from './bestie'
 
 const TODAY = '2026-12-22'
@@ -82,6 +82,29 @@ describe('shortlistFor', () => {
     ]
     expect(shortlistFor('i1', 60, offers, 'Dubai Marina', TODAY, 300, 300)).toEqual([])
     expect(shortlistFor('i1', 60, [offer({ km: 1 })], 'Somewhere else', TODAY, 300, 300)).toEqual([])
+  })
+})
+
+describe('venuesNear and cheapestFitting', () => {
+  // The reviewer's case: A is cheaper but too long for 70 minutes; B costs more and fits.
+  const offers = [
+    offer({ placeId: 'A', name: 'A', km: 1, priceMaxAed: 150, durationMin: 60 }),
+    offer({ placeId: 'B', name: 'B', km: 1.05, priceMaxAed: 180, durationMin: 45 }),
+    offer({ placeId: 'C', name: 'C', km: 2, priceMaxAed: 180, durationMin: 45 }),
+    offer({ placeId: 'old', km: 0.5, priceMaxAed: 10, priceCheckedAt: daysAgo(61) }),
+  ]
+  const near = venuesNear('i1', 50, offers, 'Dubai Marina', TODAY)
+
+  it('venuesNear lists every fresh nearby venue, nearest first, with its own minutes and travel there and back', () => {
+    expect(near.map((v) => [v.placeId, v.costAed, v.activityMin, v.travelMin])).toEqual([['A', 150, 60, 20], ['B', 180, 45, 20], ['C', 180, 45, 20]])
+    expect(venuesNear('i1', 50, offers, 'Somewhere else', TODAY)).toEqual([])
+  })
+
+  it('cheapestFitting takes the cheapest venue that fits money and minutes, ties by distance', () => {
+    expect(cheapestFitting(near, 500, 500)?.placeId).toBe('A')
+    expect(cheapestFitting(near, 500, 70)?.placeId).toBe('B') // A needs 80 minutes; B and C tie on price, B is nearer
+    expect(cheapestFitting(near, 170, 70)).toBeNull()
+    expect(cheapestFitting([], 500, 500)).toBeNull()
   })
 })
 
