@@ -116,7 +116,7 @@ Only when she ticks a place activity as done, the same moment shows one optional
 ### 7. Logging (from day one)
 
 - On each Suggestion: `places_shown` (ordered), anchor cost, activity minutes, travel minutes, and `place_scope`: `nearby` or `none`.
-- Taps on a venue row and on "Search near you": recorded server-side (one small endpoint), not only in consent-gated analytics, as `(suggestion_id, place_id or null, tapped_at)`.
+- **Taps are the main signal** (Khairul, 2026-12-22): a tap on a venue is read as her intent to go there. Taps on a venue row and on "Search near you": recorded server-side (one small endpoint), not only in consent-gated analytics, as `(suggestion_id, place_id or null, tapped_at)`.
 - An Admin read-only **demand view**: per activity and area, per week, suggestions shown, venue taps, "Where did you go?" answers. Any cell with fewer than 5 distinct Members shows "fewer than 5". Never exported per Member.
 
 ### 8. The rules for future ads (written now, built later)
