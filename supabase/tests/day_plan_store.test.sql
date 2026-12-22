@@ -45,17 +45,21 @@ begin
   insert into bestie.day_plans (member_id, check_in_id, plan_date, created_at)
   values ('00000000-0000-0000-0000-0000000000a1', ci, '2026-11-16', at) returning id into dp;
   insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
-                                  outcome, engine_version, replaces_id, created_at)
+                                  outcome, engine_version, replaces_id, created_at,
+                                  cost_aed, activity_min, travel_min, place_scope, places_shown)
   select member_id, day_plan_id, check_in_id, catalogue_item_id, pillar::bestie.pillar, is_light, is_new_for_you, reason,
-         outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at
+         outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at,
+         cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}')
   from jsonb_to_recordset((
     -- the JSON array the store sends, one object per Suggestion
     select jsonb_agg(jsonb_build_object('member_id', '00000000-0000-0000-0000-0000000000a1', 'day_plan_id', dp, 'check_in_id', ci,
       'catalogue_item_id', c.id, 'pillar', c.pillars[1], 'is_light', c.is_light, 'is_new_for_you', c.slug = slugs[1], 'reason', 'because',
-      'outcome', 'shown', 'engine_version', 'bestie-1', 'replaces_id', null, 'created_at', at))
+      'outcome', 'shown', 'engine_version', 'bestie-1', 'replaces_id', null, 'created_at', at,
+      'cost_aed', null, 'activity_min', null, 'travel_min', null, 'place_scope', null, 'places_shown', '[]'::jsonb))
     from bestie.catalogue_items c where c.slug = any(slugs)))
     as s(member_id uuid, day_plan_id uuid, check_in_id uuid, catalogue_item_id uuid, pillar text, is_light boolean, is_new_for_you boolean,
-         reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz);
+         reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz,
+         cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[]);
   return dp;
 end $$;
 
@@ -105,16 +109,20 @@ begin
   returning id, check_in_id into o;
   if o.id is null then return null; end if;
   insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
-                                  outcome, engine_version, replaces_id, created_at)
+                                  outcome, engine_version, replaces_id, created_at,
+                                  cost_aed, activity_min, travel_min, place_scope, places_shown)
   select member_id, day_plan_id, check_in_id, catalogue_item_id, pillar::bestie.pillar, is_light, is_new_for_you, reason,
-         outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at
+         outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at,
+         cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}')
   from jsonb_to_recordset((
     select jsonb_agg(jsonb_build_object('member_id', m, 'day_plan_id', (select id from p2keep), 'check_in_id', o.check_in_id,
       'catalogue_item_id', c.id, 'pillar', c.pillars[1], 'is_light', c.is_light, 'is_new_for_you', false, 'reason', 'swapped in',
-      'outcome', case when c.slug = pick then 'shown' else 'not_picked' end, 'engine_version', 'bestie-2', 'replaces_id', o.id, 'created_at', at))
+      'outcome', case when c.slug = pick then 'shown' else 'not_picked' end, 'engine_version', 'bestie-2', 'replaces_id', o.id, 'created_at', at,
+      'cost_aed', null, 'activity_min', null, 'travel_min', null, 'place_scope', null, 'places_shown', '[]'::jsonb))
     from bestie.catalogue_items c where c.slug = pick or c.slug = any(passed)))
     as s(member_id uuid, day_plan_id uuid, check_in_id uuid, catalogue_item_id uuid, pillar text, is_light boolean, is_new_for_you boolean,
-         reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz);
+         reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz,
+         cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[]);
   return o.id;
 end $$;
 
