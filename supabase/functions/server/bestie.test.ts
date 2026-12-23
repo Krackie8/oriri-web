@@ -473,13 +473,15 @@ describe('bestie-10: places near her', () => {
     if (o.outcome !== 'options') throw new Error(o.outcome)
     const sauna = o.options.find((x) => x.slug === 'sauna')!
     expect(sauna).toBeTruthy()
-    expect([sauna.minutes, sauna.costAed]).toEqual([45, 140]) // fitted with the cheapest venue near her: Steam Room, the catalogue's minutes
+    // The option shows what the card will show once she picks it: the nearest venue that fits (Heat House).
+    expect([sauna.minutes, sauna.costAed]).toEqual([40, 150])
     const r = await swapSuggestion(store, MEMBER, s.id, sauna.catalogueItemId, NOV)
     if (r.outcome !== 'planned') throw new Error(r.outcome)
     const y = r.plan.suggestions.find((x) => x.slug === 'sauna')!
     expect(y.placeScope).toBe('nearby')
     expect(y.places.map((x) => x.name)).toEqual(['Heat House', 'Steam Room'])
     expect([y.costAed, y.minutes, y.travelMin]).toEqual([150, 40, 20]) // the nearest that fits is the anchor
+    expect([y.minutes, y.costAed]).toEqual([sauna.minutes, sauna.costAed]) // the same numbers she saw in the list
     const row = store.suggestions.find((x) => x.id === y.id)!
     expect([row.cost_aed, row.activity_min, row.travel_min, row.place_scope, row.places_shown]).toEqual([150, 40, 20, 'nearby', ['s1', 's2']])
     // The ones she passed on were never shown, so they carry no shortlist.

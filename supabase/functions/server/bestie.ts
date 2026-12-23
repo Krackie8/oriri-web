@@ -1065,13 +1065,13 @@ export async function todayPlan(store: BestieStore, user: { id: string }, now: D
 }
 
 /* ── Swap and skip ──────────────────────────────────────────────────────── */
-type Open =
+type OpenSuggestion =
   | { outcome: 'notJoined' }
   | { outcome: 'notFound' }
   | { outcome: 'open'; memberId: string; stored: StoredPlan; target: SuggestionRow; today: string }
 
 /** Her Suggestion in today's active plan, still open to swap or skip. */
-async function openSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<Open> {
+async function openSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<OpenSuggestion> {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const today = dubaiDate(now)
@@ -1081,8 +1081,9 @@ async function openSuggestion(store: BestieStore, user: { id: string }, suggesti
   return { outcome: 'open', memberId: member.id, stored, target, today }
 }
 
-async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'open' }>) {
+async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { outcome: 'open' }>) {
   const input = inputOf(o.stored.checkIn)
+  const today = o.today
   const { catalogue, full, history, ctx, local, offers } = await context(store, o.memberId, input, o.today)
   const byId = new Map(full.map((i) => [i.id, i]))
   const old = byId.get(o.target.catalogue_item_id)
@@ -1095,7 +1096,9 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const moneyLeft = input.budgetAed - others.reduce((t, x) => t + x.cost, 0)
   // What each option would take from what is left: it is shown, and its shortlist cut, at these numbers.
   const charge = (i: CatalogueItem): Charge => ctx.fitIn(i, moneyLeft, timeLeft) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
-  if (!old) return { options: [] as CatalogueItem[], input, byId, quick, local, offers, others, charge }
+  // What an option is planned with if she picks it: the same cut the swap makes, so the list and the card agree.
+  const snapOf = (i: CatalogueItem): Snapshot => cutShortlists([i], input, today, local, offers, byId, charge, others).get(i.id) ?? NO_PLACE
+  if (!old) return { options: [] as CatalogueItem[], input, byId, quick, snapOf, charge }
   const shownToday = new Set(history.filter((r) => r.plan_date === o.today).map((r) => r.catalogue_item_id))
   const fits = (i: CatalogueItem) => !shownToday.has(i.id) && ctx.fitIn(i, moneyLeft, timeLeft) !== null
   const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
@@ -1108,21 +1111,27 @@ async function alternatives(store: BestieStore, o: Extract<Open, { outcome: 'ope
   const from = rested.length ? rested : all
   const withLight = from.filter((i) => i === light)
   const fuller = from.filter((i) => i !== light).slice(0, 3 - withLight.length)
-  return { options: [...fuller, ...withLight], input, byId, quick, local, offers, others, charge }
+  return { options: [...fuller, ...withLight], input, byId, quick, snapOf, charge }
 }
 
 /** Up to three things she could do instead. Looking records nothing. */
 export async function swapOptions(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<SwapOptionsOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, quick, charge } = await alternatives(store, o)
+  const { options, input, quick, snapOf, charge } = await alternatives(store, o)
   const today = dubaiDate(now)
   return {
     outcome: 'options',
-    options: options.map((i) => ({
-      catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes: charge(i).minutes, costAed: charge(i).cost,
-      light: i.light, outdoor: i.outdoor, why: why(i, input, today, false, false, quick),
-    })),
+    options: options.map((i) => {
+      // A place activity shows its card's numbers (the nearest venue that fits); anything else, what it takes.
+      const sn = snapOf(i)
+      const c = charge(i)
+      return {
+        catalogueItemId: i.id, slug: i.slug, title: i.title, pillars: i.pillars,
+        minutes: sn.activity_min ?? c.minutes, costAed: sn.cost_aed ?? c.cost,
+        light: i.light, outdoor: i.outdoor, why: why(i, input, today, false, false, quick),
+      }
+    }),
   }
 }
 
@@ -1130,11 +1139,11 @@ export async function swapOptions(store: BestieStore, user: { id: string }, sugg
 export async function swapSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, catalogueItemId: string, now: Date): Promise<ChangeOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, byId, quick, local, offers, others, charge } = await alternatives(store, o)
+  const { options, input, byId, quick, snapOf } = await alternatives(store, o)
   const pick = options.find((i) => i.id === catalogueItemId)
   if (!pick) return { outcome: 'notOffered' }
   const today = dubaiDate(now)
-  const snap = cutShortlists([pick], input, today, local, offers, byId, charge, others).get(pick.id) ?? NO_PLACE
+  const snap = snapOf(pick)
   const row = (i: CatalogueItem): NewSuggestion => ({
     catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: false,
     reason: why(i, input, today, false, false, quick), engine_version: BESTIE_ENGINE_VERSION,
