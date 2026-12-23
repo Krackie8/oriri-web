@@ -8224,7 +8224,8 @@ const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
            cost_aed::float8 as cost_aed, activity_min, travel_min, place_scope, places_shown
     from bestie.suggestions where day_plan_id = ${plan.id} order by pillar, created_at, id`;
   const completions = await tx`
-    select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at, c.reflection
+    select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at, c.reflection,
+           case when c.went_elsewhere then 'elsewhere' else c.went_place_id::text end as went
     from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
     where s.day_plan_id = ${plan.id} and c.undone_at is null`;
   return { plan, checkIn, suggestions, completions } as StoredPlan;

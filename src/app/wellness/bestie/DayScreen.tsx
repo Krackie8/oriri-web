@@ -321,12 +321,12 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       .then(() => functionClient.bestie.placeTap(item.id, placeId))
       .catch(() => null);
   };
-  // "Where did you go?": her answer for this session, saved at once and taken back if it could not be.
+  // "Where did you go?": the answer saved on the server, or the one she just gave here (saved at once, taken back if it could not be).
   const [went, setWent] = useState<WentMap>({});
   const answerWent = async (item: PlanItem, choice: string) => {
     const completionId = item.completionId ?? item.proof?.done?.completionId;
     if (!completionId) return;
-    const before = wentOf(went, completionId);
+    const before = wentOf(went, completionId, item.proof?.done?.went ?? null);
     const next = nextWent(before, choice);
     setWent((w) => ({ ...w, [completionId]: next }));
     const arg = next === null ? null : next === 'elsewhere' ? ('elsewhere' as const) : { placeId: next };
@@ -434,7 +434,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
             feelNote={feelNotes[item.id]}
             onFeel={(f) => rate(item, f)}
             onPlaceTap={(placeId) => placeTap(item, placeId)}
-            went={wentOf(went, item.completionId ?? item.proof?.done?.completionId)}
+            went={wentOf(went, item.completionId ?? item.proof?.done?.completionId, item.proof?.done?.went ?? null)}
             onWent={(choice) => answerWent(item, choice)}
             onSwap={item.id === 'rest' ? undefined : isMember ? () => openChoices(item.id) : () => swap(item.id)}
             onSkip={isMember ? () => skip(item.id) : undefined}

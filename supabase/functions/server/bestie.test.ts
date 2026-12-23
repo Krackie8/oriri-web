@@ -576,6 +576,20 @@ describe('taps and "Where did you go?"', () => {
     expect(went()).toEqual([null, false])
   })
 
+  it('her saved answer comes back with the plan, so a reload shows it', async () => {
+    const store = seeded()
+    const sid = await planFor(store, 'm1', 'nearby', [P1, P2])
+    const cid = await tick(store, 'm1', sid)
+    const saved = async () => (await store.activePlan('m1', PLAN_DATE))!.completions.find((c) => c.id === cid)!.went
+    expect(await saved()).toBeNull()
+    await wentTo(store, MEMBER, cid, { placeId: P2 }, NOV)
+    expect(await saved()).toBe(P2)
+    await wentTo(store, MEMBER, cid, { elsewhere: true }, NOV)
+    expect(await saved()).toBe('elsewhere')
+    await wentTo(store, MEMBER, cid, { clear: true }, NOV)
+    expect(await saved()).toBeNull()
+  })
+
   it('anything but exactly one answer is invalid', async () => {
     const store = seeded()
     const cid = await tick(store, 'm1', await planFor(store, 'm1', 'nearby', [P1]))

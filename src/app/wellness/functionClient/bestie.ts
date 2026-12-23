@@ -55,7 +55,7 @@ export interface Suggestion {
   readyAt?: string
   /** Her Completion of it, or null. */
   /** `reflection`: her thought, when she wrote one (DEC-052). A function from before DEC-052 does not send it. */
-  done?: { completionId: string; at: string; reflection?: string | null } | null
+  done?: { completionId: string; at: string; reflection?: string | null; went?: string | null } | null
 }
 
 /** One of up to three things she could swap to: a Catalogue item, not yet a Suggestion. */

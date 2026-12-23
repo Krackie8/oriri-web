@@ -110,7 +110,8 @@ export interface StoredPlan {
   checkIn: CheckInRow
   suggestions: SuggestionRow[]
   /** The live (not undone) Completions of this plan's Suggestions. */
-  completions: { id: string; suggestion_id: string; completed_at: string; reflection: string | null }[]
+  /** `went` is her "Where did you go?" answer: a place id, 'elsewhere', or null. */
+  completions: { id: string; suggestion_id: string; completed_at: string; reflection: string | null; went?: string | null }[]
 }
 
 export interface PlaceCard { name: string; area: string | null; lat: number; lng: number; googlePlaceId: string | null }
@@ -365,7 +366,7 @@ export interface SuggestionView {
   /** When the time gate opens: she can complete it from then on. */
   readyAt: string
   /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
-  done: { completionId: string; at: string; reflection: string | null } | null
+  done: { completionId: string; at: string; reflection: string | null; went: string | null } | null
   /** Up to three approved venues near her Check-in area, nearest first; a venue no longer approved drops out. */
   places: { id: string; name: string; area: string | null; km: number; mapsUrl: string }[]
   /** 'nearby' with venues, 'none' when no checked venue is near her, null when it needs no place. */
@@ -1008,7 +1009,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
         id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
         light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
         readyAt: gateOpensAt(s.created_at, minutes).toISOString(),
-        done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null } : null,
+        done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null, went: doneBy.get(s.id)!.went ?? null } : null,
         // With no checked venue near her, or every one shown since closed, the card still has something to tap.
         places, placeScope, travelMin: s.travel_min ?? 0,
         searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i.title, c.area) : null,
@@ -1684,7 +1685,8 @@ export function createMemoryBestieStore(opts: {
     suggestions: suggestions.filter((s) => s.day_plan_id === plan.id),
     completions: completions
       .filter((c) => !c.undone_at && suggestions.some((s) => s.id === c.suggestion_id && s.day_plan_id === plan.id))
-      .map((c) => ({ id: c.id, suggestion_id: c.suggestion_id, completed_at: c.completed_at, reflection: c.reflection })),
+      .map((c) => ({ id: c.id, suggestion_id: c.suggestion_id, completed_at: c.completed_at, reflection: c.reflection,
+        went: c.went_elsewhere ? 'elsewhere' : (c.went_place_id ?? null) })),
   })
   const store: BestieStore & {
     checkIns: typeof checkIns; plans: typeof plans; suggestions: typeof suggestions; completions: typeof completions

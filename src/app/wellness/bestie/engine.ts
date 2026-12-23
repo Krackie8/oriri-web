@@ -68,7 +68,7 @@ export interface PlanItem {
   /** Her Completion's id once ticked; "Where did you go?" is saved against it. */
   completionId?: string;
   /** A Member's Suggestion from Bestie (#72): when she can tick it, whether it needs a Reflection, her Completion. */
-  proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string; reflection?: string | null } | null };
+  proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string; reflection?: string | null; went?: string | null } | null };
 }
 
 /**
