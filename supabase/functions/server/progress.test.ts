@@ -145,6 +145,15 @@ describe('nextTier: her nearest route to the next tier', () => {
     expect(nextTier(lv({ move: 3, meal: 3 }), sums({ move: 150, meal: 80, mindset: 20 })))
       .toEqual({ tier: 'glowing', pillars: ['move'], level: 4, levelsToGo: 1 })
   })
+  it('a Pillar already at the target Level counts no further points, even with fewer points than it takes', () => {
+    // Meal holds Level 8 from before an undo. Move 6 to 8 costs what the all-round route does, so the pair wins the tie.
+    expect(nextTier(lv({ move: 6, meal: 8, mindset: 6, meet_up: 6 }), sums({ move: 450 })))
+      .toEqual({ tier: 'iconic', pillars: ['move', 'meal'], level: 8, levelsToGo: 2 })
+  })
+  it('sends a Radiant pair on to Iconic', () => {
+    expect(nextTier(lv({ meal: 7, meet_up: 7 }), sums({ meal: 700, meet_up: 700 })))
+      .toEqual({ tier: 'iconic', pillars: ['meal', 'meet_up'], level: 8, levelsToGo: 2 })
+  })
   it('is null at Iconic', () => {
     expect(nextTier(lv({ meal: 10 }), sums({ meal: 1900 }))).toBeNull()
   })

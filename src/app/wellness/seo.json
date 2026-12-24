@@ -7,15 +7,15 @@
       "description": "Your personal wellness planner. Bestie plans your day: where to move, what to eat and who to meet, around your energy, time and budget. Free for early Members.",
       "index": true,
       "h1": "With Bestie, there’s always time for wellness",
-      "text": ["Wellness Bestie by ORIRI is a wellness planner for women in Dubai that learns what works for you.", "Why Bestie: wellness shouldn't feel like another job. The hard part is fitting it in. Bestie takes your energy, your time and your budget, and turns them into a day you can actually do. Even 15 minutes counts.", "How it works: 1. Check in: share your energy, the time you have and your budget. 2. Get your plan: Move, Meal, Mindset and Meet up picks that fit your day. 3. Tap and Track: tick what you've done. Bestie learns what works for you, so tomorrow fits better.", "Ren's favourites: fitness studios to move, healthy cafés and meals, mindset podcasts and books, and meetups with the Stepsisters community.", "Ready when you are. Check in in two minutes and see your day straight away. Free for early Members. No card, no app download."]
+      "text": ["Wellness Bestie by ORIRI is a wellness planner for women in Dubai that learns what works for you.", "Why Bestie: wellness shouldn't feel like another job. The hard part is fitting it in. Bestie takes your energy, your time and your budget, and turns them into a day you can actually do. Even 15 minutes counts.", "How it works: 1. Check in: share your energy, the time you have and your budget. 2. Get your plan: pick what you want today: Move, Meal, Me Time or Meet. Bestie finds what fits. 3. Tap and Track: tick what you've done. Bestie learns what works for you, so tomorrow fits better.", "Ren's favourites: fitness studios to move, healthy cafés and meals, Me Time podcasts and books, and meetups with the Stepsisters community.", "Ready when you are. Check in in two minutes and see your day straight away. Free for early Members. No card, no app download."]
     },
     "/plan/inputs": {
       "title": "Plan my day free · Wellness Bestie by ORIRI",
-      "description": "Share your energy, the time you have and your budget, and Bestie curates a free day plan in Dubai with Move, Meal, Mindset and Meet up picks.",
+      "description": "Share your energy, the time you have and your budget, and Bestie curates a free day plan in Dubai for the Pillars you pick: Move, Meal, Me Time or Meet.",
       "index": true,
       "canonical": "/bestie",
       "h1": "Plan my day, free",
-      "text": ["Tell Bestie how today is looking: your energy, the time you have, your budget and your goals.", "Get a free, curated day plan for Dubai with places to move, meals to eat, a mindset pick and meetups."]
+      "text": ["Tell Bestie how today is looking: your energy, the time you have, your budget and the Pillars you pick.", "Get a free, curated day plan for Dubai with what you pick: places to move, meals to eat, Me Time or time to meet someone."]
     },
     "/podcast": {
       "title": "Tea for Two podcast with Renee & Amanda · ORIRI",
@@ -26,10 +26,10 @@
     },
     "/bestie": {
       "title": "Plan your day with Bestie · Wellness Bestie by ORIRI",
-      "description": "Tell Bestie how you feel, how much time you have and your budget. She plans your day in Dubai: Move, Meal, Mindset and Meet up. Free.",
+      "description": "Tell Bestie how you feel, how much time you have and your budget. She plans your day in Dubai for the Pillars you pick: Move, Meal, Me Time or Meet. Free.",
       "index": true,
       "h1": "Plan your day with Bestie",
-      "text": ["Tell Bestie how you feel, how much time you have and your budget. She plans your day in Dubai: Move, Meal, Mindset and Meet up. Free."]
+      "text": ["Tell Bestie how you feel, how much time you have and your budget. She plans your day in Dubai for the Pillars you pick: Move, Meal, Me Time or Meet. Free."]
     },
     "/pilot": {
       "title": "Join Oriri free · Wellness Bestie by ORIRI",

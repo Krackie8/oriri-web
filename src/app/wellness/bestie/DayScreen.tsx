@@ -284,7 +284,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (d.outcome === 'planned') {
       showProgress(d.progress, undefined);
       showServerPlan(d.plan);
-      setSwapNote({ id: item.id, text: 'Saved. Points added to Mindset.' });
+      setSwapNote({ id: item.id, text: 'Saved. Points added to Me Time.' });
       track('plan_item_thought', { item: item.id });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;

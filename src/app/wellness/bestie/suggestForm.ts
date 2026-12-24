@@ -1,17 +1,13 @@
 /** "Know a good spot?": what the form asks, and when it may be sent. The server checks all of it again. */
 import { DUBAI_AREAS } from '../content';
+import { FOCUSES, PILLAR_NAME } from './focus';
 import { usableWebsite, WEBSITE_PROBLEM } from './siteLink';
 import type { Pillar } from '../functionClient/bestie';
 
 /** The Home areas and 'Dubai (other)', never 'Somewhere else'. */
 export const SUGGEST_AREAS: string[] = [...DUBAI_AREAS.filter((a) => a !== 'Somewhere else'), 'Dubai (other)'];
 
-export const SUGGEST_PILLARS: { value: Pillar; label: string }[] = [
-  { value: 'move', label: 'Move' },
-  { value: 'meal', label: 'Meal' },
-  { value: 'mindset', label: 'Mindset' },
-  { value: 'meet_up', label: 'Meet up' },
-];
+export const SUGGEST_PILLARS: { value: Pillar; label: string }[] = FOCUSES.map((value) => ({ value, label: PILLAR_NAME[value] }));
 
 export const SUGGEST_COPY = {
   link: 'Know a good spot?',

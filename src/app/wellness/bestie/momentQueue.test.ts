@@ -53,7 +53,7 @@ describe('momentText', () => {
   it('words each moment', () => {
     expect(momentText({ kind: 'ring', grade: 'big' })).toEqual({ title: 'Big day', line: 'Your ring is closed.' })
     expect(momentText({ kind: 'badge', badge: badge('a') })).toEqual({ title: 'Name a', line: 'Line a' })
-    expect(momentText({ kind: 'level', pillar: 'meet_up', level: 4 })).toEqual({ title: 'Meet up is now Level 4', line: '' })
+    expect(momentText({ kind: 'level', pillar: 'meet_up', level: 4 })).toEqual({ title: 'Meet is now Level 4', line: '' })
   })
 })
 

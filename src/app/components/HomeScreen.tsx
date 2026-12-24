@@ -496,7 +496,7 @@ export default function HomeScreen(_props: HomeScreenProps) {
           </span>
           <span className="relative mt-2 font-display text-[26px] font-light leading-[1.05] text-[#FBF3E8]">Wellness Bestie</span>
           <span className="relative mt-1.5 text-[12px] font-light leading-snug text-[#EADBC8]/85">
-            Move, Meal, Meet up. Your day, curated.
+            Move, Meal, Me Time or Meet. Your day, curated.
           </span>
           <span className="relative mt-auto flex items-center justify-between gap-2 pt-4">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E9D3B4] text-[#2B1D16] shadow-lg">
@@ -675,7 +675,7 @@ export default function HomeScreen(_props: HomeScreenProps) {
                     guideArea === area ? 'bg-card text-primary shadow-[0_2px_8px_rgba(120,95,70,0.1)]' : 'text-muted-foreground'
                   }`}
                 >
-                  {area}
+                  {wellnessApi.GUIDE_LABEL[area]}
                 </button>
               ))}
             </div>
@@ -705,7 +705,7 @@ export default function HomeScreen(_props: HomeScreenProps) {
                         {guide.category && (
                           <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-primary">
                             <span className={`h-1.5 w-1.5 rounded-full ${categoryDot(guide.category)}`} />
-                            {guide.category}
+                            {wellnessApi.GUIDE_LABEL[guide.category] ?? guide.category}
                           </span>
                         )}
                         <p className="mt-1 font-display text-[19px] font-light leading-snug text-foreground">{guide.title}</p>

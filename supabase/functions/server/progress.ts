@@ -101,7 +101,7 @@ export function nextTier(levels: Levels, sums: Sums): NextTier | null {
     return {
       tier: next.tier, level, pillars: PILLAR_ORDER.filter((p) => chosen.includes(p)),
       levelsToGo: chosen.reduce((s, p) => s + Math.max(0, level - levels[p]), 0),
-      cost: chosen.reduce((s, p) => s + pointsTo(level, sums[p] ?? 0), 0),
+      cost: chosen.reduce((s, p) => s + (levels[p] >= level ? 0 : pointsTo(level, sums[p] ?? 0)), 0),
     }
   }
   const toGo = next.total - totalOf(levels)

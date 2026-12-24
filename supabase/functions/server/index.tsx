@@ -9000,7 +9000,7 @@ const completeReply = (c: any, r: CompleteOutcome) => {
     case 'reflectionNeeded': return c.json({ success: false, reason: 'reflectionNeeded', error: 'Write one line: what stayed with you?' }, 400);
     case 'reflectionTooLong': return c.json({ success: false, reason: 'reflectionTooLong', error: 'Keep it to one line (280 characters).' }, 400);
     case 'mealCapped': return c.json({ success: false, reason: 'mealCapped', error: `You've already logged ${MEALTIME_NAME[r.mealtime]}. One Meal counts per mealtime.` }, 409);
-    case 'reachOutCapped': return c.json({ success: false, reason: 'reachOutCapped', error: 'One reach-out a day counts. Try an event for Meet up.' }, 409);
+    case 'reachOutCapped': return c.json({ success: false, reason: 'reachOutCapped', error: 'One reach-out a day counts. Try coffee or a walk with someone.' }, 409);
     default: return c.json({ success: false, error: 'That Suggestion is no longer in your plan.' }, 404);
   }
 };

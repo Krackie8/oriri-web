@@ -13,7 +13,7 @@ import { Card, LoadingScreen, PillButton, PillLink, PillarIcon, Screen } from '.
 import { supabase } from '../../utils/supabase/client';
 import { signOutThisDevice } from './signOut';
 import { SpiderChart } from './SpiderChart';
-import { CHART_AXES, PILLAR_LABEL, levelBarPct, profileScreen, toNextLine } from './progressView';
+import { CHART_AXES, PILLAR_LABEL, levelBarPct, nextTierLine, profileScreen, toNextLine } from './progressView';
 import { planLink } from './planLink';
 import { YourChoices } from './Choices';
 import { ReminderSwitch } from '../reminders/Reminders';
@@ -74,6 +74,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
     };
   }, []);
   const head = cardHeadline(firstName, p.status.name);
+  const next = nextTierLine(p.nextTier ?? null);
   return (
     <Screen className="pb-16">
       <div className="pt-20">
@@ -135,6 +136,10 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
             ))}
           </ul>
         </Card>
+        {next && <p className="mt-3 text-[15px] leading-relaxed text-wb-ink">{next}</p>}
+        <p className="mt-3 text-[14px] leading-relaxed text-wb-taupe">
+          Me Time grows when you write a thought. A massage or a spa visit counts with a tick.
+        </p>
         <p className="mt-3 text-[14px] leading-relaxed text-wb-taupe">
           Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
         </p>

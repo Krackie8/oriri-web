@@ -127,8 +127,13 @@ export interface Progress {
 }
 const NO_PROGRESS: Progress = { levelUps: [], moment: null }
 export type PillarNumbers = Record<Pillar, number>
+/** A route to her next Status tier: `pillars` must reach `level`; no Pillars and a null level is the all-round route. */
+export interface NextTier { tier: 'glowing' | 'radiant' | 'iconic'; pillars: Pillar[]; level: number | null; levelsToGo: number }
+
 /** Her Profile: private to her (DEC-003). */
 export interface Profile {
+  /** Her nearest route to the next tier; null at Iconic, missing from an older function. */
+  nextTier?: NextTier | null
   levels: PillarNumbers
   /** Her Levels 30 days ago: the chart's inner outline. */
   levels30: PillarNumbers

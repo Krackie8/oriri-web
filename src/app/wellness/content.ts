@@ -1,4 +1,6 @@
-/** Pillars: Move (workout + recovery), Meal, Meet up, plus Mindset (podcasts). */
+/** Pillars: Move (workouts), Meal, Me Time (podcasts, books, time for herself) and Meet. Stored keys never change. */
+import { PILLAR_NAME } from './bestie/focus';
+
 export type PillarKey = 'move' | 'meal' | 'meet_up' | 'mindset';
 
 export const PILLARS: {
@@ -14,18 +16,18 @@ export const PILLARS: {
 }[] = [
   {
     key: 'move',
-    name: 'Move',
-    covers: 'Workout and recovery',
-    real: 'Studio class and sauna',
-    digital: '20-minute flow and a wind-down at home',
-    inCity: 'The reformer class in Al Quoz, then the sauna and cold plunge.',
-    withBestie: 'A guided workout matched to your energy, plus a stretch or breathwork to recover.',
+    name: PILLAR_NAME.move,
+    covers: 'Workouts and classes',
+    real: 'Studio class',
+    digital: '20-minute flow at home',
+    inCity: 'The reformer class in Al Quoz.',
+    withBestie: 'A guided workout or stretch matched to your energy.',
     photo: '1717500252297-b09508db7ceb',
     alt: 'A calm, sunlit movement studio with equipment and a plant',
   },
   {
     key: 'meal',
-    name: 'Meal',
+    name: PILLAR_NAME.meal,
     covers: 'Healthy places and recipes',
     real: 'Wellness café brunch',
     digital: 'a 15-minute recipe from your fridge',
@@ -36,7 +38,7 @@ export const PILLARS: {
   },
   {
     key: 'meet_up',
-    name: 'Meet up',
+    name: PILLAR_NAME.meet_up,
     covers: 'Connection',
     real: 'Sunrise run club',
     digital: 'a circle of women who get it',
@@ -47,12 +49,12 @@ export const PILLARS: {
   },
   {
     key: 'mindset',
-    name: 'Mindset',
-    covers: 'Podcasts and reflection',
+    name: PILLAR_NAME.mindset,
+    covers: 'Podcasts, books and time for yourself',
     real: 'Tea for Two episode',
     digital: 'a podcast for your walk',
-    inCity: 'Our Tea for Two conversations about life, growth and wellness in the UAE.',
-    withBestie: 'Episodes and shows we love, matched to how you want to feel.',
+    inCity: 'Our Tea for Two conversations about life and growth, or a sauna, a massage or a spa visit.',
+    withBestie: 'Episodes and shows we love, a journal line or breathwork to wind down.',
     photo: '1588338949261-659fc6fed20b',
     alt: 'A candle and a ceramic mug beside an open notebook',
   },

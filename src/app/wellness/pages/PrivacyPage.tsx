@@ -2,6 +2,13 @@ import React from 'react';
 import { Eyebrow } from '../components/ui';
 import { SITE_CONFIG } from '../analytics/config';
 
+/** The parks' map points come from OpenStreetMap, which asks for this credit. */
+const OSM_CREDIT = (
+  <a className="text-wb-ink underline underline-offset-4" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+    Some map points © OpenStreetMap contributors
+  </a>
+);
+
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
     title: 'What we collect',
@@ -22,7 +29,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <strong className="font-medium text-wb-ink">If you tick “Make Bestie mine”</strong>, you let Bestie:
         </p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>keep your Check-ins (energy, time, budget and goal) to plan your day;</li>
+          <li>keep your Check-ins (energy, time, budget and the Pillars you pick) to plan your day;</li>
           <li>learn from what you accept, skip and complete, to suggest things you’ll love;</li>
           <li>use your area while you use Oriri, to suggest things near you (we keep the area, never where exactly you are).</li>
         </ul>
@@ -94,9 +101,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
     title: 'Where places come from',
     body: (
-      <p>
-        Venue data: Overture Maps Foundation
-      </p>
+      <>
+        <p>
+          Venue data: Overture Maps Foundation
+        </p>
+        <p>{OSM_CREDIT}</p>
+      </>
     ),
   },
   {
@@ -141,7 +151,7 @@ export default function PrivacyPage({ onCookieSettings }: { onCookieSettings: ()
         Change cookie settings
       </button>
       <p className="mt-8 text-[14px] text-wb-taupe">
-        Place data © Overture Maps Foundation (CDLA-Permissive-2.0); includes data © Foursquare Labs (Apache-2.0).
+        Place data © Overture Maps Foundation (CDLA-Permissive-2.0); includes data © Foursquare Labs (Apache-2.0). {OSM_CREDIT}.
       </p>
       <p className="mt-3 text-[14px] text-wb-taupe">ORIRI · Dubai, United Arab Emirates</p>
     </section>

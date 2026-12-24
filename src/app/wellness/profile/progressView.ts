@@ -1,8 +1,10 @@
 /** What the Profile and the Day screen say about Levels and Status (#73, DEC-011). Pure: no React, no I/O. */
+import { joinNames, PILLAR_NAME } from '../bestie/focus'
 import type { PillarNumbers, Progress, ProfileOutcome } from '../functionClient'
+import type { NextTier } from '../functionClient/bestie'
 import type { Result } from '../functionClient/types'
 
-export const PILLAR_LABEL = { move: 'Move', meal: 'Meal', mindset: 'Mindset', meet_up: 'Meet up' } as const
+export const PILLAR_LABEL = PILLAR_NAME
 type Pillar = keyof typeof PILLAR_LABEL
 
 /** Clockwise from the top. */
@@ -26,6 +28,17 @@ export function levelUpLine(levelUps: Progress['levelUps']): string | null {
   const head = `${PILLAR_LABEL[first.pillar]} is now Level ${first.level}`
   if (!rest.length) return `${head}.`
   return `${head}, and ${rest.map((u) => `${PILLAR_LABEL[u.pillar]} Level ${u.level}`).join(', and ')}.`
+}
+
+const TIER_NAME: Record<NextTier['tier'], string> = { glowing: 'Glowing', radiant: 'Radiant', iconic: 'Iconic' }
+
+/** What brings her next Status, by her nearest route; null when there is none to show. */
+export function nextTierLine(n: NextTier | null): string | null {
+  if (!n) return null
+  const levels = n.levelsToGo === 1 ? 'Level' : 'Levels'
+  const head = `Next: ${TIER_NAME[n.tier]}.`
+  if (n.level === null) return `${head} ${n.levelsToGo} more ${levels} in any Pillar.`
+  return `${head} Reach Level ${n.level} in ${joinNames(n.pillars)}, ${n.levelsToGo} ${levels} to go.`
 }
 
 /** How far along the thin meter under a Level runs: the share of the way to the next Level, 0 to 100. */
