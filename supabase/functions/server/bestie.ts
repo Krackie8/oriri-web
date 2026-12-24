@@ -385,6 +385,8 @@ export interface SuggestionView {
   pillars: Pillar[]
   /** The Pillar its card sits under. */
   pillar: Pillar
+  /** For one Pillar, where Bestie ranked it: 1 is her pick. Null for any other card. */
+  choiceRank: number | null
   minutes: number
   costAed: number
   light: boolean
@@ -1111,7 +1113,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
       return [{ id, name: card.name, area: card.area, km, mapsUrl: mapsUrl(card) }]
     })
     return {
-      id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, pillar: s.pillar, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
+      id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, pillar: s.pillar, choiceRank: s.choice_rank ?? null, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
       light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
       readyAt: gateOpensAt(s.created_at, minutes).toISOString(), needsReflection: needsReflection(i),
       done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null, went: doneBy.get(s.id)!.went ?? null } : null,

@@ -36,6 +36,8 @@ export interface Suggestion {
   pillars: Pillar[]
   /** The Pillar its card sits under. Optional: a function from before the focus question does not send it. */
   pillar?: Pillar
+  /** For one Pillar, where Bestie ranked it: 1 is Bestie's pick. Null for any other card. Optional, like `pillar`. */
+  choiceRank?: number | null
   minutes: number
   costAed: number
   light: boolean

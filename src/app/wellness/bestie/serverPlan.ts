@@ -33,6 +33,8 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
       id: s.id,
       slug: s.slug,
       light: s.light,
+      newForYou: s.newForYou,
+      choiceRank: s.choiceRank ?? null,
       pillar: KEY[pillar],
       label,
       title: s.title,

@@ -218,7 +218,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
           {step === 1 && (
             <div className="mt-6 grid grid-cols-2 gap-2.5" role="group" aria-label="Your focus">
               {FOCUSES.map((f) => (
-                <Tile key={f} role="checkbox" title={PILLAR_NAME[f]} sub={FOCUS_LINE[f]} selected={v.focus.includes(f)} onClick={() => toggleFocus(f)} />
+                <Tile key={f} role="checkbox" title={PILLAR_NAME[f]} sub={FOCUS_LINE[f]} className="flex flex-col justify-start" selected={v.focus.includes(f)} onClick={() => toggleFocus(f)} />
               ))}
             </div>
           )}

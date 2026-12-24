@@ -45,6 +45,10 @@ export interface PlanItem {
   slug?: string;
   /** A Member's light version. */
   light?: boolean;
+  /** A Member's: Bestie has never suggested it to her before. */
+  newForYou?: boolean;
+  /** For a Member's one Pillar, where Bestie ranked it: 1 is Bestie's pick. */
+  choiceRank?: number | null;
   pillar: PlanPillar;
   label: string; // Move / Meal / Mindset
   title: string;

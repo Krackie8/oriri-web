@@ -104,6 +104,11 @@ describe('fromServerPlan, a plan for the Pillars she picked', () => {
     expect([p.minutes, p.total]).toEqual([60, 140])
   })
 
+  it('carries where Bestie ranked it and whether it is new for her; an old server sends no rank', () => {
+    expect(fromServerPlan(focused(['meal'], { suggestions: [{ ...brunch, choiceRank: 2 }] })).items[0]).toMatchObject({ choiceRank: 2, newForYou: true })
+    expect(fromServerPlan(plan).items[0].choiceRank).toBeNull()
+  })
+
   it('carries the note', () => {
     expect(fromServerPlan(focused(['move'], { suggestions: [], note: 'Move needs at least 10 minutes.' }))).toMatchObject({ items: [], note: 'Move needs at least 10 minutes.' })
   })

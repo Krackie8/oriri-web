@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FOCUSES, FOCUS_LINE, PILLAR_NAME, focusOf, joinNames, moreLine, namesOf } from './focus'
+import { focusNote } from '../../../../supabase/functions/server/focusPlan'
+import { FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, emptyLine, focusOf, joinNames, moreLine, namesOf } from './focus'
 
 describe('focusOf: what she wants to focus on, from today\'s answers or older ones', () => {
   it('keeps her picks in the order she tapped them, whatever goals sit beside them', () => {
@@ -31,6 +32,22 @@ describe('the Pillars as she reads them', () => {
     expect(joinNames(['meet_up', 'mindset', 'move'])).toBe('Move, Me Time and Meet')
     expect(joinNames([])).toBe('')
     expect(namesOf(['meet_up', 'meal'])).toEqual(['Meal', 'Meet'])
+  })
+})
+
+describe('what an empty day says', () => {
+  // The server's own words, so a change there shows up here.
+  it('keeps the note of a plan that never had a card', () => {
+    for (const note of [focusNote([], ['meal'], [], 'steady', 60), focusNote([], ['move', 'meal'], [], 'steady', 15)]) {
+      expect(note).toBeTruthy()
+      expect(emptyLine(note)).toBe(note)
+    }
+  })
+  it('never says where her time went once every card is gone', () => {
+    const partial = focusNote([], ['move', 'meal', 'meet_up'], ['move', 'meet_up'], 'steady', 15)
+    expect(partial).toContain('went to Move and Meet')
+    expect(emptyLine(partial)).toBe(NONE_LEFT)
+    expect(emptyLine(null)).toBe(NONE_LEFT)
   })
 })
 

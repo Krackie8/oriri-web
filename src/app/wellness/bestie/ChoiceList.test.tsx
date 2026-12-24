@@ -30,6 +30,13 @@ describe('ChoiceList', () => {
     bs[2].props.onClick()
     expect(onNone).toHaveBeenCalledTimes(1)
   })
+  it('has no last row when there is nothing to turn down', () => {
+    expect(buttons(ChoiceList({ options, onPick: vi.fn() }))).toHaveLength(2)
+  })
+  it('shows a reason only where one is given', () => {
+    expect(buttons(ChoiceList({ options: [{ id: 'a', title: 'Fresh juice', meta: '15 min' }], onPick: vi.fn() }))[0].text).not.toContain('·')
+    expect(buttons(ChoiceList({ options, onPick: vi.fn() }))[0].text).toContain('15 min · You asked for Meal.')
+  })
   it('while Bestie saves, a second tap does nothing and the button keeps the focus', () => {
     const onPick = vi.fn(), onNone = vi.fn()
     for (const b of buttons(ChoiceList({ options, onPick, onNone, busy: true }))) {

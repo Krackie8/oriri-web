@@ -10,7 +10,8 @@ export interface Choice {
   id: string;
   title: string;
   meta: string;
-  why: string;
+  /** Left out for the choices for one Pillar, where it would be the same on every row. */
+  why?: string;
 }
 
 export const choiceOfSwap = (o: SwapOption): Choice => ({ id: o.catalogueItemId, title: o.title, meta: itemMeta(o), why: o.why });
@@ -19,6 +20,5 @@ export const choiceOfSwap = (o: SwapOption): Choice => ({ id: o.catalogueItemId,
 export const choiceOf = (i: PlanItem): Choice => ({
   id: i.id,
   title: i.title,
-  meta: [itemMeta({ minutes: i.minutes, light: !!i.light }), i.travelMin ? travelLine(i.travelMin) : ''].filter(Boolean).join(' '),
-  why: i.reason,
+  meta: `${itemMeta({ minutes: i.minutes, light: !!i.light })}${i.travelMin ? ` ${travelLine(i.travelMin)}` : ''}${i.newForYou ? ' · New for you' : ''}`,
 });

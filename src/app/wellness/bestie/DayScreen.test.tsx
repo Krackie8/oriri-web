@@ -6,7 +6,7 @@ import type { ServerDayPlan } from '../functionClient'
 
 const h = vi.hoisted(() => ({
   plan: null as unknown,
-  lists: [] as { options: { id: string }[]; onPick: (id: string) => unknown; onNone: () => unknown; busy?: boolean }[],
+  lists: [] as { options: { id: string }[]; onPick: (id: string) => unknown; onNone?: () => unknown; title?: string; busy?: boolean }[],
   choose: vi.fn(),
   skip: vi.fn(),
   track: vi.fn(),
@@ -88,6 +88,22 @@ describe('her day, one Pillar picked', () => {
     expect(html).toContain('Swap for something else')
     expect(html).toContain('Skip today')
   })
+  it('after she chooses another it is her pick, reload or not, until she goes back', () => {
+    const [bowl, juice] = [{ ...BOWL, choiceRank: 1 }, { ...JUICE, choiceRank: 2 }]
+    const hers = show(day(['meal'], [juice], [bowl]))
+    expect(hers).toContain('Your pick for Meal')
+    expect(hers).toContain('Or choose one of these')
+    expect(hers).not.toContain("Bestie's pick")
+    const back = show(day(['meal'], [bowl], [juice]))
+    expect(back).toContain("Bestie's pick for Meal")
+    expect(back).toContain("Bestie's pick is first. One more below if you'd rather.")
+  })
+  it('the choices leave out the reason they all share', () => {
+    const html = show(day(['meal'], [BOWL], [{ ...JUICE, newForYou: true }]))
+    expect(html).toContain('30 min · New for you')
+    expect(html).not.toContain('Why Fresh juice.')
+    expect(html).toContain('Why Poke bowl.')
+  })
   it('her pick comes before the minute she took with Bestie', () => {
     const html = show(day(['meal'], [BREATH, BOWL], [JUICE]))
     expect(html.indexOf('Mark Poke bowl')).toBeLessThan(html.indexOf('Undo One minute'))
@@ -102,6 +118,33 @@ describe('her day, one Pillar picked', () => {
   })
   it('once ticked, says she is done for today', () => {
     expect(show(day(['meal'], [{ ...BOWL, done: { completionId: 'c1', at: '2026-12-24T05:50:00Z' } }]))).toContain('Done for today. Wrap up your day')
+  })
+})
+
+describe('her one Pillar, when the pick was retired during the day', () => {
+  it('shows the choices alone, with nothing to turn down', () => {
+    for (const at of ['2026-12-24T06:00:00Z', '2026-12-24T15:00:00Z']) {
+      vi.setSystemTime(new Date(at))
+      const html = show(day(['meal'], [], [JUICE, MEZZE]))
+      expect(html).toContain('Choose one for Meal')
+      expect(html).toContain('These still fit your day')
+      expect(html).toContain('Fresh juice')
+      expect(html).toContain('Mezze plate')
+      expect(html).not.toMatch(/None of these today|That's okay|pick is first|0 of 0|in total|Wrap up|wrap-up/)
+      expect(html.match(/Check in again</g)).toHaveLength(1)
+    }
+  })
+  it('keeps the minute she took with Bestie below them', () => {
+    const html = show(day(['meal'], [BREATH], [JUICE]))
+    expect(html.indexOf('Fresh juice')).toBeLessThan(html.indexOf('Undo One minute'))
+    expect(html).not.toContain("That's okay")
+  })
+  it('Choose works without a pick', async () => {
+    show(day(['meal'], [], [JUICE, MEZZE]))
+    h.choose.mockResolvedValue({ ok: true, data: { outcome: 'planned', plan: day(['meal'], [MEZZE], [JUICE]) } })
+    await h.lists[0].onPick('s3')
+    expect(h.choose.mock.calls).toEqual([['s3']])
+    expect(h.track).toHaveBeenCalledWith('plan_item_choose', { from: '', to: 's3' })
   })
 })
 
@@ -122,7 +165,7 @@ describe('choosing', () => {
   it('None of these today skips the pick', async () => {
     show(day(['meal'], [BOWL], [JUICE]))
     h.skip.mockResolvedValue({ ok: true, data: { outcome: 'planned', plan: day(['meal'], []) } })
-    await h.lists[0].onNone()
+    await h.lists[0].onNone!()
     expect(h.skip.mock.calls).toEqual([['s1']])
   })
 })
@@ -160,6 +203,11 @@ describe('her day, two Pillars picked', () => {
     expect(html.match(/Swap for something else"/g)?.length).toBeGreaterThanOrEqual(2)
     expect(html).not.toContain('Or choose one of these')
     expect(html).toContain('with Move and Meal as your focus.')
+  })
+  it('once both are skipped, does not say where her time went', () => {
+    const html = show(day(['meal', 'move'], [], [], 'Your 15 minutes went to Move. The rest can wait for a longer day.'))
+    expect(html).toContain("That's okay.")
+    expect(html).not.toContain('went to')
   })
   it('says when one of them did not fit', () => {
     const note = 'Your 15 minutes went to Move. The rest can wait for a longer day.'

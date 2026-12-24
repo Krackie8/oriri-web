@@ -35,12 +35,22 @@ export function joinNames(f: Focus[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
 }
 
-/** The heading over her day when she picked one Pillar. */
-export const pickHeading = (f: Focus): string => `Bestie's pick for ${PILLAR_NAME[f]}`;
+/** Whose the card for her one Pillar is: Bestie's first choice, one she chose instead, or none (it was retired during the day). */
+export type Whose = 'bestie' | 'hers' | 'none';
 
-/** The line under that heading, or null when there is nothing else to choose. */
+/** The heading over her day when she picked one Pillar. */
+export const pickHeading = (f: Focus, whose: Whose): string =>
+  `${{ bestie: "Bestie's pick", hers: 'Your pick', none: 'Choose one' }[whose]} for ${PILLAR_NAME[f]}`;
+
+/** The line under Bestie's pick, or null when there is nothing else to choose. */
 export const moreLine = (choices: number): string | null =>
   choices > 0 ? `Bestie's pick is first. ${choices === 1 ? 'One' : 'Two'} more below if you'd rather.` : null;
 
 /** What an empty day says when she wanted none of it. */
 export const NONE_LEFT = "That's okay. Check in again if you'd like something else.";
+
+/**
+ * What a day with no cards says: the server's note when nothing ever fitted. Its other note says where her time went
+ * ("Your 15 minutes went to..."), which is untrue once those cards are gone. focus.test.ts holds this to the server's words.
+ */
+export const emptyLine = (note: string | null | undefined): string => (note && !/^Your .+ went to /.test(note) ? note : NONE_LEFT);

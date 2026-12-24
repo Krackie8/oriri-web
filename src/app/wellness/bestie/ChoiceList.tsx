@@ -11,8 +11,8 @@ export function ChoiceList({
 }: {
   options: Choice[];
   onPick: (id: string) => void;
-  /** The last row. */
-  onNone: () => void;
+  /** The last row. Left out when there is no card to turn down. */
+  onNone?: () => void;
   /** While Bestie saves: taps wait, and the button she tapped keeps the focus (`disabled` would drop it). */
   busy?: boolean;
   title?: string;
@@ -37,22 +37,24 @@ export function ChoiceList({
                 <span className="shrink-0 text-[14px] font-medium text-wb-plum">Choose</span>
               </span>
               <span className="mt-1 block text-[14px] text-wb-soft">
-                {o.meta} · {o.why}
+                {o.why ? `${o.meta} · ${o.why}` : o.meta}
               </span>
             </button>
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        aria-disabled={busy}
-        onClick={() => {
-          if (!busy) onNone();
-        }}
-        className="mt-2 h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum aria-disabled:opacity-50"
-      >
-        {none}
-      </button>
+      {onNone && (
+        <button
+          type="button"
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) onNone();
+          }}
+          className="mt-2 h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum aria-disabled:opacity-50"
+        >
+          {none}
+        </button>
+      )}
     </div>
   );
 }

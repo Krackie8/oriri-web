@@ -23,7 +23,7 @@ import { GameMoment } from './GameMoment';
 import { momentsFrom, type Moment } from './momentQueue';
 import { choiceOf, choiceOfSwap } from './swapView';
 import { ChoiceList } from './ChoiceList';
-import { NONE_LEFT, moreLine, namesOf, pickHeading, type Focus } from './focus';
+import { emptyLine, moreLine, namesOf, pickHeading, type Focus, type Whose } from './focus';
 import { fromServerPlan } from './serverPlan';
 import { PlacesNearYou } from './PlacesNearYou';
 import { nextWent, wentOf, type WentMap } from './wentView';
@@ -43,6 +43,9 @@ import { withUtm } from '../analytics/utm';
 import { MEETUPS_PATH } from './meetupLinks';
 import { useAdmin } from '../../hooks/useAdmin';
 import { SuggestSpot } from './SuggestSheet';
+
+/** What `busy` and the note hold while she chooses: there may be no card to hang them on. */
+const CHOOSING = 'choosing';
 
 export default function DayScreen() {
   const viewer = useViewer();
@@ -134,9 +137,13 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     setSwapNote(added ? { id: added.id, text: 'Swapped. Bestie will remember what you passed on.' } : null);
     track('plan_item_swap', { from: id, to: o.slug });
   };
-  // One Pillar picked: Bestie's pick, with what else she may choose instead. Her first minute is never the pick.
+  // One Pillar picked: her card, with what else she may choose instead. The first minute is never that card, and a card retired
+  // during the day leaves the choices alone.
   const planned = plan?.items.filter((i) => i.slug !== FIRST_BREATH_ID) ?? [];
-  const only = isMember && inputs?.focus.length === 1 && planned.length ? { pillar: inputs.focus[0], pick: planned[0], choices: plan?.choices ?? [] } : null;
+  const others = plan?.choices ?? [];
+  const card = planned[0] as PlanItem | undefined;
+  const whose: Whose = !card ? 'none' : (card.choiceRank ?? 1) > 1 ? 'hers' : 'bestie';
+  const only = isMember && inputs?.focus.length === 1 && (card || others.length) ? { pillar: inputs.focus[0], pick: card, choices: others, whose } : null;
   // After she chooses, or wants none of it, the button she used is gone: the focus moves to the top of her plan, and `said` is read out.
   const [said, setSaid] = useState('');
   const topRef = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
@@ -146,13 +153,13 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   }, [toTop]);
   const choose = async (id: string) => {
     if (!only) return;
-    const from = only.pick.id;
+    const from = only.pick?.id ?? '';
     setSwapNote(null);
     setSaid('');
-    setBusy(from);
+    setBusy(CHOOSING);
     const r = await functionClient.bestie.choose(id);
     setBusy(null);
-    const next = applied(from, r, 'change that');
+    const next = applied(CHOOSING, r, 'change that');
     if (!next) return;
     const now = next.items.find((x) => x.id === id);
     setSaid(now ? `${now.title} is now your plan.` : '');
@@ -303,7 +310,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   const memberDoneCount = isMember && plan ? plan.items.filter((i) => i.proof?.done).length : 0;
   const morningCard = useMorning(isMember ? 'member' : 'never', memberDoneCount);
   const [wrapAsked, setWrapAsked] = useState(false);
-  // Nothing planned: nothing to wrap up.
+  // No cards: no ring, and nothing to wrap up.
   const empty = isMember && !plan?.items.length;
   const evening = isMember && (wrapAsked || isWrapUpTime(new Date()));
   const wrapUp = evening && !empty;
@@ -420,11 +427,28 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   // A Member's ring is closed only when the server says so; a visitor's when every slice is done.
   const ringShown = { ...view, closed: isMember ? !!ring?.closed : view.slices.length > 0 && view.doneCount === view.slices.length };
 
-  const more = only && moreLine(only.choices.length);
+  const more = only?.whose === 'bestie' ? moreLine(only.choices.length) : null;
   // While she may choose, that takes the place of Swap and Skip on the pick.
-  const choosing = (i: PlanItem) => !!only?.choices.length && i.id === only.pick.id;
+  const choosing = (i: PlanItem) => !!only?.choices.length && i === only.pick;
   const byOpen = wrapUpView(plan.items, (i) => !!doneMap[i.id]);
-  const rows = only ? [only.pick, ...plan.items.filter((i) => i !== only.pick)] : wrapUp ? [...byOpen.open, ...byOpen.done] : plan.items;
+  const rows = only?.pick ? [only.pick, ...plan.items.filter((i) => i !== only.pick)] : wrapUp ? [...byOpen.open, ...byOpen.done] : plan.items;
+
+  const choiceRow = only && only.choices.length > 0 && (
+    <li className="wb-arrive">
+      <ChoiceList
+        title={only.pick ? undefined : 'These still fit your day'}
+        options={only.choices.map(choiceOf)}
+        onPick={choose}
+        onNone={only.pick && (() => skip(only.pick!.id))}
+        busy={busy === CHOOSING || (!!only.pick && busy === only.pick.id)}
+      />
+      {swapNote?.id === CHOOSING && (
+        <p key={swapNote.text} className="wb-arrive mt-1 text-[14px] text-wb-taupe" role="status">
+          {swapNote.text}
+        </p>
+      )}
+    </li>
+  );
 
   return (
     <Screen className={settling ? 'wb-settling' : undefined}>
@@ -436,7 +460,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       {!isMember ? (
         <Affirmation energy={inputs.energy} />
       ) : wrapUp ? (
-        <WrapUpHeader summary={wrapUpView(plan.items, (i) => !!doneMap[i.id]).summary} streak={morningCard?.streak ?? null} />
+        <WrapUpHeader summary={byOpen.summary} streak={morningCard?.streak ?? null} />
       ) : (
         !evening && morningCard && <MorningCard card={morningCard} />
       )}
@@ -445,10 +469,10 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
         {said}
       </p>
 
-      {isMember && !planned.length && (
+      {isMember && !planned.length && !only && (
         <Card className="mt-3 p-5">
           <p ref={topRef} tabIndex={-1} className="text-[16px] leading-relaxed text-wb-ink outline-none">
-            {plan.note ?? NONE_LEFT}
+            {emptyLine(plan.note)}
           </p>
           <PillLink to={editTo} size="md" className="mt-4">
             {editLabel}
@@ -469,7 +493,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       {only ? (
         <>
           <h2 ref={topRef} tabIndex={-1} className="mt-8 scroll-mt-24 text-[24px] text-wb-ink outline-none">
-            {pickHeading(only.pillar)}
+            {pickHeading(only.pillar, only.whose)}
           </h2>
           {more && <p className="mt-1 text-[15px] text-wb-soft">{more}</p>}
         </>
@@ -484,7 +508,8 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
           </>
         )
       )}
-      <ul hidden={empty} className={cx('mt-4 space-y-3', fresh && settling && 'wb-fresh')}>
+      <ul hidden={empty && !choiceRow} className={cx('mt-4 space-y-3', fresh && settling && 'wb-fresh')}>
+        {!only?.pick && choiceRow}
         {rows.map((item) => (
           <React.Fragment key={item.id}>
             <PlanRow
@@ -508,7 +533,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
               onWent={(choice) => answerWent(item, choice)}
               onSwap={item.id === 'rest' || choosing(item) ? undefined : isMember ? () => openChoices(item.id) : () => swap(item.id)}
               onSkip={isMember && !choosing(item) ? () => skip(item.id) : undefined}
-              busy={busy === item.id}
+              busy={busy === item.id || (choosing(item) && busy === CHOOSING)}
               choices={
                 choices?.id === item.id ? (
                   <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
@@ -528,11 +553,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
               }
               note={swapNote?.id === item.id ? swapNote.text : undefined}
             />
-            {choosing(item) && only && (
-              <li className="wb-arrive">
-                <ChoiceList options={only.choices.map(choiceOf)} onPick={choose} onNone={() => skip(item.id)} busy={busy === item.id} />
-              </li>
-            )}
+            {choosing(item) && choiceRow}
           </React.Fragment>
         ))}
       </ul>
@@ -566,13 +587,13 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
 
       {/* Sticks just above the fixed tab bar, which already pads for the phone's safe area. An empty plan has its own link. */}
-      {!empty && (
+      {(!empty || only) && (
         <div className={cx('sticky z-30 -mx-5 mt-6', aboveTabBar)}>
-          <FooterBar safeArea={false} status={dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
+          <FooterBar safeArea={false} status={empty ? null : dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
             <PillLink to={editTo} tone="outline" size="md" className="flex-1">
               {editLabel}
             </PillLink>
-            {isMember && !wrapUp && (
+            {isMember && !wrapUp && !empty && (
               <PillButton size="md" className="flex-1" onClick={() => setWrapAsked(true)}>
                 Wrap up my day
               </PillButton>

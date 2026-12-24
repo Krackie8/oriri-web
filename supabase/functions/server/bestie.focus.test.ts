@@ -531,6 +531,16 @@ describe('choosing between them', () => {
     expect(await Promise.all([a, b, c].map((s) => weightOf(store, s.id)))).toEqual([0, 0, 0])
   })
 
+  it("each says where Bestie ranked it, so her screen knows whose pick is shown, after a reload too", async () => {
+    const ranks = (p: DayPlan) => [p.suggestions, p.choices].map((l) => l.map((s) => s.choiceRank))
+    const { store, p, b } = await three()
+    expect(ranks(p)).toEqual([[1], [2, 3]])
+    await chosen(store, b.id)
+    expect(ranks(await reload(store))).toEqual([[2], [1, 3]])
+    const several = await plan(setup(), { focus: ['move', 'meal'], minutes: 120 })
+    expect(several.suggestions.map((s) => s.choiceRank)).toEqual([null, null])
+  })
+
   it('a real Swap still counts against what she swapped away', async () => {
     const { store, a } = await three()
     const o = await swapOptions(store, MEMBER, a.id, NOW)
