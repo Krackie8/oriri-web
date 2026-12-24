@@ -1,5 +1,7 @@
 -- Undoes supabase/migrations/20261224000200_bestie_focus_catalogue.sql. Run by hand, in one transaction.
 -- Nothing is deleted: her past Suggestions keep their items and places. The focus columns stay (additive).
+-- This is one-way: the seven slugs and four places stay (retired and rejected), so going forward again needs a new
+-- migration that brings them back, not a second run of the first.
 begin;
 set local lock_timeout = '5s';
 

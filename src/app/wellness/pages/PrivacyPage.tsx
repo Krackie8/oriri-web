@@ -23,15 +23,15 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           <strong className="font-medium text-wb-ink">When you become a Member</strong>, you confirm you are 18 or older, pick your home area, and can
-          add your Instagram handle. You agree to our terms and this notice. We record each choice you make, with the date.
+          add your Instagram handle. You agree to our terms and this notice. We record each choice you make, with the date. We keep your Check-ins
+          (energy, time, budget, area and the Pillars you pick) and the plans Bestie makes from them, because that is the service itself. We keep
+          the area, never where exactly you are.
         </p>
         <p>
           <strong className="font-medium text-wb-ink">If you tick “Make Bestie mine”</strong>, you let Bestie:
         </p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>keep your Check-ins (energy, time, budget and the Pillars you pick) to plan your day;</li>
-          <li>learn from what you accept, skip and complete, to suggest things you’ll love;</li>
-          <li>use your area while you use Oriri, to suggest things near you (we keep the area, never where exactly you are).</li>
+          <li>learn from what you accept, skip and complete, to suggest things you’ll love.</li>
         </ul>
         <p>You can switch it off any time in your Profile.</p>
         <p>
