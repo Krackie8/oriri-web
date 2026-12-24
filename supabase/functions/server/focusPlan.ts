@@ -80,50 +80,76 @@ function choose(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
 }
 
 /**
- * Two or more Pillars: a card for each, in tap order. An item that covers two is taken only when the Pillar whose
- * turn it is has nothing of its own that fits, and the other is still open.
+ * Two or more Pillars: a card for each, in tap order. An item that covers two is taken only for a Pillar with
+ * nothing of its own that fits: when the other is still open, or in place of the other's card.
  */
 function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[] {
-  const picked: Pick[] = []
+  let picked: Pick[] = []
   const open = new Set(focus)
-  let time = s.minutes
-  let money = s.budgetAed
+  const own = (p: Pillar) => ranked.filter((i) => i.pillars.length === 1 && i.pillars[0] === p)
+  const shared = (p: Pillar) => ranked.filter((i) => i.pillars.length > 1 && i.pillars.includes(p))
+  /** The cards an item would stand in for: those it shares a Pillar with. */
+  const replaced = (i: CatalogueItem) => picked.filter((c) => c.item.pillars.some((p) => i.pillars.includes(p)))
+  /** What is left of her money and minutes, without the cards in `but`. */
+  const left = (but: Pick[] = []) => picked.filter((c) => !but.includes(c))
+    .reduce((l, c) => ({ money: l.money - c.charge.cost, time: l.time - timeOf(c.charge) }), { money: s.budgetAed, time: s.minutes })
 
-  /** The minutes to hold back for a Pillar still to come: its shortest light item. Light items are free, so no money is held. */
-  const shortestLight = (p: Pillar) => Math.min(...ranked
-    .filter((i) => i.light && i.pillars.length === 1 && i.pillars[0] === p)
-    .map((i) => s.fitIn(i, money, time)).filter((c) => c !== null).map(timeOf))
+  /** What to hold back for a Pillar still to come: its shortest light item, or its shortest of any kind when no light one is usable. */
+  const holdFor = (p: Pillar): Charge | undefined => {
+    const { money, time } = left()
+    const quickest = (i: CatalogueItem): Charge | null => {
+      // `fitIn` gives the cheapest venue that fits, so ask for less time until none does.
+      let best = s.fitIn(i, money, time)
+      for (let c = best; c; c = s.fitIn(i, money, timeOf(c) - 1)) best = c
+      return best
+    }
+    const shortest = (items: CatalogueItem[]) => items.map(quickest).filter((c) => c !== null)
+      .sort((a, b) => timeOf(a) - timeOf(b) || a.cost - b.cost)[0]
+    return shortest(own(p).filter((i) => i.light)) ?? shortest(own(p))
+  }
 
-  /** Takes the best of `options`, or returns false when none fits. */
+  /** Takes the best of `options` that fits, or returns false when none does. */
   const take = (options: CatalogueItem[], toCome: Pillar[]): boolean => {
-    const holds = new Map<Pillar, number>()
-    // An item needs no time held for a Pillar it covers itself.
-    const fits = (i: CatalogueItem, held: Map<Pillar, number>) =>
-      s.fitIn(i, money, time - [...held].reduce((t, [p, minutes]) => t + (i.pillars.includes(p) ? 0 : minutes), 0))
-    // Tap order, and only while something here still fits: so the last tapped is the first to lose its hold.
+    const holds = new Map<Pillar, Charge>()
+    const fits = (i: CatalogueItem, held: Map<Pillar, Charge>) => {
+      let { money, time } = left(replaced(i))
+      for (const [p, c] of held) {
+        if (i.pillars.includes(p)) continue // it covers that Pillar itself
+        money -= c.cost
+        time -= timeOf(c)
+      }
+      return s.fitIn(i, money, time)
+    }
+    // In tap order, each hold is kept only if something here still fits beside it and the holds before it. So a
+    // Pillar tapped earlier is held for first, though a shorter hold tapped later may stay where a longer one could not.
     for (const p of toCome) {
-      const minutes = shortestLight(p)
-      if (Number.isFinite(minutes) && options.some((i) => fits(i, new Map([...holds, [p, minutes]])))) holds.set(p, minutes)
+      const hold = holdFor(p)
+      if (hold && options.some((i) => fits(i, new Map([...holds, [p, hold]])))) holds.set(p, hold)
     }
     for (const item of options) {
       const charge = fits(item, holds)
       if (!charge) continue
-      picked.push({ item, charge })
+      const gone = replaced(item)
+      picked = [...picked.filter((c) => !gone.includes(c)), { item, charge }]
       item.pillars.forEach((p) => open.delete(p))
-      time -= timeOf(charge)
-      money -= charge.cost
       return true
     }
     return false
   }
 
-  focus.forEach((p, turn) => {
-    if (!open.has(p)) return
-    const options = ranked.filter((i) => i.pillars.includes(p) && i.pillars.every((q) => open.has(q)))
-    const toCome = focus.slice(turn + 1).filter((q) => open.has(q))
-    if (!take(options.filter((i) => i.pillars.length === 1), toCome)) take(options.filter((i) => i.pillars.length > 1), toCome)
-  })
-  return picked
+  const turn = (p: Pillar, toCome: Pillar[]) =>
+    take(own(p), toCome) || take(shared(p).filter((i) => i.pillars.every((q) => open.has(q))), toCome)
+  /** Lets an item that covers `p` and one carded Pillar replace that card, never one that covers a third Pillar. */
+  const share = (p: Pillar, toCome: Pillar[]) =>
+    take(shared(p).filter((i) => replaced(i).length === 1 && replaced(i)[0].item.pillars.every((q) => i.pillars.includes(q))), toCome)
+
+  const openAfter = (p: Pillar) => focus.slice(focus.indexOf(p) + 1).filter((q) => open.has(q))
+  for (const p of focus) if (open.has(p)) turn(p, openAfter(p))
+  // A replacement can be shorter than the card it replaces, so look again until nothing more goes in.
+  while (focus.some((p) => open.has(p) && (turn(p, openAfter(p)) || share(p, openAfter(p))))) { /* each round covers another Pillar */ }
+
+  const place = (c: Pick) => Math.min(...c.item.pillars.map((p) => focus.indexOf(p)))
+  return picked.sort((a, b) => place(a) - place(b))
 }
 
 /** `items` is her plan, in tap order; `choices` is what else she may choose when she picked one Pillar. */

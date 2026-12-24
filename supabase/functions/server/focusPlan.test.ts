@@ -55,9 +55,13 @@ describe.each(Object.entries(DAYS))('every focus, energy, time and budget: %s', 
     if (time > minutes || cost > budgetAed || choices.some((c) => timeOf(c.charge) > minutes || c.charge.cost > budgetAed)) wrong.over.push(at)
     const filled = items.flatMap((p) => p.item.pillars)
     if (new Set(filled).size !== filled.length) wrong.shared.push(at)
-    // An item could still go in when it fits what is left and shares no Pillar with a card.
-    const fitsStill = catalogue.filter((i) => allowedFor(i, focus) && usable(i) && !i.pillars.some((p) => filled.includes(p))
-      && s.fitIn(i, budgetAed - cost, minutes - time) !== null)
+    // An item could still add an empty Pillar, in what is left plus what the cards it stands in for take, if no other Pillar loses its card.
+    const fitsStill = catalogue.filter((i) => {
+      if (!allowedFor(i, focus) || !usable(i) || i.pillars.every((p) => filled.includes(p)) || (focus.length === 1 && items.length)) return false
+      const replaced = items.filter((c) => c.item.pillars.some((p) => i.pillars.includes(p)))
+      return replaced.every((c) => c.item.pillars.every((p) => i.pillars.includes(p)))
+        && s.fitIn(i, replaced.reduce((t, c) => t + c.charge.cost, budgetAed - cost), replaced.reduce((t, c) => t + timeOf(c.charge), minutes - time)) !== null
+    })
     if (fitsStill.length) wrong.missed.push(`${at}: ${fitsStill.map((i) => i.slug)}`)
   }
 
@@ -95,6 +99,12 @@ describe('every picked Pillar gets a turn', () => {
     expect(pickFocus(catalogue, ['meal', 'mindset', 'move'], signals({ minutes: 15 })).items.map((p) => p.pillar)).toEqual(['meal', 'mindset'])
   })
 
+  it('a Pillar whose shortest item cannot fit gives way to a shorter one tapped later', () => {
+    expect(pickFocus(catalogue, ['meal', 'move', 'mindset'], signals({ minutes: 10 })).items.map((p) => p.pillar)).toEqual(['meal', 'mindset'])
+  })
+
+  it('every light item is free', () => expect(CATALOGUE_SEED.filter((i) => i.light && i.costAed !== 0)).toEqual([]))
+
   it('a cheaper venue far away does not use up the time held for the next Pillar', () => {
     const fitIn: FocusSignals['fitIn'] = (i, money, minutes) => {
       const venues = i.slug === 'swim' ? [{ cost: 40, minutes: 30, travel: 30 }, { cost: 60, minutes: 30, travel: 10 }] : [{ cost: i.costAed, minutes: i.durationMin, travel: 0 }]
@@ -112,6 +122,51 @@ describe('every picked Pillar gets a turn', () => {
     expect(items[0].pillar).toBe(first)
     expect(items[0].charge.cost).toBeGreaterThanOrEqual(140)
     expect(items[1].charge.cost).toBeLessThanOrEqual(10)
+  })
+})
+
+describe('after a reach-out, when Meet has no light item left', () => {
+  const out = ids(...REACH_OUTS)
+  const covered = (focus: Pillar[], over: Partial<FocusSignals>) =>
+    pickFocus(catalogue, focus, signals({ out, banned: out, ...over })).items.flatMap((p) => p.item.pillars).sort()
+
+  it.each([
+    [['move', 'meet_up'], 60, 200], [['meal', 'meet_up'], 60, 200], [['move', 'meet_up'], 20, 0], [['meet_up', 'move'], 30, 0],
+  ] as [Pillar[], number, number][])('%s in %i minutes at AED %i covers both', (focus, minutes, budgetAed) => {
+    expect(covered(focus, { minutes, budgetAed })).toEqual([...focus].sort())
+  })
+
+  it.each([['reach-outs out', []], ['and Listen together was yesterday', ['listentogether']]])('no Pillar of a pair is empty while both can be covered: %s', (_, yesterday) => {
+    const banned = ids(...REACH_OUTS, ...yesterday)
+    const missed: string[] = []
+    for (const focus of TAP_ORDERS.filter((o) => o.length === 2)) for (const energy of ENERGIES)
+      for (const minutes of [10, 20, 30, 60, 120]) for (const budgetAed of [0, 100, 200]) {
+        const usable = catalogue.filter((i) => allowedFor(i, focus) && i.energyFit.includes(energy) && !(i.light ? out : banned).has(i.id))
+        const own = (p: Pillar) => usable.filter((i) => i.pillars.length === 1 && i.pillars[0] === p)
+        const separately = own(focus[0]).some((a) => own(focus[1]).some((b) => a.durationMin + b.durationMin <= minutes && a.costAed + b.costAed <= budgetAed))
+        const together = usable.some((i) => i.pillars.length === 2 && i.durationMin <= minutes && i.costAed <= budgetAed)
+        const { items } = pickFocus(catalogue, focus, signals({ energy, minutes, budgetAed, out, banned }))
+        const at = `${focus} ${energy} ${minutes} min AED ${budgetAed}: ${slugs(items)}`
+        if ((separately || together) && new Set(items.flatMap((p) => p.item.pillars)).size < 2) missed.push(at)
+        if (separately && items.length < 2) missed.push(`${at} (separate cards fit)`)
+      }
+    expect(missed).toEqual([])
+  })
+
+  it('holds money as well as time for a Pillar whose only item costs', () => {
+    const { items } = pickFocus(only('hotclass', 'swim', 'coffeefriend'), ['move', 'meet_up'], signals({ energy: 'high', minutes: 120, budgetAed: 150 }))
+    expect(slugs(items)).toEqual(['swim', 'coffeefriend'])
+  })
+})
+
+describe('a Pillar to come whose only item is at a place', () => {
+  it('is held for at its nearest venue, not a cheaper one too far to leave room', () => {
+    const fitIn: FocusSignals['fitIn'] = (i, money, minutes) => {
+      const venues = i.slug === 'coffeefriend' ? [{ cost: 20, minutes: 45, travel: 40 }, { cost: 40, minutes: 45, travel: 10 }] : [{ cost: i.costAed, minutes: i.durationMin, travel: 0 }]
+      return venues.find((v) => v.cost <= money && timeOf(v) <= minutes) ?? null
+    }
+    const { items } = pickFocus(only('soundbath', 'bodyscan', 'coffeefriend'), ['mindset', 'meet_up'], signals({ minutes: 90, budgetAed: 300, fitIn }))
+    expect(slugs(items)).toEqual(['bodyscan', 'coffeefriend'])
   })
 })
 
@@ -133,6 +188,16 @@ describe('activities that cover two Pillars', () => {
     const { items } = pickFocus(catalogue, ['meet_up', 'move'], signals({ minutes: 25, budgetAed: 0, out, banned: out }))
     expect(items).toHaveLength(1)
     expect(items[0].item.pillars).toEqual(['move', 'meet_up'])
+  })
+
+  it('never replace a card that covers a Pillar they do not', () => {
+    const { items } = pickFocus(only('teafriend', 'stretchcall'), ['meal', 'meet_up', 'move'], signals({ minutes: 30 }))
+    expect(slugs(items)).toEqual(['teafriend'])
+  })
+
+  it('replace one card and leave the others, in tap order', () => {
+    const { items } = pickFocus(only('walk', 'waterfruit', 'stretchcall'), ['meal', 'move', 'meet_up'], signals({ minutes: 25 }))
+    expect(slugs(items)).toEqual(['waterfruit', 'stretchcall'])
   })
 
   it('leave time for a third Pillar', () => {
