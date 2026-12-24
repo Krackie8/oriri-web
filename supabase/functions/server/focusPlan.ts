@@ -94,9 +94,10 @@ export const hardMoveOnEach = (rows: HistoryRow[], days: string[], hard: Set<str
 
 /**
  * Two or more Pillars: a card for each, in tap order. An item that covers two is taken only for a Pillar with
- * nothing of its own that fits: when the other is still open, or in place of the other's card.
+ * nothing of its own that fits: when the other is still open, or in place of the other's card. With `spareRested`,
+ * more is held back for the Pillars still to come, so that each can have something rested.
  */
-function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[] {
+function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals, spareRested: boolean): Pick[] {
   let picked: Pick[] = []
   const open = new Set(focus)
   const own = (p: Pillar) => ranked.filter((i) => i.pillars.length === 1 && i.pillars[0] === p)
@@ -107,8 +108,9 @@ function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[
   const left = (but: Pick[] = []) => picked.filter((c) => !but.includes(c))
     .reduce((l, c) => ({ money: l.money - c.charge.cost, time: l.time - timeOf(c.charge) }), { money: s.budgetAed, time: s.minutes })
 
-  /** What to hold back for a Pillar still to come: its shortest light item, or its shortest of any kind when no light one is usable. */
-  const holdFor = (p: Pillar): Charge | undefined => {
+  const rested = (i: CatalogueItem) => s.restingSince(i) === null && !s.passedOverRecently(i)
+  /** The least that one of `items` would take of what is left: the shortest, then the cheapest. */
+  const shortest = (items: CatalogueItem[]): Charge | undefined => {
     const { money, time } = left()
     const quickest = (i: CatalogueItem): Charge | null => {
       // `fitIn` gives the cheapest venue that fits, so ask for less time until none does.
@@ -116,10 +118,10 @@ function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[
       for (let c = best; c; c = s.fitIn(i, money, timeOf(c) - 1)) best = c
       return best
     }
-    const shortest = (items: CatalogueItem[]) => items.map(quickest).filter((c) => c !== null)
-      .sort((a, b) => timeOf(a) - timeOf(b) || a.cost - b.cost)[0]
-    return shortest(own(p).filter((i) => i.light)) ?? shortest(own(p))
+    return items.map(quickest).filter((c) => c !== null).sort((a, b) => timeOf(a) - timeOf(b) || a.cost - b.cost)[0]
   }
+  /** What to hold back for a Pillar still to come: its shortest light item, or its shortest of any kind when no light one is usable. */
+  const holdFor = (p: Pillar) => shortest(own(p).filter((i) => i.light)) ?? shortest(own(p))
 
   /** Takes the best of `options` that fits, or returns false when none does. */
   const take = (options: CatalogueItem[], toCome: Pillar[]): boolean => {
@@ -138,6 +140,14 @@ function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[
     for (const p of toCome) {
       const hold = holdFor(p)
       if (hold && options.some((i) => fits(i, new Map([...holds, [p, hold]])))) holds.set(p, hold)
+    }
+    // Then, in tap order, hold for something rested instead, or she would get the same shortest item day after day. Only
+    // when every other hold stays and this Pillar keeps a card, a rested one if it can have one.
+    const restedOptions = options.filter(rested)
+    const mustFit = restedOptions.some((i) => fits(i, holds)) ? restedOptions : options
+    if (spareRested) for (const p of toCome) {
+      const hold = shortest(own(p).filter(rested))
+      if (hold && mustFit.some((i) => fits(i, new Map([...holds, [p, hold]])))) holds.set(p, hold)
     }
     for (const item of options) {
       const charge = fits(item, holds)
@@ -165,6 +175,14 @@ function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[
   return picked.sort((a, b) => place(a) - place(b))
 }
 
+/** The plan that leaves room for rested items, unless a Pillar would lose its card to it: a shared item can need that room. */
+function coverRested(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals): Pick[] {
+  const plain = cover(ranked, focus, s, false)
+  const roomy = cover(ranked, focus, s, true)
+  const covers = (plan: Pick[], p: Pillar) => plan.some((c) => c.item.pillars.includes(p))
+  return focus.every((p) => covers(roomy, p) || !covers(plain, p)) ? roomy : plain
+}
+
 /** `items` is her plan, in tap order; `choices` is what else she may choose when she picked one Pillar. */
 export function pickFocus(catalogue: CatalogueItem[], focus: Pillar[], s: FocusSignals):
   { items: { item: CatalogueItem; pillar: Pillar; charge: Charge }[]; choices: { item: CatalogueItem; charge: Charge }[] } {
@@ -172,7 +190,7 @@ export function pickFocus(catalogue: CatalogueItem[], focus: Pillar[], s: FocusS
     .filter((i) => allowedFor(i, focus) && i.energyFit.includes(s.energy) && !(i.light ? s.out : s.banned).has(i.id))
     .sort(better(s))
   const one = focus.length === 1
-  const picked = one ? choose(ranked, s) : cover(ranked, focus, s)
+  const picked = one ? choose(ranked, s) : coverRested(ranked, focus, s)
   return {
     items: (one ? picked.slice(0, 1) : picked).map((p) => ({ ...p, pillar: filedUnder(p.item, focus) })),
     choices: one ? picked.slice(1) : [],

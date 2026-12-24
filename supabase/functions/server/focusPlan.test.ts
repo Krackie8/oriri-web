@@ -125,6 +125,57 @@ describe('every picked Pillar gets a turn', () => {
   })
 })
 
+describe('time held for a Pillar still to come leaves room for something rested', () => {
+  const since = (...resting: string[]) => (i: CatalogueItem) => (resting.includes(i.slug) ? '2026-12-20' : null)
+  const from = only('walk', 'legsup', 'waterfruit', 'toast')
+  const plan = (over: Partial<FocusSignals>, items = from, focus: Pillar[] = ['move', 'meal']) => slugs(pickFocus(items, focus, signals({ minutes: 25, ...over })).items)
+
+  it('the first card is shorter when it has to be', () => {
+    expect(plan({ restingSince: since('waterfruit') })).toEqual(['legsup', 'toast'])
+  })
+  it('the first card stays when both fit anyway', () => {
+    expect(plan({ minutes: 30, restingSince: since('waterfruit') })).toEqual(['walk', 'toast'])
+  })
+  it('what she lately passed over is not held for', () => {
+    expect(plan({ passedOverRecently: (i) => i.slug === 'waterfruit' })).toEqual(['legsup', 'toast'])
+  })
+  it('with nothing rested, the shortest is held for as before', () => {
+    expect(plan({ restingSince: since('waterfruit', 'toast') })).toEqual(['walk', 'waterfruit'])
+  })
+  it('the resting one is held for when a rested one would leave the first Pillar without a card', () => {
+    expect(plan({ minutes: 15, restingSince: since('waterfruit') })).toEqual(['legsup', 'waterfruit'])
+  })
+  it('the resting one is held for when a rested one costs too much', () => {
+    expect(plan({ minutes: 60, budgetAed: 60, restingSince: since('waterfruit') }, only('swim', 'waterfruit', 'juice'))).toEqual(['swim', 'waterfruit'])
+  })
+  it('the first Pillar does not repeat to spare a later one', () => {
+    expect(plan({ minutes: 15, restingSince: since('waterfruit', 'journal') }, only('waterfruit', 'toast', 'journal', 'bodyscan'), ['meal', 'mindset'])).toEqual(['toast', 'journal'])
+  })
+  it('never costs a third Pillar its card', () => {
+    expect(plan({ minutes: 20, restingSince: since('waterfruit') }, only('legsup', 'waterfruit', 'toast', 'journal'), ['move', 'meal', 'mindset'])).toEqual(['legsup', 'waterfruit', 'journal'])
+  })
+
+  it('never costs a Pillar the item it could share', () => {
+    // A 20-minute walk can give way to a 20-minute stretch with a friend; a shorter first card and a longer Meal could not.
+    expect(plan({ restingSince: since('waterfruit') }, only('walk', 'legsup', 'waterfruit', 'toast', 'stretchcall'), ['move', 'meal', 'meet_up']))
+      .toEqual(['stretchcall', 'waterfruit'])
+  })
+
+  it('no Pillar loses its card to it, in every focus and energy when time is tight', () => {
+    const shortest = ['waterfruit', 'journal', 'daylight', 'sleep', 'reachout', 'photomemory', 'stretch']
+    const lost: string[] = []
+    for (const [name, day] of Object.entries(DAYS)) for (const focus of TAP_ORDERS.filter((o) => o.length > 1))
+      for (const energy of ENERGIES) for (const minutes of [15, 20, 25, 30, 60]) for (const budgetAed of [0, 100]) {
+        const covered = (restingSince: FocusSignals['restingSince']) =>
+          pickFocus(catalogue, focus, signals({ ...day, energy, minutes, budgetAed, restingSince })).items.flatMap((p) => p.item.pillars).length
+        // With everything resting nothing rested is held for, so this is the plain hold.
+        const plain = covered(() => '2026-12-20')
+        if (covered(since(...shortest)) < plain || covered(() => null) < plain) lost.push(`${name}: ${focus} ${energy} ${minutes} min AED ${budgetAed}`)
+      }
+    expect(lost).toEqual([])
+  })
+})
+
 describe('after a reach-out, when Meet has no light item left', () => {
   const out = ids(...REACH_OUTS)
   const covered = (focus: Pillar[], over: Partial<FocusSignals>) =>
