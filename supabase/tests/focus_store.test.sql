@@ -129,6 +129,87 @@ select pg_temp.check(pg_temp.ever() = array['bowl','colleaguelunch','friendwalk'
 update bestie.catalogue_items set retired_at = now() where slug = 'colleaguelunch';
 select pg_temp.check((select l.item_pillars from fp2, pg_temp.load(fp2.id) l where l.item_slug = 'colleaguelunch') = array['meal','meet_up'], 'a retired item still says which Pillars it covered');
 select pg_temp.check((select count(*) from pg_temp.load(pg_temp.record_focus('{move}', '2026-12-21', '2026-12-21T05:00:00Z', '[]'))) = 0, 'a plan with nothing in it is stored');
+
+-- choose: what it answers is 'chosen', 'already' (the plan as it is) or 'refused' (null in the store).
+create or replace function pg_temp.choose(m uuid, plan uuid, pick uuid, at timestamptz) returns text language plpgsql as $$
+declare was text; n int;
+begin
+  perform 1 from bestie.members where id = m for update;
+  select s.outcome::text into was
+  from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+  where s.id = pick and d.id = plan and d.member_id = m and d.status = 'active'
+    and s.choice_rank is not null and s.outcome in ('not_picked', 'shown', 'accepted')
+    and not exists (select 1 from bestie.suggestions x
+                    where x.day_plan_id = d.id and x.choice_rank is not null and x.outcome in ('completed', 'skipped', 'swapped'));
+  if was is null then return 'refused'; end if;
+  if was <> 'not_picked' then return 'already'; end if;
+  update bestie.suggestions set outcome = 'not_picked', outcome_at = at
+  where day_plan_id = plan and choice_rank is not null and outcome in ('shown', 'accepted');
+  get diagnostics n = row_count;
+  if n = 0 then return 'refused'; end if;
+  if n > 1 then raise exception 'plan % had % shown choices', plan, n; end if;
+  update bestie.suggestions set outcome = 'shown', outcome_at = at where id = pick;
+  return 'chosen';
+end $$;
+-- setOutcome, as a skip uses it.
+create or replace function pg_temp.skip(m uuid, pick uuid, at timestamptz) returns bigint language plpgsql as $$
+declare n bigint;
+begin
+  perform 1 from bestie.members where id = m for update;
+  update bestie.suggestions set outcome = 'skipped'::bestie.suggestion_outcome, outcome_at = at
+  where id = pick and member_id = m and outcome::text = any(array['shown', 'accepted']);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+create temp table fp3 on commit drop as select pg_temp.record_focus('{meal}', '2026-12-22', '2026-12-22T05:00:00Z', '[
+  {"slug":"bowl","pillar":"meal","outcome":"shown","rank":1},
+  {"slug":"oats","pillar":"meal","outcome":"not_picked","rank":2},
+  {"slug":"mezze","pillar":"meal","outcome":"not_picked","rank":3},
+  {"slug":"toast","pillar":"meal","outcome":"not_picked"}]') as id;
+create or replace function pg_temp.pick(want text) returns uuid language sql as $$
+  select s.id from bestie.suggestions s join fp3 on fp3.id = s.day_plan_id join bestie.catalogue_items c on c.id = s.catalogue_item_id where c.slug = want
+$$;
+create or replace function pg_temp.choose3(want text, at timestamptz default '2026-12-22T05:10:00Z') returns text language sql as $$
+  select pg_temp.choose('00000000-0000-0000-0000-000000000fa2', (select id from fp3), pg_temp.pick(want), at)
+$$;
+create or replace function pg_temp.outcomes() returns text[] language sql as $$
+  select array_agg(s.outcome::text order by s.choice_rank) from bestie.suggestions s, fp3 where s.day_plan_id = fp3.id and s.choice_rank is not null
+$$;
+select pg_temp.check(pg_temp.choose3('oats') = 'chosen', 'she chooses the second');
+select pg_temp.check(pg_temp.outcomes() = array['not_picked','shown','not_picked'], 'the first gives way to it');
+select pg_temp.check(pg_temp.choose3('oats') = 'already', 'a second call in a row finds it shown');
+select pg_temp.check(pg_temp.outcomes() = array['not_picked','shown','not_picked'], 'and changes nothing');
+select pg_temp.check(pg_temp.choose3('mezze') = 'chosen' and pg_temp.choose3('bowl') = 'chosen', 'two different ones in a row are both taken');
+select pg_temp.check(pg_temp.outcomes() = array['shown','not_picked','not_picked'], 'and only the last is shown');
+select pg_temp.check((select count(distinct s.created_at) = 1 from bestie.suggestions s, fp3 where s.day_plan_id = fp3.id), 'all still count from the Check-in');
+select pg_temp.check(pg_temp.choose3('toast') = 'refused', 'one with no rank is not a choice');
+select pg_temp.check(pg_temp.choose('00000000-0000-0000-0000-000000000fa3', (select id from fp3), pg_temp.pick('oats'), now()) = 'refused', 'another Member cannot choose for her');
+select pg_temp.check(pg_temp.choose('00000000-0000-0000-0000-000000000fa2', (select id from fp2), pg_temp.pick('oats'), now()) = 'refused', 'nor is it a choice of another plan');
+select pg_temp.check(pg_temp.choose('00000000-0000-0000-0000-000000000fa2', fp.id, s.id, now()) = 'refused', 'a replaced plan cannot be chosen from')
+  from fp join bestie.suggestions s on s.day_plan_id = fp.id where s.choice_rank = 2;
+update bestie.catalogue_items set retired_at = now() where slug = 'bowl';
+select pg_temp.check(pg_temp.choose3('oats') = 'chosen' and pg_temp.outcomes() = array['not_picked','shown','not_picked'], 'a retired one that was shown gives way like any other');
+select pg_temp.check(pg_temp.skip('00000000-0000-0000-0000-000000000fa2', pg_temp.pick('bowl'), now()) = 0, 'a skip that arrives after a choose finds the old one no longer open');
+savepoint open;
+select pg_temp.check(pg_temp.skip('00000000-0000-0000-0000-000000000fa2', pg_temp.pick('oats'), now()) = 1 and pg_temp.choose3('mezze') = 'refused', 'after a skip there is nothing to choose');
+rollback to open;
+update bestie.suggestions set outcome = 'completed' where id = pg_temp.pick('oats');
+select pg_temp.check(pg_temp.choose3('mezze') = 'refused', 'nor after a tick');
+rollback to open;
+update bestie.suggestions set outcome = 'swapped' where id = pg_temp.pick('oats');
+select pg_temp.check(pg_temp.choose3('mezze') = 'refused', 'nor after a swap');
+rollback to open;
+update bestie.suggestions set outcome = 'not_picked' where id = pg_temp.pick('oats');
+select pg_temp.check(pg_temp.choose3('mezze') = 'refused' and pg_temp.outcomes() = array['not_picked','not_picked','not_picked'], 'with none shown nothing is written');
+rollback to open;
+update bestie.suggestions set outcome = 'shown' where id = pg_temp.pick('bowl');
+select pg_temp.raises($q$select pg_temp.choose3('mezze')$q$, 'P0001', 'with two shown it aborts');
+select pg_temp.check(pg_temp.outcomes() = array['shown','shown','not_picked'], 'and takes its update back');
+rollback to open;
+-- suggestionToComplete's Suggestion.
+select pg_temp.check((select s.choice_rank = 2 and s.outcome::text = 'shown' and d.plan_date::text = '2026-12-22' and d.status = 'active'
+  from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+  where s.id = pg_temp.pick('oats') and s.member_id = '00000000-0000-0000-0000-000000000fa2'), 'what she is about to complete carries its rank');
 rollback;
 
 -- 2. The Catalogue.

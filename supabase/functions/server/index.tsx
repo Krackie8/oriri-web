@@ -13,7 +13,7 @@ import { startReminders, stopReminders, type ReminderStore } from './reminders.t
 import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
-  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, tapPlace, wentTo, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
+  checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, chooseSuggestion, skipSuggestion, feelSuggestion, tapPlace, wentTo, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type PlaceCard, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
@@ -8377,6 +8377,7 @@ const postgresBestieStore: BestieStore = {
   async setOutcome(memberId, suggestionId, from, to, at) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
       return tx`
         update bestie.suggestions set outcome = ${to}::bestie.suggestion_outcome, outcome_at = ${at}
         where id = ${suggestionId} and member_id = ${memberId} and outcome::text = any(${from})
@@ -8442,13 +8443,40 @@ const postgresBestieStore: BestieStore = {
       return await loadStoredPlan(tx, plan);
     });
   },
+  // One of the choices for a single Pillar. Replayed on the twin in supabase/tests/focus_store.test.sql.
+  async choose(memberId, planId, suggestionId, at) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      const [target] = await tx`
+        select s.outcome::text as outcome
+        from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+        where s.id = ${suggestionId} and d.id = ${planId} and d.member_id = ${memberId} and d.status = 'active'
+          and s.choice_rank is not null and s.outcome in ('not_picked', 'shown', 'accepted')
+          and not exists (select 1 from bestie.suggestions x
+                          where x.day_plan_id = d.id and x.choice_rank is not null and x.outcome in ('completed', 'skipped', 'swapped'))`;
+      if (!target) return null;
+      if (target.outcome === 'not_picked') {
+        const was = await tx`
+          update bestie.suggestions set outcome = 'not_picked', outcome_at = ${at}
+          where day_plan_id = ${planId} and choice_rank is not null and outcome in ('shown', 'accepted')
+          returning id`;
+        if (was.length === 0) return null;
+        // Cannot happen under the lock; throwing takes the update back.
+        if (was.length > 1) throw new Error(`plan ${planId} had ${was.length} shown choices`);
+        await tx`update bestie.suggestions set outcome = 'shown', outcome_at = ${at} where id = ${suggestionId}`;
+      }
+      const [plan] = await tx`select id, member_id, check_in_id, plan_date::text, created_at::text from bestie.day_plans where id = ${planId}`;
+      return await loadStoredPlan(tx, plan);
+    });
+  },
   // #72: Completing with Proof. Replayed on the twin in supabase/tests/completion_store.test.sql.
   async suggestionToComplete(memberId, suggestionId) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
         select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version,
-               s.replaces_id, s.activity_min, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
+               s.replaces_id, s.activity_min, s.choice_rank, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
         where s.id = ${suggestionId} and s.member_id = ${memberId}`;
     });
@@ -8884,6 +8912,19 @@ app.post('/make-server-a278ea32/bestie/suggestions/:id/swap', async (c) => {
   } catch (e) {
     console.log(`bestie/swap failed: ${e}`);
     return c.json({ success: false, error: 'Could not swap right now. Please try again.' }, 500);
+  }
+});
+
+// Which of the choices for her one Pillar is hers. It costs nothing, and she can go back and forth.
+app.post('/make-server-a278ea32/bestie/suggestions/:id/choose', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    return changeReply(c, UUID.test(id) ? await chooseSuggestion(postgresBestieStore, { id: user.id }, id, new Date()) : { outcome: 'notFound' });
+  } catch (e) {
+    console.log(`bestie/choose failed: ${e}`);
+    return c.json({ success: false, error: 'Could not choose that right now. Please try again.' }, 500);
   }
 });
 

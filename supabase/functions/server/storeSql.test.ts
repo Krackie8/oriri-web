@@ -35,6 +35,16 @@ describe('a Check-in with focus', () => {
   })
 })
 
+describe('choosing and skipping cannot cross', () => {
+  it.each(['setOutcome', 'choose', 'recordSwap', 'recordCompletion'])('%s locks her member row before it touches a Suggestion', (name) => {
+    const body = src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
+    const lock = body.indexOf('from bestie.members where id =')
+    expect(lock).toBeGreaterThan(0)
+    expect(body.slice(lock)).toMatch(/^.* for update`/)
+    expect(body.indexOf('bestie.suggestions')).toBeGreaterThan(lock)
+  })
+})
+
 describe('the morning store reads dates as text (#74)', () => {
   // postgres.js turns a date column into a JS Date; the module compares YYYY-MM-DD strings.
   it('every date it reads comes through to_char', () => {

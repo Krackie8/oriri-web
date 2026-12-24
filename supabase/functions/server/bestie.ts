@@ -26,7 +26,10 @@
  *   and up to two more choices, two or more a card each, and the plan may be empty, with a note. A Check-in without focus
  *   (the old app) is planned by the rules above and keeps the bestie-10 label.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
- *   recorded swapped; her pick and the ones she passed on point back to it.
+ *   recorded swapped; her pick and the ones she passed on point back to it. In a focus plan the new one covers every
+ *   Pillar she picked that the old one filled, and none that another card fills.
+ * - Choosing between the three of a one-Pillar plan is not a swap: outcomes move between the rows, so it costs nothing
+ *   in taste, and the time gate still counts from the Check-in.
  *
  * No Deno or network code here, so vitest drives it with the in-memory store.
  * The Postgres store lives in index.tsx (its SQL is replayed in supabase/tests/day_plan_store.test.sql).
@@ -253,7 +256,7 @@ export interface BestieStore {
   history(memberId: string, sinceDate: string): Promise<HistoryRow[]>
   /** Every Catalogue item she has ever been shown; a choice she passed over (ranked, not picked) does not count. */
   everShown(memberId: string): Promise<string[]>
-  /** Moves her Suggestion from one of `from` to `to`; false when it is not hers or not in `from`. */
+  /** Moves her Suggestion from one of `from` to `to`, under her member-row lock; false when it is not hers or not in `from`. */
   setOutcome(memberId: string, suggestionId: string, from: Outcome[], to: Outcome, at: string): Promise<boolean>
   /**
    * Saves (or, with null, clears) how her Suggestion felt; false when it is not hers. One from a plan she has
@@ -275,6 +278,12 @@ export interface BestieStore {
    * her pick as shown and the ones she passed on as not_picked, all pointing to it. Null if it was no longer open.
    */
   recordSwap(s: NewSwap): Promise<StoredPlan | null>
+  /**
+   * In one transaction under her member-row lock: makes this ranked choice the shown one, and the one shown until now
+   * not_picked. The plan comes back unchanged when it is shown already. Null, and nothing written, unless the plan is hers
+   * and active, the choice is one of its ranked ones, none of those is completed, skipped or swapped, and exactly one was shown.
+   */
+  choose(memberId: string, planId: string, suggestionId: string, at: string): Promise<StoredPlan | null>
   /** Her Suggestion with its plan, any outcome; null when it is not hers. */
   suggestionToComplete(memberId: string, suggestionId: string): Promise<CompletionTarget | null>
   /** Her live (not undone) Completions with completed_at in [from, to). */
@@ -756,7 +765,7 @@ const rank = (i: CatalogueItem, ctx: Ctx) => [
   restRank(i, ctx),
   ctx.hot && i.outdoor ? 0 : 1, // in the heat, indoor first
   suits(i, ctx),
-  i.pillars.length, // then two-Pillar items, which save time
+  ctx.input.focus ? 0 : i.pillars.length, // then two-Pillar items, which save time; with focus that lifts nothing
   i.light ? 0 : 1, // a fuller pick before a light version
   i.costAed, // she told us her budget: use it
   i.durationMin,
@@ -1206,9 +1215,8 @@ async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { out
   const old = byId.get(o.target.catalogue_item_id)
   const quick = isQuick(catalogue, input)
   // The rest of today's plan, at the numbers it was cut with.
-  const others: { cost: number; time: number }[] = o.stored.suggestions
-    .filter((s: SuggestionRow) => s.id !== o.target.id && IN_PLAN.includes(s.outcome) && byId.has(s.catalogue_item_id))
-    .map((s: SuggestionRow) => plannedOf(s, byId))
+  const cards = o.stored.suggestions.filter((s) => s.id !== o.target.id && IN_PLAN.includes(s.outcome) && byId.has(s.catalogue_item_id))
+  const others = cards.map((s) => plannedOf(s, byId))
   const timeLeft = input.minutes - others.reduce((t, x) => t + x.time, 0)
   const moneyLeft = input.budgetAed - others.reduce((t, x) => t + x.cost, 0)
   // What each option would take from what is left: it is shown, and its shortlist cut, at these numbers.
@@ -1218,10 +1226,16 @@ async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { out
   if (!old) return { options: [] as CatalogueItem[], input, byId, quick, snapOf, charge }
   const shownToday = new Set(history.filter((r) => r.plan_date === o.today).map((r) => r.catalogue_item_id))
   const fits = (i: CatalogueItem) => !shownToday.has(i.id) && ctx.fitIn(i, moneyLeft, timeLeft) !== null
-  const light = old.pillars.length === 1 ? lightFor(catalogue, old.pillars[0], input.energy) : undefined
+  const { focus } = input
+  // With focus: every Pillar she picked that the old card filled, and none that another card fills (the first breath fills none).
+  const filled = focus ? old.pillars.filter((p) => focus.includes(p)) : old.pillars
+  const taken = cards.map((s) => byId.get(s.catalogue_item_id)!).filter((i) => i.slug !== FIRST_BREATH_SLUG).flatMap((i) => i.pillars)
+  const covers = (i: CatalogueItem) => !focus ? samePillars(i, old)
+    : filled.length > 0 && filled.every((p) => i.pillars.includes(p)) && allowedFor(i, focus) && !i.pillars.some((p) => taken.includes(p))
+  const light = filled.length === 1 ? lightFor(catalogue, filled[0], input.energy) : undefined
   const all = [
-    ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && samePillars(i, old) && offered(i, input) && fits(i)).sort(better(ctx)),
-    ...(light && !ctx.out.has(light.id) && fits(light) ? [light] : []),
+    ...catalogue.filter((i) => !i.light && !ctx.banned.has(i.id) && covers(i) && offered(i, input) && fits(i)).sort(better(ctx)),
+    ...(light && !ctx.out.has(light.id) && covers(light) && fits(light) ? [light] : []),
   ]
   // Resting things are offered only when there is nothing rested (DEC-054).
   const rested = all.filter((i) => !ctx.resting.has(i.id))
@@ -1261,8 +1275,10 @@ export async function swapSuggestion(store: BestieStore, user: { id: string }, s
   if (!pick) return { outcome: 'notOffered' }
   const today = dubaiDate(now)
   const snap = snapOf(pick)
+  // The new card stays under the Pillar the old one was filed under, when it covers that.
+  const under = (i: CatalogueItem) => (input.focus && i.pillars.includes(o.target.pillar) ? o.target.pillar : pillarFor(i, input.focus))
   const row = (i: CatalogueItem): NewSuggestion => ({
-    catalogue_item_id: i.id, pillar: pillarFor(i, input.focus), is_light: i.light, is_new_for_you: false,
+    catalogue_item_id: i.id, pillar: under(i), is_light: i.light, is_new_for_you: false,
     reason: why(i, input, today, false, false, quick), engine_version: engineFor(input.focus),
   })
   const stored = await store.recordSwap({
@@ -1271,6 +1287,21 @@ export async function swapSuggestion(store: BestieStore, user: { id: string }, s
   })
   if (!stored) return { outcome: 'notFound' }
   const [ring, cards] = await Promise.all([ringFrom(store, o.memberId, stored, now), cardsFor(store, stored)])
+  return { outcome: 'planned', plan: view(stored, byId, ring, cards) }
+}
+
+/** She would rather have another of the choices for her one Pillar: it becomes her plan, and the one shown until now a choice. */
+export async function chooseSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<ChangeOutcome> {
+  const member = await store.getMember(user.id)
+  if (!member) return { outcome: 'notJoined' }
+  const current = await store.activePlan(member.id, dubaiDate(now))
+  const target = current?.suggestions.find((s) => s.id === suggestionId)
+  if (!current || !target) return { outcome: 'notFound' }
+  const byId = new Map((await store.catalogue('dubai')).map((i) => [i.id, i]))
+  // One retired since is no longer on her screen's list.
+  const stored = byId.has(target.catalogue_item_id) ? await store.choose(member.id, current.plan.id, target.id, now.toISOString()) : null
+  if (!stored) return { outcome: 'notOffered' }
+  const [ring, cards] = await Promise.all([ringFrom(store, member.id, stored, now), cardsFor(store, stored)])
   return { outcome: 'planned', plan: view(stored, byId, ring, cards) }
 }
 
@@ -1928,6 +1959,18 @@ export function createMemoryBestieStore(opts: {
       add(sw.picked, 'shown')
       for (const s of sw.passedOn) add(s, 'not_picked')
       return load(plans.find((p) => p.id === sw.planId)!)
+    },
+    async choose(memberId, planId, suggestionId) {
+      const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
+      const ranked = suggestions.filter((s) => s.day_plan_id === planId && s.choice_rank !== null)
+      const target = ranked.find((s) => s.id === suggestionId)
+      if (!plan || !target || ranked.some((s) => CHOSEN.includes(s.outcome))) return null
+      if (OPEN.includes(target.outcome)) return load(plan)
+      const shown = ranked.filter((s) => OPEN.includes(s.outcome))
+      if (target.outcome !== 'not_picked' || shown.length !== 1) return null
+      shown[0].outcome = 'not_picked'
+      target.outcome = 'shown'
+      return load(plan)
     },
     async suggestionToComplete(memberId, suggestionId) {
       const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId)

@@ -1,8 +1,8 @@
 /** A Check-in with focus (bestie-11): Bestie plans the Pillars she picked, through the module with the in-memory store. */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  BESTIE_ENGINE_VERSION, LEGACY_ENGINE_VERSION, checkIn, complete, createMemoryBestieStore, createMemoryPhotoStore, firstBreathDone, firstBreathStart,
-  leaningPillar, needsReflection, reflect, restOf, skipSuggestion, swapOptions, swapSuggestion, todayPlan, undoCompletion, why,
+  BESTIE_ENGINE_VERSION, LEGACY_ENGINE_VERSION, checkIn, chooseSuggestion, complete, createMemoryBestieStore, createMemoryPhotoStore, firstBreathDone, firstBreathStart,
+  leaningPillar, needsReflection, personalWeight, reflect, restOf, skipSuggestion, swapOptions, swapSuggestion, todayPlan, undoCompletion, why,
   type CatalogueItem, type DayPlan, type HistoryRow, type Outcome, type PlaceCard, type SuggestionView,
 } from './bestie'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, type Pillar } from './catalogueSeed'
@@ -42,7 +42,9 @@ async function tick(store: Store, id: string, now: Date, proof: { reflection?: s
 const reload = async (store: Store, now = NOW) => (await todayPlan(store, MEMBER, now))!
 const slugs = (views: { slug: string }[]) => views.map((s) => s.slug)
 const rowOf = (store: Store, s: { id: string }) => store.suggestions.find((x) => x.id === s.id)!
+/** The view logs every retired item it leaves out; that is expected here. */
 const retire = (store: Store, ...gone: string[]) => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
   const all = store.catalogue
   store.catalogue = async (city) => (await all(city)).filter((i) => !gone.includes(i.slug))
 }
@@ -61,6 +63,8 @@ const offer = (placeId: string, slug: string, dLat: number, priceMaxAed: number)
   placeId, catalogueItemId: `cat-${slug}`, name: placeId, area: 'Dubai Marina', lat: 25.08 + dLat, lng: 55.14, googlePlaceId: null,
   priceMaxAed, durationMin: null, priceCheckedAt: '2026-11-10T06:00:00.000Z',
 })
+
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('what she may pick', () => {
   it.each([[[]], [['move', 'move']], [['rest']], ['move'], [['move', 'meal', 'mindset', 'meet_up', 'move']], [[null]]])('%j is refused', async (focus) => {
@@ -492,5 +496,237 @@ describe('a second Check-in', () => {
       const kinds: SuggestionView[] = [...next.suggestions, ...next.choices]
       expect(slugs(kinds).filter((s) => ['reachout', 'callfriend', 'photomemory', 'callfamily'].includes(s))).toEqual([])
     }
+  })
+})
+
+describe('choosing between them', () => {
+  const choose = (store: Store, id: string, now = NOW) => chooseSuggestion(store, MEMBER, id, now)
+  async function chosen(store: Store, id: string, now = NOW) {
+    const r = await choose(store, id, now)
+    if (r.outcome !== 'planned') throw new Error(r.outcome)
+    return r.plan
+  }
+  const outcomes = (store: Store) => store.suggestions.filter((s) => s.choice_rank !== null).map((s) => s.outcome)
+  const weightOf = async (store: Store, id: string) =>
+    personalWeight(await store.history('m1', date(-30)), store.suggestions.find((s) => s.id === id)!.catalogue_item_id, date(0))
+  /** A plan for Meal, with its three. */
+  async function three(minutes = 60) {
+    const store = setup()
+    const p = await plan(store, { focus: ['meal'], minutes })
+    const [a, b, c] = [...p.suggestions, ...p.choices]
+    return { store, p, a, b, c }
+  }
+
+  it('swaps places, back and forth, always with one shown, and nothing counts against any of them', async () => {
+    const { store, p, a, b, c } = await three()
+    const withB = await chosen(store, b.id, day(0, 1))
+    expect([slugs(withB.suggestions), slugs(withB.choices)]).toEqual([[b.slug], [a.slug, c.slug]])
+    expect(outcomes(store)).toEqual(['not_picked', 'shown', 'not_picked'])
+    expect(await reload(store)).toEqual(withB)
+    const withC = await chosen(store, c.id, day(0, 2))
+    expect([slugs(withC.suggestions), slugs(withC.choices)]).toEqual([[c.slug], [a.slug, b.slug]])
+    expect(outcomes(store)).toEqual(['not_picked', 'not_picked', 'shown'])
+    expect(await chosen(store, a.id, day(0, 3))).toEqual(p)
+    expect(outcomes(store)).toEqual(['shown', 'not_picked', 'not_picked'])
+    expect(await Promise.all([a, b, c].map((s) => weightOf(store, s.id)))).toEqual([0, 0, 0])
+  })
+
+  it('a real Swap still counts against what she swapped away', async () => {
+    const { store, a } = await three()
+    const o = await swapOptions(store, MEMBER, a.id, NOW)
+    if (o.outcome !== 'options') throw new Error(o.outcome)
+    await swapSuggestion(store, MEMBER, a.id, o.options[0].catalogueItemId, NOW)
+    expect(await weightOf(store, a.id)).toBe(-2)
+  })
+
+  it('choosing the same one twice, or the one already shown, leaves the plan as it is', async () => {
+    const { store, p, a, b } = await three()
+    expect(await chosen(store, a.id)).toEqual(p)
+    const once = await chosen(store, b.id)
+    expect(await chosen(store, b.id)).toEqual(once)
+    expect(outcomes(store)).toEqual(['not_picked', 'shown', 'not_picked'])
+  })
+
+  it('two taps at once on different ones leave exactly one shown', async () => {
+    const { store, b, c } = await three()
+    await Promise.all([choose(store, b.id), choose(store, c.id)])
+    expect(outcomes(store).filter((o) => o === 'shown')).toHaveLength(1)
+  })
+
+  it('a replaced plan, a plan from before midnight, an unknown id and a stranger are refused', async () => {
+    const { store, b } = await three()
+    expect(await choose(store, 'nope')).toEqual({ outcome: 'notFound' })
+    expect(await chooseSuggestion(store, { id: 'm2' }, b.id, NOW)).toEqual({ outcome: 'notJoined' })
+    expect(await choose(store, b.id, day(1))).toEqual({ outcome: 'notFound' })
+    await plan(store, { focus: ['meal'] }, day(0, 1))
+    const before = outcomes(store)
+    expect(await choose(store, b.id, day(0, 2))).toEqual({ outcome: 'notFound' })
+    expect(outcomes(store)).toEqual(before)
+  })
+
+  it('the store refuses a plan replaced after it was read', async () => {
+    const { store, p, b } = await three()
+    await plan(store, { focus: ['meal'] }, day(0, 1))
+    expect(await store.choose('m1', p.id, b.id, NOW.toISOString())).toBeNull()
+  })
+
+  it('it is over once she ticks, skips or swaps; undoing the tick opens it again', async () => {
+    const ticked = await three()
+    await chosen(ticked.store, ticked.b.id)
+    const done = await tick(ticked.store, ticked.b.id, day(0, 90))
+    expect(await choose(ticked.store, ticked.a.id, day(0, 91))).toEqual({ outcome: 'notOffered' })
+    expect(outcomes(ticked.store)).toEqual(['not_picked', 'completed', 'not_picked'])
+    await undoCompletion(ticked.store, createMemoryPhotoStore(), MEMBER, done.plan.suggestions[0].done!.completionId, day(0, 92))
+    expect(slugs((await chosen(ticked.store, ticked.a.id, day(0, 93))).suggestions)).toEqual([ticked.a.slug])
+    expect(outcomes(ticked.store)).toEqual(['shown', 'not_picked', 'not_picked'])
+
+    const skipped = await three()
+    await skipSuggestion(skipped.store, MEMBER, skipped.a.id, NOW)
+    expect(await choose(skipped.store, skipped.b.id)).toEqual({ outcome: 'notOffered' })
+
+    // An old phone still shows Swap on the ranked card.
+    const swapped = await three()
+    const o = await swapOptions(swapped.store, MEMBER, swapped.a.id, NOW)
+    if (o.outcome !== 'options') throw new Error(o.outcome)
+    const s = await swapSuggestion(swapped.store, MEMBER, swapped.a.id, o.options[0].catalogueItemId, NOW)
+    if (s.outcome !== 'planned') throw new Error(s.outcome)
+    expect(await choose(swapped.store, swapped.b.id)).toEqual({ outcome: 'notOffered' })
+    expect([rowOf(swapped.store, s.plan.suggestions[0]).choice_rank, s.plan.choices]).toEqual([null, []])
+    expect((await reload(swapped.store)).suggestions).toHaveLength(1)
+  })
+
+  it('what she passed over cannot be ticked, skipped or swapped', async () => {
+    const { store, a, b } = await three()
+    await chosen(store, b.id)
+    expect((await complete(store, MEMBER, a.id, {}, day(0, 90))).outcome).toBe('notFound')
+    expect((await skipSuggestion(store, MEMBER, a.id, NOW)).outcome).toBe('notFound')
+    expect((await swapOptions(store, MEMBER, a.id, NOW)).outcome).toBe('notFound')
+  })
+
+  it('chosen 90 minutes after the Check-in, it can be ticked at once', async () => {
+    const { store, b } = await three()
+    const p = await chosen(store, b.id, day(0, 90))
+    expect(p.suggestions[0].readyAt).toBe(b.readyAt)
+    expect((await tick(store, b.id, day(0, 90))).plan.suggestions[0].done).not.toBeNull()
+  })
+
+  it('when the shown one is retired another can still be chosen; a retired one cannot', async () => {
+    const { store, a, b, c } = await three()
+    retire(store, a.slug)
+    const p = await chosen(store, b.id)
+    expect([slugs(p.suggestions), slugs(p.choices)]).toEqual([[b.slug], [c.slug]])
+    expect(outcomes(store)).toEqual(['not_picked', 'shown', 'not_picked'])
+    expect(await choose(store, a.id)).toEqual({ outcome: 'notOffered' })
+    expect(outcomes(store)).toEqual(['not_picked', 'shown', 'not_picked'])
+  })
+
+  it('a card that is not one of the three cannot be chosen', async () => {
+    const store = setup()
+    const p = await plan(store, { focus: ['move', 'meal'], minutes: 120 })
+    expect(await choose(store, p.suggestions[0].id)).toEqual({ outcome: 'notOffered' })
+  })
+})
+
+describe('swapping in a focus plan', () => {
+  const optionsFor = async (store: Store, id: string, now = NOW) => {
+    const o = await swapOptions(store, MEMBER, id, now)
+    if (o.outcome !== 'options') throw new Error(o.outcome)
+    return o.options
+  }
+  const cardOf = (p: DayPlan, pillar: Pillar) => p.suggestions.find((s) => s.pillar === pillar)!
+  /** One of each Pillar's own, a spare Meet, and things that cover two. */
+  const MIXED = () => [
+    item('eat', 'meal', { costAed: 5 }), item('move', 'move', { costAed: 5 }), item('meet', 'meet_up', { costAed: 5 }), item('meet2', 'meet_up'),
+    item('eatmeet', 'meal', { pillars: ['meal', 'meet_up'] }), item('movemeet', 'move', { pillars: ['move', 'meet_up'] }),
+  ]
+
+  it('with Meal open or done, Meet is never swapped for something that is a Meal too', async () => {
+    const store = setup()
+    const p = await plan(store, { focus: ['meal', 'meet_up'], minutes: 240, budgetAed: 500 })
+    const meet = cardOf(p, 'meet_up')
+    expect(meet.pillars).toEqual(['meet_up'])
+    const offered = await optionsFor(store, meet.id)
+    expect(offered.length).toBeGreaterThan(0)
+    for (const o of offered) expect(o.pillars).toEqual(['meet_up'])
+
+    const small = setup(MIXED())
+    const q = await plan(small, { focus: ['meal', 'meet_up'], minutes: 120 })
+    expect(slugs(q.suggestions)).toEqual(['eat', 'meet'])
+    expect(slugs(await optionsFor(small, cardOf(q, 'meet_up').id))).toEqual(['meet2'])
+    await tick(small, cardOf(q, 'meal').id, day(0, 60))
+    expect(slugs(await optionsFor(small, cardOf(q, 'meet_up').id, day(0, 61)))).toEqual(['meet2'])
+  })
+
+  it('with Move skipped, Meet may be swapped for one that covers both, never a Pillar she did not pick, and stays under Meet', async () => {
+    const store = setup([...MIXED().filter((i) => i.slug !== 'meet2'), item('movemeal', 'move', { pillars: ['move', 'meal'] })])
+    const p = await plan(store, { focus: ['move', 'meet_up'], minutes: 120 })
+    expect(slugs(p.suggestions)).toEqual(['move', 'meet'])
+    const meet = cardOf(p, 'meet_up')
+    expect(await optionsFor(store, meet.id)).toEqual([])
+    await skipSuggestion(store, MEMBER, cardOf(p, 'move').id, NOW)
+    const options = await optionsFor(store, meet.id)
+    expect(slugs(options)).toEqual(['movemeet'])
+    const r = await swapSuggestion(store, MEMBER, meet.id, options[0].catalogueItemId, NOW)
+    expect(r).toMatchObject({ outcome: 'planned', plan: { suggestions: [{ slug: 'movemeet', pillar: 'meet_up' }] } })
+    expect((await swapSuggestion(store, MEMBER, meet.id, 'cat-eatmeet', NOW)).outcome).toBe('notFound')
+  })
+
+  it('a card that fills two is swapped only for one that fills both', async () => {
+    const both = (slug: string, costAed: number) => item(slug, 'meal', { pillars: ['meal', 'meet_up'], costAed })
+    const store = setup([both('dinner', 5), both('tea', 0)])
+    const p = await plan(store, { focus: ['meal', 'meet_up'] })
+    expect(slugs(p.suggestions)).toEqual(['dinner'])
+    const all = [...await store.catalogue('dubai'), item('eat', 'meal'), item('meet', 'meet_up')]
+    store.catalogue = async () => all
+    expect(slugs(await optionsFor(store, p.suggestions[0].id))).toEqual(['tea'])
+  })
+
+  it('Meet alone: one that covers another Pillar too may come in, but is not put first for it', async () => {
+    const store = setup([item('meet', 'meet_up', { costAed: 50 }), item('talk', 'meet_up', { costAed: 5 }), item('walktalk', 'move', { pillars: ['move', 'meet_up'] }), item('walk', 'move')])
+    const p = await plan(store, { focus: ['meet_up'] })
+    expect(slugs(p.suggestions)).toEqual(['meet'])
+    store.suggestions.splice(1) // the others were not among her choices
+    expect(slugs(await optionsFor(store, p.suggestions[0].id))).toEqual(['talk', 'walktalk'])
+  })
+
+  it('offers at most three, with the light version last, and what rests only when nothing else is left', async () => {
+    const meals = ['a', 'b', 'c', 'd'].map((s, k) => item(s, 'meal', { costAed: 40 - k }))
+    const light = item('light', 'meal', { light: true, fallback: true, durationMin: 5 })
+    const store = setup([...meals, light, item('move', 'move')])
+    const p = await plan(store, { focus: ['move', 'meal'], minutes: 120 })
+    expect(slugs(await optionsFor(store, cardOf(p, 'meal').id))).toEqual(['b', 'c', 'light'])
+    await past(store, -3, 'b', 'shown')
+    expect(slugs(await optionsFor(store, cardOf(p, 'meal').id))).toEqual(['c', 'd', 'light'])
+    for (const s of ['c', 'd', 'light']) await past(store, -2, s, 'shown')
+    expect(slugs(await optionsFor(store, cardOf(p, 'meal').id))).toEqual(['b', 'c', 'light'])
+  })
+
+  it('the first breath fills nothing: it stops no Me Time swap, and is itself swapped for nothing she did not pick', async () => {
+    const store = setup([...only('firstbreath'), item('read', 'mindset', { costAed: 5 }), item('bath', 'mindset'), item('eat', 'meal')])
+    const p = await plan(store, { focus: ['mindset', 'meal'], minutes: 120 })
+    await firstBreathStart(store, MEMBER, NOW)
+    await firstBreathDone(store, MEMBER, day(0, 2), () => 0.99)
+    expect(slugs(await optionsFor(store, cardOf(p, 'mindset').id, day(0, 3)))).toEqual(['bath'])
+
+    const other = setup([...only('firstbreath'), item('eat', 'meal'), item('eat2', 'meal')])
+    const q = await plan(other, { focus: ['meal', 'move'], minutes: 120 })
+    await firstBreathStart(other, MEMBER, NOW)
+    const r = await firstBreathDone(other, MEMBER, day(0, 2), () => 0.99)
+    if (r.outcome !== 'planned') throw new Error(r.outcome)
+    const breath = r.plan.suggestions.find((s) => s.slug === 'firstbreath')!
+    await undoCompletion(other, createMemoryPhotoStore(), MEMBER, breath.done!.completionId, day(0, 3))
+    await skipSuggestion(other, MEMBER, q.suggestions[0].id, day(0, 4))
+    expect(await optionsFor(other, breath.id, day(0, 5))).toEqual([])
+  })
+
+  it('without focus the old rule stands: the same Pillars exactly', async () => {
+    const store = setup(MIXED())
+    const p = await plan(store, { goal: 'connect', minutes: 120 })
+    for (const s of p.suggestions) for (const o of await optionsFor(store, s.id)) expect([...o.pillars].sort()).toEqual([...s.pillars].sort())
+    const alone = setup([item('meet', 'meet_up', { costAed: 5 }), item('meet2', 'meet_up')])
+    const q = await plan(alone, { goal: 'connect', minutes: 120 })
+    const all = [...await alone.catalogue('dubai'), ...MIXED().filter((i) => i.pillars.length > 1)]
+    alone.catalogue = async () => all
+    expect((await optionsFor(alone, q.suggestions[0].id)).map((o) => o.pillars)).toEqual([['meet_up']])
   })
 })
