@@ -143,6 +143,7 @@ export function weekRecap(): WeekRecap {
     if (!day) continue;
     for (const it of day.items) {
       titles[it.id] = it.title;
+      // 'rest' is only in days the old app logged.
       if (it.id !== 'rest') planned.add(it.id);
     }
     for (const id of day.done) {

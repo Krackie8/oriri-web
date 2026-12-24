@@ -25,7 +25,7 @@ describe('loadInputs', () => {
   })
   it('reads answers the old app saved earlier today, from this tab', () => {
     sessionStorage.setItem('wb_plan_inputs', JSON.stringify({ goals: ['Focus'] }))
-    expect(loadInputs()).toMatchObject({ focus: ['move', 'meal', 'mindset'], goals: ['Focus'] })
+    expect(loadInputs()).toEqual({ energy: 'Steady', focus: ['move', 'meal', 'mindset'], minutes: 60, budget: 100, area: '' })
   })
   it('and from the free day kept on this device', () => {
     localStorage.setItem('wb_free_day_unlocked', JSON.stringify({ email: 'a@example.test', day: localDay(), inputs: { goals: ['Connect'], area: 'JLT' } }))

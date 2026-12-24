@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { OPTION_KEYS, VISITOR_VENUE_NOTE, buildPlan, presentOption, swapItem, type Energy, type Goal, type PlanInputs } from '@/wellness/bestie/engine'
+import { OPTION_KEYS, VISITOR_VENUE_NOTE, buildPlan, chooseItem, dropPick, presentOption, swapItem, type Energy, type PlanInputs, type PlanItem } from '@/wellness/bestie/engine'
+import { FOCUSES, type Focus } from '@/wellness/bestie/focus'
+import { withFirstBreath } from '@/wellness/bestie/firstBreath'
 
 // A fixed date keeps Dubai heat and sunset timing deterministic (January: not a hot month).
 const WINTER = new Date('2026-01-15T09:00:00+04:00')
@@ -12,20 +14,130 @@ const WORKOUTS = ['matpilates', 'runclub', 'hotclass', 'reformer', 'strength', '
 /** Top of an item's shown price range, e.g. "AED 90–140" → 140; "Free" → 0. */
 const topPrice = (label: string) => (label === 'Free' ? 0 : Number(label.split('–')[1]))
 
-describe('buildPlan: energy', () => {
-  it('never suggests a workout when energy is Low (the lowest energy)', () => {
-    for (const minutes of DURATIONS) {
-      const ids = plan({ energy: 'Low', minutes }).items.map((x) => x.id)
-      for (const workout of WORKOUTS) expect(ids).not.toContain(workout)
-    }
+/** Every way to pick 1 to 4 Pillars, tapped in the shown order and in reverse. */
+const FOCUS_SETS: Focus[][] = Array.from({ length: 15 }, (_, n) => FOCUSES.filter((_f, at) => (n + 1) & (1 << at)))
+const TAPPED = [...FOCUS_SETS, ...FOCUS_SETS.filter((f) => f.length > 1).map((f) => [...f].reverse())]
+const ROW: Record<Focus, PlanItem['pillar']> = { move: 'move', meal: 'meal', mindset: 'mindset', meet_up: 'meetup' }
+/** The shortest activity in each Pillar. */
+const QUICKEST: Record<Focus, number> = { move: 10, meal: 10, mindset: 5, meet_up: 5 }
+const SUMMER = new Date('2026-07-15T09:00:00+04:00')
+
+describe('buildPlan: only the Pillars she picked', () => {
+  it('one card for each that fits, in the order she tapped them, inside her time and budget', () => {
+    for (const now of [WINTER, SUMMER])
+      for (const focus of TAPPED)
+        for (const energy of ENERGIES)
+          for (const minutes of [5, 10, 15, 20, 30, 45, 60, 120, 240, 480])
+            for (const budget of [0, 50, 100, 200, 500, 1000]) {
+              const at = `${focus}/${energy}/${minutes}/${budget}`
+              const p = buildPlan({ ...base, focus, energy, minutes, budget }, now)
+              const rows = p.items.map((x) => x.pillar)
+              expect(rows, at).toEqual(focus.map((f) => ROW[f]).filter((r) => rows.includes(r)))
+              expect(p.items.reduce((s, x) => s + x.minutes, 0), at).toBeLessThanOrEqual(minutes)
+              expect(p.items.reduce((s, x) => s + topPrice(x.priceLabel), 0), at).toBeLessThanOrEqual(budget)
+              // All of them when their shortest activities fit together, and always the first she tapped when it fits alone.
+              if (focus.reduce((s, f) => s + QUICKEST[f], 0) <= minutes) expect(rows, at).toHaveLength(focus.length)
+              if (QUICKEST[focus[0]] <= minutes) expect(rows[0], at).toBe(ROW[focus[0]])
+              expect(p.note === null, at).toBe(rows.length === focus.length)
+              if (focus.length > 1) expect(p.choices, at).toEqual([])
+            }
   })
 
-  it('always gives a Move, a Meal and a Mindset item', () => {
-    for (const energy of ENERGIES)
+  it('does not fill the time left over', () => {
+    const p = plan({ focus: ['meal', 'meet_up'], minutes: 480, budget: 0 })
+    expect(p.items).toHaveLength(2)
+    expect(p.minutes).toBeLessThan(480)
+  })
+
+  it('never leads with a workout when energy is Low', () => {
+    for (const focus of FOCUS_SETS)
       for (const minutes of DURATIONS) {
-        const pillars = plan({ energy, minutes }).items.map((x) => x.pillar)
-        expect(pillars).toEqual(expect.arrayContaining(['move', 'meal', 'mindset']))
+        const ids = plan({ focus, energy: 'Low', minutes }).items.map((x) => x.id)
+        for (const workout of WORKOUTS) expect(ids).not.toContain(workout)
       }
+  })
+
+  it('names each card by its Pillar, as a Member reads it', () => {
+    expect(plan({ focus: FOCUSES, minutes: 240 }).items.map((x) => x.label)).toEqual(['Move', 'Meal', 'Me Time', 'Meet'])
+  })
+})
+
+describe('buildPlan: one Pillar', () => {
+  const one = (f: Focus, over: Partial<PlanInputs> = {}) => {
+    const p = plan({ focus: [f], ...over })
+    return { p, all: [...p.items, ...(p.choices ?? [])] }
+  }
+
+  it('gives a pick and up to two more, each inside her time and budget, one of them free', () => {
+    for (const f of FOCUSES)
+      for (const energy of ENERGIES)
+        for (const minutes of [10, 15, 30, 60, 120, 240, 480])
+          for (const budget of [0, 100, 500, 1000]) {
+            const at = `${f}/${energy}/${minutes}/${budget}`
+            const { p, all } = one(f, { energy, minutes, budget })
+            expect(p.items, at).toHaveLength(1)
+            expect(all.length, at).toBeLessThanOrEqual(3)
+            expect(new Set(all.map((x) => x.id)).size, at).toBe(all.length)
+            expect(all.map((x) => x.choiceRank), at).toEqual([1, 2, 3].slice(0, all.length))
+            for (const x of all) {
+              expect(x.pillar, at).toBe(ROW[f])
+              expect(x.minutes, at).toBeLessThanOrEqual(minutes)
+              expect(topPrice(x.priceLabel), at).toBeLessThanOrEqual(budget)
+            }
+            expect(all.some((x) => x.priceLabel === 'Free'), at).toBe(true)
+            expect([p.minutes, p.total], at).toEqual([p.items[0].minutes, p.items[0].cost]) // her choices are not counted
+          }
+  })
+
+  it('Meet in 15 minutes is a message to a friend', () => {
+    const { p } = one('meet_up', { minutes: 15 })
+    expect(p.items.map((x) => x.id)).toEqual(['reachout'])
+    expect(p.choices).toEqual([])
+  })
+
+  it('Meet in half an hour also has tea and a walk with a friend', () => {
+    expect(one('meet_up', { minutes: 30 }).all.map((x) => x.id).sort()).toEqual(['friendwalk', 'reachout', 'teafriend'])
+  })
+
+  it('Me Time can be a massage when there is time and money for one', () => {
+    expect(one('mindset', { minutes: 120, budget: 500 }).all.map((x) => x.id)).toContain('massage')
+  })
+
+  it('says what is missing when nothing fits', () => {
+    expect(one('move', { minutes: 5 }).p).toMatchObject({ items: [], choices: [], minutes: 0, note: 'Move needs at least 10 minutes. Add a little time, or pick something else.' })
+  })
+})
+
+describe('buildPlan: a Pillar that had to wait', () => {
+  it('says where her time went, and the one she tapped first goes first', () => {
+    const p = plan({ focus: ['meal', 'move'], minutes: 15 })
+    expect(p.items.map((x) => x.pillar)).toEqual(['meal'])
+    expect(p.note).toBe('Your 15 minutes went to Meal. The rest can wait for a longer day.')
+  })
+})
+
+describe('chooseItem', () => {
+  const inputs: PlanInputs = { ...base, focus: ['meal'], minutes: 60, budget: 200 }
+  const before = buildPlan(inputs, WINTER)
+  const [second, third] = before.choices!
+
+  it('makes that one her plan and puts the old one with the choices, best first', () => {
+    const after = chooseItem(inputs, before, third.id)
+    expect(after.items).toEqual([third])
+    expect(after.choices).toEqual([before.items[0], second])
+    expect([after.minutes, after.total]).toEqual([third.minutes, third.cost])
+  })
+  it('can be taken back', () => {
+    expect(chooseItem(inputs, chooseItem(inputs, before, third.id), before.items[0].id)).toEqual(before)
+  })
+  it('leaves the plan alone for one that is not offered', () => {
+    expect(chooseItem(inputs, before, 'massage')).toBe(before)
+    expect(chooseItem(inputs, before, before.items[0].id)).toBe(before)
+  })
+  it('keeps the minute she took with Bestie', () => {
+    const withBreath = { ...before, items: withFirstBreath(before.items, true) }
+    expect(chooseItem(inputs, withBreath, second.id).items.map((x) => x.id)).toEqual([second.id, 'firstbreath'])
+    expect(dropPick(withBreath)).toMatchObject({ items: [{ id: 'firstbreath' }], choices: [], minutes: 0 })
   })
 })
 
@@ -61,83 +173,48 @@ describe('buildPlan: budget', () => {
   })
 })
 
-describe('buildPlan: time', () => {
-  it('fills exactly the time she has', () => {
-    for (const energy of ENERGIES)
-      for (const minutes of DURATIONS) {
-        const p = plan({ energy, minutes })
-        expect(p.minutes).toBe(minutes)
-        expect(p.items.reduce((s, x) => s + x.minutes, 0)).toBe(minutes)
-      }
-  })
-
-  it('fits a short pick-me-up into the time she has, instead of stretching it to 30 minutes', () => {
-    for (const energy of ENERGIES)
-      for (const minutes of [5, 10, 15, 20, 25]) {
-        const p = plan({ energy, minutes })
-        expect(p.items.filter((x) => x.id !== 'rest').length, `${energy}/${minutes}`).toBeGreaterThan(0)
-        expect(p.items.reduce((s, x) => s + x.minutes, 0), `${energy}/${minutes}`).toBe(minutes)
-      }
-  })
-
-  it('keeps a short (30 min) day to Move, Meal and Mindset, with no paid picks', () => {
-    for (const energy of ENERGIES) {
-      const p = plan({ energy, minutes: 30, budget: 1000 })
-      expect(p.items.filter((x) => x.id !== 'rest').map((x) => x.pillar).sort()).toEqual(['meal', 'mindset', 'move'])
-      expect(p.total).toBe(0)
-    }
-  })
-})
-
-describe('buildPlan: goals', () => {
-  it('adds a Meet up on a half day only when she picks Connect', () => {
-    expect(plan({ minutes: 240, goals: ['Connect'] }).items.map((x) => x.pillar)).toContain('meetup')
-    expect(plan({ minutes: 240, goals: ['Unwind'] }).items.map((x) => x.pillar)).not.toContain('meetup')
-  })
-})
-
-describe('buildPlan: a visitor who picked Pillars', () => {
-  it('gets the plan she would get without goals', () => {
-    expect(plan({ minutes: 240 })).toEqual(plan({ minutes: 240, goals: [] }))
-    const inputs = { ...base, minutes: 240 }
-    const before = buildPlan(inputs, WINTER)
-    expect(swapItem(inputs, before, before.items[0].id, [], WINTER)).not.toBeNull()
-  })
-})
-
 describe('buildPlan: determinism', () => {
   it('gives the same plan for the same inputs and date', () => {
-    expect(plan({ minutes: 240, goals: ['Glow'] })).toEqual(plan({ minutes: 240, goals: ['Glow'] }))
+    expect(plan({ minutes: 240 })).toEqual(plan({ minutes: 240 }))
   })
 })
 
 describe('swapItem', () => {
-  it('replaces one pick with a different one in the same Pillar, keeping time and budget', () => {
+  it('replaces one pick with another of the same Pillar, inside her time and budget, whatever she swaps', () => {
+    for (const focus of TAPPED.filter((f) => f.length > 1))
+      for (const energy of ENERGIES)
+        for (const minutes of [30, 60, 120, 480])
+          for (const budget of [0, 100, 500]) {
+            const inputs = { ...base, focus, energy, minutes, budget }
+            const before = buildPlan(inputs, WINTER)
+            for (const old of before.items) {
+              const at = `${focus}/${energy}/${minutes}/${budget}/${old.id}`
+              const after = swapItem(inputs, before, old.id, [], WINTER)
+              if (!after) continue
+              expect(after.items.map((x) => x.id), at).not.toContain(old.id)
+              expect(after.items.map((x) => x.pillar), at).toEqual(before.items.map((x) => x.pillar))
+              expect(after.minutes, at).toBeLessThanOrEqual(minutes)
+              expect(after.items.reduce((s, x) => s + topPrice(x.priceLabel), 0), at).toBeLessThanOrEqual(budget)
+              expect(after.note, at).toBe(before.note)
+            }
+          }
     const inputs = { ...base, minutes: 240 }
     const before = buildPlan(inputs, WINTER)
-    const move = before.items.find((x) => x.pillar === 'move')!
-    const after = swapItem(inputs, before, move.id, [], WINTER)!
-    expect(after).not.toBeNull()
-    const ids = after.items.map((x) => x.id)
-    expect(ids).not.toContain(move.id)
-    expect(after.items.filter((x) => x.pillar === 'move').length).toBeGreaterThan(0)
-    expect(after.minutes).toBe(240)
-    expect(after.items.reduce((s, x) => s + topPrice(x.priceLabel), 0)).toBeLessThanOrEqual(inputs.budget)
+    for (const old of before.items) expect(swapItem(inputs, before, old.id, [], WINTER), old.id).not.toBeNull()
   })
 
   it('returns null when nothing else fits', () => {
-    const inputs: PlanInputs = { ...base, minutes: 240, goals: ['Connect'] }
+    const inputs: PlanInputs = { ...base, minutes: 240 }
     const before = buildPlan(inputs, WINTER)
-    const move = before.items.find((x) => x.pillar === 'move')!
     // She has passed on every other option, so there is nothing to swap it for.
-    expect(swapItem(inputs, before, move.id, OPTION_KEYS, WINTER)).toBeNull()
+    expect(swapItem(inputs, before, before.items[0].id, OPTION_KEYS, WINTER)).toBeNull()
   })
 
   it('never suggests Stepsisters (DEC-052)', () => {
-    for (const goals of [['Connect'], ['Unwind'], []] as Goal[][])
+    for (const focus of FOCUS_SETS)
       for (const minutes of [30, 60, 120, 240, 360]) {
-        const p = buildPlan({ ...base, minutes, goals }, WINTER)
-        expect(p.items.map((x) => `${x.id} ${x.title} ${x.venue}`).join(' ')).not.toMatch(/stepsister/i)
+        const p = buildPlan({ ...base, minutes, focus }, WINTER)
+        expect([...p.items, ...p.choices!].map((x) => `${x.id} ${x.title} ${x.venue}`).join(' ')).not.toMatch(/stepsister/i)
       }
   })
 
@@ -154,8 +231,24 @@ describe('why lines and prices (DEC-026)', () => {
           const whys = plan({ energy, minutes, budget }).items.map((x) => x.reason)
           for (const w of whys) expect(w).not.toMatch(/AED|free/i)
         }
-    const p = plan({ budget: 500, minutes: 240 })
-    expect(p.items.some((x) => x.reason.includes('Fits your budget.'))).toBe(true)
+  })
+  it('says what she asked for and that it fits her time, after a word on her energy', () => {
+    const why = (focus: Focus[], over: Partial<PlanInputs> = {}) => plan({ focus, minutes: 60, budget: 0, ...over }).items[0].reason
+    expect(why(['meal'])).toBe('You asked for Meal, and this fits your hour.')
+    expect(why(['meet_up'], { minutes: 15 })).toBe('You asked for Meet, and this fits your 15 minutes.')
+    expect(why(['move'], { energy: 'Low', minutes: 15 })).toBe('You said low energy, so no HIIT today. Gentle still counts. You asked for Move, and this fits your 15 minutes.')
+  })
+  it('never calls Me Time a Move, or an easy day a steady one', () => {
+    for (const focus of FOCUS_SETS)
+      for (const energy of ENERGIES)
+        for (const minutes of DURATIONS)
+          for (const budget of [100, 500, 1000]) {
+            const p = plan({ focus, energy, minutes, budget })
+            for (const x of [...p.items, ...p.choices!]) {
+              expect(x.reason).not.toMatch(/counts as Move|Connect/)
+              if (energy !== 'Steady') expect(x.reason).not.toContain('steady energy')
+            }
+          }
   })
 })
 
@@ -163,6 +256,13 @@ describe('presentOption', () => {
   it('gives the quick Tea for Two item the episode links of Tea for Two', () => {
     expect(presentOption('teafortwoclip', 'Dubai Marina')).toEqual(presentOption('teafortwo', 'Dubai Marina'))
     expect(presentOption('teafortwoclip', 'Dubai Marina')?.links.length).toBeGreaterThan(0)
+  })
+  it("leaves a Member's cards for the two visitor Meets as they were", () => {
+    expect(presentOption('reachout', 'JLT')).toBeNull()
+    expect(presentOption('teafriend', 'JLT')).toEqual({
+      venue: 'At home · or over a call', links: [], priceLabel: 'Free',
+      steps: ['Ask a friend, neighbour or flatmate: "Tea today?"', 'Make a drink and something small to eat', "Can't meet? Have it together on a call"],
+    })
   })
   it('shows the two new Meets that need no place', () => {
     expect(presentOption('lovedonesdinner', 'JLT')).toEqual({
@@ -197,6 +297,14 @@ describe('visitor plans', () => {
               }
             }
     expect(placeCards).toBeGreaterThan(0)
+  })
+  it('give every pick something to follow: a link or steps', () => {
+    for (const focus of FOCUS_SETS)
+      for (const minutes of DURATIONS)
+        for (const budget of [0, 500]) {
+          const p = plan({ focus, minutes, budget })
+          for (const x of [...p.items, ...p.choices!]) expect(x.links.length + (x.steps?.length ?? 0), x.id).toBeGreaterThan(0)
+        }
   })
   it('shows the generic place for her area and the join line', () => {
     const p = plan({ area: 'Dubai Marina', budget: 500, minutes: 240 })

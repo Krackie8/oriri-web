@@ -3,12 +3,10 @@
  * a Check-in, and the server plan into the rows the Day screen already draws. Places and links
  * come from the engine's option with the same slug; an item without one shows its title only.
  */
-import { money, presentOption, type Plan, type PlanInputs, type PlanItem, type PlanPillar } from './engine';
+import { PLAN_PILLAR, money, presentOption, type Plan, type PlanInputs, type PlanItem } from './engine';
 import { FIRST_BREATH_ID } from './firstBreath';
-import { PILLAR_NAME, type Focus } from './focus';
+import { PILLAR_NAME } from './focus';
 import type { CheckInInput, ServerDayPlan, ServerSuggestion } from '../functionClient';
-
-const KEY: Record<Focus, PlanPillar> = { move: 'move', meal: 'meal', mindset: 'mindset', meet_up: 'meetup' };
 
 export function toServerCheckIn(i: PlanInputs): CheckInInput {
   return {
@@ -34,8 +32,8 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
       slug: s.slug,
       light: s.light,
       newForYou: s.newForYou,
-      choiceRank: s.choiceRank ?? null,
-      pillar: KEY[pillar],
+      choiceRank: s.choiceRank,
+      pillar: PLAN_PILLAR[pillar],
       label,
       title: s.title,
       venue: isPlace ? '' : (shown?.venue ?? ''),

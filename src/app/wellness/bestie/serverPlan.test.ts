@@ -78,7 +78,7 @@ describe('toServerCheckIn', () => {
   it('sends every Pillar she picked, in the order she tapped them, and no goal', () => {
     expect(toServerCheckIn({ energy: 'Low', focus: ['meet_up', 'move', 'meal'], minutes: 30, budget: 0, area: 'Deira' }))
       .toEqual({ energy: 'low', minutes: 30, budgetAed: 0, focus: ['meet_up', 'move', 'meal'], area: 'Deira' })
-    expect(toServerCheckIn({ energy: 'High', focus: ['mindset'], goals: ['Focus'], minutes: 60, budget: 100, area: '' }))
+    expect(toServerCheckIn({ energy: 'High', focus: ['mindset'], minutes: 60, budget: 100, area: '' }))
       .toEqual({ energy: 'high', minutes: 60, budgetAed: 100, focus: ['mindset'] })
   })
 })
@@ -106,7 +106,8 @@ describe('fromServerPlan, a plan for the Pillars she picked', () => {
 
   it('carries where Bestie ranked it and whether it is new for her; an old server sends no rank', () => {
     expect(fromServerPlan(focused(['meal'], { suggestions: [{ ...brunch, choiceRank: 2 }] })).items[0]).toMatchObject({ choiceRank: 2, newForYou: true })
-    expect(fromServerPlan(plan).items[0].choiceRank).toBeNull()
+    expect(fromServerPlan(focused(['meal'], { suggestions: [{ ...brunch, choiceRank: null }] })).items[0].choiceRank).toBeNull()
+    expect(fromServerPlan(plan).items[0].choiceRank).toBeUndefined()
   })
 
   it('carries the note', () => {

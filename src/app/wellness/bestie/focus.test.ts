@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { focusNote } from '../../../../supabase/functions/server/focusPlan'
-import { FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, emptyLine, focusOf, joinNames, moreLine, namesOf } from './focus'
+import type { CatalogueItem } from '../../../../supabase/functions/server/bestie'
+import { askedFor as serverAskedFor, focusNote, timeWords as serverTimeWords } from '../../../../supabase/functions/server/focusPlan'
+import { FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, askedFor, emptyLine, fitNote, focusOf, joinNames, moreLine, namesOf, timeWords, whoseCard, type Focus } from './focus'
 
 describe('focusOf: what she wants to focus on, from today\'s answers or older ones', () => {
   it('keeps her picks in the order she tapped them, whatever goals sit beside them', () => {
@@ -49,6 +50,31 @@ describe('what an empty day says', () => {
     expect(emptyLine(partial)).toBe(NONE_LEFT)
     expect(emptyLine(null)).toBe(NONE_LEFT)
   })
+})
+
+describe("a visitor's plan says what a Member's does", () => {
+  const item = (f: Focus, durationMin: number) => ({ pillars: [f], energyFit: ['steady'], durationMin }) as CatalogueItem
+  it('about a Pillar with no card', () => {
+    const sets: Focus[][] = [['move'], ['meal', 'move'], ['meet_up', 'move', 'mindset'], ['mindset', 'meet_up', 'meal', 'move']]
+    for (const focus of sets)
+      for (let n = 0; n <= focus.length; n++)
+        for (const [minutes, shortest] of [[5, 10], [10, 10], [15, 10], [60, 10]]) {
+          const covered = focus.slice(0, n)
+          expect(fitNote(focus, covered, minutes, shortest)).toBe(focusNote(focus.map((f) => item(f, shortest)), focus, covered, 'steady', minutes))
+        }
+  })
+  it('about why a card is there', () => {
+    for (let minutes = 5; minutes <= 720; minutes += 5) expect(timeWords(minutes)).toBe(serverTimeWords(minutes))
+    for (const f of FOCUSES) expect(askedFor(f, 60)).toBe(serverAskedFor(item(f, 10), [f], 60))
+  })
+})
+
+it('whose the card is: a card swapped in has no rank, and only an old server leaves the rank out', () => {
+  expect(whoseCard(undefined)).toBe('none')
+  expect(whoseCard({ choiceRank: 1 })).toBe('bestie')
+  expect(whoseCard({})).toBe('bestie')
+  expect(whoseCard({ choiceRank: 2 })).toBe('hers')
+  expect(whoseCard({ choiceRank: null })).toBe('hers')
 })
 
 it('the line under "Bestie\'s pick" matches how many more there are', () => {

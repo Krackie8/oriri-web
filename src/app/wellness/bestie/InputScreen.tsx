@@ -109,9 +109,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
     if (busy) return;
     // Everything is needed to curate a day that makes sense
     if (stepsComplete < 4) return;
-    // Goals from the old app's answers end here: what she picked now is her focus.
-    const { goals: _old, ...answers } = v;
-    const inputs: PlanInputs = { ...answers, energy: v.energy!, budget: v.budget! };
+    const inputs: PlanInputs = { ...v, energy: v.energy!, budget: v.budget! };
     saveInputs(inputs);
     ctaClick('Curate my day', 'input');
     track('plan_inputs_done', { energy: inputs.energy, focus: inputs.focus.join(','), minutes: inputs.minutes, budget: inputs.budget, area: inputs.area || 'unset' });

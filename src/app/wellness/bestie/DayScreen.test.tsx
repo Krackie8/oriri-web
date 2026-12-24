@@ -88,6 +88,11 @@ describe('her day, one Pillar picked', () => {
     expect(html).toContain('Swap for something else')
     expect(html).toContain('Skip today')
   })
+  it('one option, swapped for another: her pick, with no line', () => {
+    const html = show(day(['meal'], [{ ...BOWL, choiceRank: null }]))
+    expect(html).toContain('Your pick for Meal')
+    expect(html).not.toContain("Bestie's pick")
+  })
   it('after she chooses another it is her pick, reload or not, until she goes back', () => {
     const [bowl, juice] = [{ ...BOWL, choiceRank: 1 }, { ...JUICE, choiceRank: 2 }]
     const hers = show(day(['meal'], [juice], [bowl]))
@@ -138,6 +143,7 @@ describe('her one Pillar, when the pick was retired during the day', () => {
     const html = show(day(['meal'], [BREATH], [JUICE]))
     expect(html.indexOf('Fresh juice')).toBeLessThan(html.indexOf('Undo One minute'))
     expect(html).not.toContain("That's okay")
+    expect(html).not.toContain('Done for today')
   })
   it('Choose works without a pick', async () => {
     show(day(['meal'], [], [JUICE, MEZZE]))
@@ -223,10 +229,107 @@ it('a plan from the old server still shows, with no focus named', () => {
   expect(html).toContain('Planned around your steady energy and 1 hr.')
 })
 
-it('a visitor who answered in the old app today keeps her plan, and never sees choices', () => {
-  const store = new Map([['wb_plan_inputs', JSON.stringify({ energy: 'Steady', goals: ['Focus'], minutes: 60, budget: 100, area: 'JLT' })], ['wb_free_day_unlocked', 'a@example.test']])
-  vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: () => {} })
-  const html = show(null)
-  expect(html).toContain('Today’s plan')
-  expect(html).not.toContain('Or choose one of these')
+describe('a visitor', () => {
+  const memory = (entries: [string, string][] = []) => {
+    const m = new Map(entries)
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+  }
+  /** Her answers, on a device where today's free day is open (or not). `ticked` is what she has done today. */
+  const answered = (answers: object, { open = true, ticked = [] as string[] } = {}) => {
+    vi.stubGlobal('sessionStorage', memory([
+      ['wb_plan_inputs', JSON.stringify({ energy: 'Steady', minutes: 60, budget: 200, area: 'JLT', ...answers })],
+      ...(open ? [['wb_free_day_unlocked', 'a@example.test'] as [string, string]] : []),
+    ]))
+    vi.stubGlobal('localStorage', memory(ticked.length ? [['wb_tracker_v1', JSON.stringify({ '2026-12-24': { items: [], done: ticked } })]] : []))
+  }
+  const cards = (html: string) => [...html.matchAll(/(?:Mark|Undo) ([^"]+?)(?: as done)?"/g)].map((m) => m[1])
+
+  it('one Pillar: a pick and two more, with no Swap', () => {
+    answered({ focus: ['meal'] })
+    const html = show(null)
+    expect(html).toContain("Bestie's pick for Meal")
+    expect(html).toContain("Bestie's pick is first. Two more below if you'd rather.")
+    expect(html).toContain('Or choose one of these')
+    expect(cards(html)).toHaveLength(1)
+    expect(h.lists[0].options).toHaveLength(2)
+    expect(html).toContain('0 of 1 done today')
+    expect(html).not.toContain('Swap for something else')
+    expect(html).not.toContain('Skip today')
+  })
+  it('chooses another, still hers after a reload, and can go back; nothing is sent', async () => {
+    answered({ focus: ['meal'] })
+    const [first] = cards(show(null))
+    const { id, title } = h.lists[0].options[1] as { id: string; title: string }
+    await h.lists[0].onPick(id)
+    const hers = show(null)
+    expect(cards(hers)).toEqual([title])
+    expect(hers).toContain('Your pick for Meal')
+    expect(hers).not.toContain("Bestie's pick")
+    const back = (h.lists[0].options as { id: string; title: string }[]).find((o) => o.title === first)!
+    await h.lists[0].onPick(back.id)
+    expect(show(null)).toContain("Bestie's pick for Meal")
+    expect(h.track).toHaveBeenCalledWith('plan_item_choose', { from: back.id, to: id })
+    expect(h.choose).not.toHaveBeenCalled()
+  })
+  it('None of these today ends the Pillar, reload or not', async () => {
+    answered({ focus: ['meal'] })
+    show(null)
+    await h.lists[0].onNone!()
+    const html = show(null)
+    expect(html).toContain("That's okay. Check in again if you'd like something else.")
+    expect(html.match(/Check in again</g)).toHaveLength(1)
+    expect(html).not.toMatch(/0 of 0|in total|Today’s plan|pick for|Or choose/)
+    expect(h.skip).not.toHaveBeenCalled()
+  })
+  it('the choices go once she ticks', () => {
+    answered({ focus: ['meet_up'], minutes: 30 })
+    expect(show(null)).toContain('Or choose one of these')
+    answered({ focus: ['meet_up'], minutes: 30 }, { ticked: ['friendwalk'] })
+    const html = show(null)
+    expect(cards(html)).toEqual(['Walk-and-talk with a friend'])
+    expect(html).toContain("Bestie's pick for Meet")
+    expect(html).not.toMatch(/Or choose one of these|pick is first/)
+    expect(html).toContain('Done for today.')
+  })
+  it('two Pillars: a card for each with Swap, in tap order, and no choices', () => {
+    answered({ focus: ['meal', 'move'] })
+    const html = show(null)
+    expect(html).toContain('Today’s plan')
+    expect(cards(html)).toHaveLength(2)
+    expect(html).toContain('Swap for something else')
+    expect(html).not.toContain('Or choose one of these')
+    expect(html).not.toContain('Rest')
+  })
+  it('says when one of them did not fit', () => {
+    answered({ focus: ['meal', 'move'], minutes: 15 })
+    expect(show(null)).toContain('Your 15 minutes went to Meal. The rest can wait for a longer day.')
+  })
+  it('nothing fits: says why, and the minute she took with Bestie does not finish her day', () => {
+    answered({ focus: ['move'], minutes: 5 })
+    const html = show(null)
+    expect(html).toContain('Move needs at least 10 minutes. Add a little time, or pick something else.')
+    expect(html).not.toMatch(/0 of 0|in total|Today’s plan|pick for/)
+    answered({ focus: ['move'], minutes: 5 }, { ticked: ['firstbreath'] })
+    const breath = show(null)
+    expect(breath).toContain('1 of 1 done today')
+    expect(breath).not.toMatch(/Done for today|Light day/)
+  })
+  it('before she Joins: counts her picks, and never says an empty day is ready', () => {
+    answered({ focus: ['meal'] }, { open: false, ticked: ['firstbreath'] })
+    const html = show(null)
+    expect(html).toContain('1 pick · ')
+    expect(html).toContain('Your day is ready')
+    answered({ focus: ['move'], minutes: 5 }, { open: false })
+    const none = show(null)
+    expect(none).toContain('Move needs at least 10 minutes.')
+    expect(none).not.toMatch(/Your day is ready|0 picks| · 0 min/)
+    expect(none.match(/Check in again</g)).toHaveLength(1)
+  })
+  it('who answered in the old app today keeps her plan', () => {
+    answered({ goals: ['Connect'], minutes: 120 })
+    const html = show(null)
+    expect(html).toContain('Today’s plan')
+    expect(cards(html)).toHaveLength(4)
+    expect(html).toContain('with Move, Meal, Me Time and Meet as your focus.')
+  })
 })

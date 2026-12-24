@@ -46,6 +46,36 @@ export const pickHeading = (f: Focus, whose: Whose): string =>
 export const moreLine = (choices: number): string | null =>
   choices > 0 ? `Bestie's pick is first. ${choices === 1 ? 'One' : 'Two'} more below if you'd rather.` : null;
 
+/** Whose her card is. A card swapped in has a null rank; the rank is missing only from an older server, whose card is Bestie's. */
+export const whoseCard = (card: { choiceRank?: number | null } | undefined): Whose =>
+  !card ? 'none' : card.choiceRank === undefined || card.choiceRank === 1 ? 'bestie' : 'hers';
+
+/*
+ * A visitor's plan is made in the browser and says what a Member's does: these are the server's words
+ * (supabase/functions/server/focusPlan.ts), and focus.test.ts keeps them equal.
+ */
+
+/** Her time in words: "your 45 minutes", "your hour", "your 1 hour 30 minutes", "your day". */
+export function timeWords(minutes: number): string {
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+  if (minutes >= 240) return 'your day';
+  if (minutes === 60) return 'your hour';
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `your ${[hours && count(hours, 'hour'), rest && count(rest, 'minute')].filter(Boolean).join(' ')}`;
+}
+
+/** Why a card is in her plan. */
+export const askedFor = (f: Focus, minutes: number): string => `You asked for ${PILLAR_NAME[f]}, and this fits ${timeWords(minutes)}.`;
+
+/** What she reads when a Pillar she picked has no card, or null when every one has. `shortest` is the least time her one Pillar needs. */
+export function fitNote(focus: Focus[], covered: Focus[], minutes: number, shortest: number): string | null {
+  if (covered.length === focus.length) return null;
+  if (covered.length) return `Your ${minutes} minutes went to ${joinNames(covered)}. The rest can wait for a longer day.`;
+  if (focus.length === 1 && shortest > minutes) return `${joinNames(focus)} needs at least ${shortest} minutes. Add a little time, or pick something else.`;
+  return `Nothing new for ${joinNames(focus)} fits right now. Add a little time, or pick something else.`;
+}
+
 /** What an empty day says when she wanted none of it. */
 export const NONE_LEFT = "That's okay. Check in again if you'd like something else.";
 

@@ -27,12 +27,10 @@ describe('ringView: today\'s plan as a ring', () => {
     ])
   })
 
-  it('the visitor rest item is never a slice and never counts', () => {
-    const items = [...three, item('rest', 'mindset', 120)]
-    const v = ringView(items, doneIds('a', 'b', 'c', 'rest'), null, false)
-    expect(v.slices.map((s) => s.id)).toEqual(['a', 'b', 'c'])
-    expect(v.doneCount).toBe(3)
-    expect(v.grade).toBe('full') // 60 minutes; the 120-minute rest would have made it Big
+  it("a visitor's minute with Bestie alone does not close her ring", () => {
+    const v = ringView([item('firstbreath', 'mindset', 0)], doneIds('firstbreath'), null, false)
+    expect(v.line).toBe('1 of 1 done today')
+    expect(v.grade).toBeNull()
   })
 
   it('a closed member ring says the server grade', () => {

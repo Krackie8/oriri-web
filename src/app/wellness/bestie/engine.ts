@@ -1,13 +1,12 @@
 /**
  * The free 1-day planner. Turns the visitor's inputs into a flexible checklist
- * (no clock times) whose durations add up to the time they have.
+ * (no clock times) for the Pillars she picked, inside the time and budget she has.
  * Every item carries real links so they can follow through: book, cook, watch, listen.
  */
 import { links, money } from './config';
-import type { Focus } from './focus';
+import { PILLAR_NAME, askedFor, fitNote, type Focus } from './focus';
 
 export type Energy = 'Low' | 'Steady' | 'High';
-export type Goal = 'Recharge' | 'Focus' | 'Glow' | 'Connect' | 'Unwind';
 export const ENERGIES: Energy[] = ['Low', 'Steady', 'High'];
 export const TIME_CHIPS: { label: string; minutes: number }[] = [
   { label: '15 min', minutes: 15 },
@@ -21,14 +20,14 @@ export interface PlanInputs {
   energy: Energy;
   /** The Pillars she picked, in the order she tapped them. */
   focus: Focus[];
-  /** Only in answers saved by the old app; the visitor planner still reads them. */
-  goals?: Goal[];
   minutes: number;
   budget: number;
   area: string;
 }
 
 export type PlanPillar = 'move' | 'meal' | 'mindset' | 'meetup';
+/** The stored Pillar keys, as a plan's rows and the ring have them. */
+export const PLAN_PILLAR: Record<Focus, PlanPillar> = { move: 'move', meal: 'meal', mindset: 'mindset', meet_up: 'meetup' };
 
 export interface PlanLink {
   label: string;
@@ -47,10 +46,10 @@ export interface PlanItem {
   light?: boolean;
   /** A Member's: Bestie has never suggested it to her before. */
   newForYou?: boolean;
-  /** For a Member's one Pillar, where Bestie ranked it: 1 is Bestie's pick. */
+  /** For her one Pillar, where Bestie ranked it: 1 is Bestie's pick, null a card swapped in. Missing from an older server. */
   choiceRank?: number | null;
   pillar: PlanPillar;
-  label: string; // Move / Meal / Mindset
+  label: string; // Move / Meal / Me Time / Meet
   title: string;
   venue: string;
   reason: string;
@@ -82,14 +81,19 @@ export interface PlanItem {
   proof?: { readyAt?: string; needsReflection: boolean; done: { completionId: string; at: string; reflection?: string | null; went?: string | null } | null };
 }
 
-/**
- * What each activity is for:
- * - workout / gentle / recovery: Move. Recovery (sauna, massage, spa, sound bath) counts as Move.
- * - treat: a feel-good extra (nails, a bookshop browse). Shown as "Treat".
- * - meal / snack: Meal. One proper meal; a snack only on long days.
- * - mindset, meetup, rest.
- */
 type Kind = 'workout' | 'gentle' | 'recovery' | 'treat' | 'meal' | 'snack' | 'mindset' | 'meetup';
+
+/** The Pillar each kind of activity is for. Recovery (sauna, massage, spa) and treats (nails, a bookshop) are Me Time. */
+const PILLAR_OF: Record<Kind, Focus> = {
+  workout: 'move',
+  gentle: 'move',
+  meal: 'meal',
+  snack: 'meal',
+  mindset: 'mindset',
+  recovery: 'mindset',
+  treat: 'mindset',
+  meetup: 'meet_up',
+};
 
 interface Option {
   key: string;
@@ -105,14 +109,13 @@ interface Option {
   needs: number;
   /** How well it suits each energy level (missing = not offered at that energy). */
   fit: Partial<Record<Energy, number>>;
-  goals: Goal[];
   /** Map search used when there's no named place nearby. */
   search?: string;
   /** Extra links (videos, podcasts). */
   links?: () => PlanLink[];
   steps?: string[];
-  /** Only offered when the visitor picked this goal. */
-  requires?: Goal;
+  /** A visitor's place and steps are not on a Member's card for it, which shows its title only. */
+  visitorOnly?: boolean;
   /** Outdoors: timed around the heat and sunset. */
   outdoor?: boolean;
 }
@@ -125,66 +128,69 @@ const home = (what: string) => () => what;
  */
 const OPTIONS: Option[] = [
   // Move · workouts
-  { key: 'matpilates', kind: 'workout', title: 'Mat Pilates flow', place: home('At home · follow-along video'), min: 15, max: 30, needs: 0, fit: { Steady: 3, High: 2 }, goals: ['Focus', 'Glow'],
+  { key: 'matpilates', kind: 'workout', title: 'Mat Pilates flow', place: home('At home · follow-along video'), min: 15, max: 30, needs: 0, fit: { Steady: 3, High: 2 },
     links: () => [{ label: 'Watch the video', url: links.youtube('Move With Nicole 20 minute mat pilates') }] },
-  { key: 'runclub', kind: 'workout', title: 'Community run club', place: (a) => `Free group run ${near(a)}`, min: 45, max: 60, needs: 60, fit: { High: 4, Steady: 2 }, goals: ['Connect', 'Focus'],
+  { key: 'runclub', kind: 'workout', title: 'Community run club', place: (a) => `Free group run ${near(a)}`, min: 45, max: 60, needs: 60, fit: { High: 4, Steady: 2 },
     links: () => [], search: 'free run club', outdoor: true },
-  { key: 'hotclass', kind: 'workout', title: 'Hot workout class', place: (a) => `Heated studio ${near(a)}`, range: [90, 140], min: 45, max: 60, needs: 60, fit: { High: 5 }, goals: ['Glow', 'Focus'], search: 'hot yoga hot pilates studio' },
-  { key: 'reformer', kind: 'workout', title: 'Reformer Pilates', place: (a) => `Reformer studio ${near(a)}`, range: [140, 200], min: 50, max: 55, needs: 60, fit: { Steady: 4, High: 3 }, goals: ['Glow', 'Focus'], search: 'reformer pilates studio' },
-  { key: 'strength', kind: 'workout', title: 'Strength class', place: (a) => `Boutique gym ${near(a)}`, range: [100, 150], min: 45, max: 50, needs: 60, fit: { High: 5, Steady: 1 }, goals: ['Focus', 'Glow'], search: 'boutique gym strength class' },
-  { key: 'swim', kind: 'workout', title: 'Easy lap swim', place: (a) => `Pool ${near(a)}`, range: [30, 60], min: 30, max: 45, needs: 30, fit: { Steady: 4, High: 2, Low: 1 }, goals: ['Recharge', 'Focus', 'Unwind'], search: 'public swimming pool day pass' },
+  { key: 'hotclass', kind: 'workout', title: 'Hot workout class', place: (a) => `Heated studio ${near(a)}`, range: [90, 140], min: 45, max: 60, needs: 60, fit: { High: 5 }, search: 'hot yoga hot pilates studio' },
+  { key: 'reformer', kind: 'workout', title: 'Reformer Pilates', place: (a) => `Reformer studio ${near(a)}`, range: [140, 200], min: 50, max: 55, needs: 60, fit: { Steady: 4, High: 3 }, search: 'reformer pilates studio' },
+  { key: 'strength', kind: 'workout', title: 'Strength class', place: (a) => `Boutique gym ${near(a)}`, range: [100, 150], min: 45, max: 50, needs: 60, fit: { High: 5, Steady: 1 }, search: 'boutique gym strength class' },
+  { key: 'swim', kind: 'workout', title: 'Easy lap swim', place: (a) => `Pool ${near(a)}`, range: [30, 60], min: 30, max: 45, needs: 30, fit: { Steady: 4, High: 2, Low: 1 }, search: 'public swimming pool day pass' },
   // Move · gentle
-  { key: 'stretch', kind: 'gentle', title: 'Gentle stretch & breathwork', place: home('At home · follow-along video'), min: 10, max: 30, needs: 0, fit: { Low: 4, Steady: 1 }, goals: ['Unwind', 'Recharge'],
+  { key: 'stretch', kind: 'gentle', title: 'Gentle stretch & breathwork', place: home('At home · follow-along video'), min: 10, max: 30, needs: 0, fit: { Low: 4, Steady: 1, High: 1 },
     links: () => [{ label: 'Watch the video', url: links.youtube('Yoga With Adriene 20 minute stretch') }] },
-  { key: 'walk', kind: 'gentle', title: 'Sunset walk', place: (a) => `Beach path or park ${near(a)}`, min: 20, max: 45, needs: 45, fit: { Low: 4, Steady: 3, High: 1 }, goals: ['Unwind', 'Recharge', 'Connect'], search: 'park walking track', outdoor: true },
-  { key: 'yoga', kind: 'gentle', title: 'Yoga class', place: (a) => `Yoga studio ${near(a)}`, range: [80, 120], min: 60, max: 75, needs: 90, fit: { Low: 2, Steady: 4 }, goals: ['Unwind', 'Glow', 'Recharge', 'Connect'], search: 'yoga studio' },
-  // Move · recovery
-  { key: 'sauna', kind: 'recovery', title: 'Sauna & cold plunge', place: (a) => `Recovery studio ${near(a)}`, range: [100, 160], min: 45, max: 60, needs: 90, fit: { Low: 4, Steady: 3, High: 4 }, goals: ['Recharge', 'Unwind', 'Glow'], search: 'sauna cold plunge recovery' },
-  { key: 'soundbath', kind: 'recovery', title: 'Sound bath', place: (a) => `Wellness studio ${near(a)}`, range: [100, 180], min: 60, max: 75, needs: 90, fit: { Low: 5, Steady: 3, High: 1 }, goals: ['Unwind', 'Recharge'], search: 'sound bath meditation' },
-  { key: 'massage', kind: 'recovery', title: '60-minute massage', place: (a) => `Spa ${near(a)}`, range: [250, 400], min: 60, max: 75, needs: 120, fit: { Low: 5, Steady: 4, High: 4 }, goals: ['Recharge', 'Unwind', 'Glow'], search: 'massage spa' },
-  { key: 'spaday', kind: 'recovery', title: 'Spa afternoon: hammam & massage', place: (a) => `Hotel spa ${near(a)}`, range: [450, 700], min: 150, max: 180, needs: 300, fit: { Low: 5, Steady: 4, High: 3 }, goals: ['Recharge', 'Unwind', 'Glow'], search: 'hotel spa hammam' },
-  // Treats
-  { key: 'manipedi', kind: 'treat', title: 'Mani-pedi', place: (a) => `Nail spa ${near(a)}`, range: [150, 250], min: 60, max: 75, needs: 180, fit: { Low: 4, Steady: 3, High: 3 }, goals: ['Glow', 'Unwind', 'Connect'], search: 'nail spa' },
-  { key: 'bookshop', kind: 'treat', title: 'Browse a bookshop, bring one home', place: (a) => `Bookshop ${near(a)}`, range: [40, 70], min: 30, max: 45, needs: 120, fit: { Low: 3, Steady: 3, High: 2 }, goals: ['Focus', 'Unwind', 'Glow'], search: 'bookshop' },
-  { key: 'friendwalk', kind: 'meetup', title: 'Walk-and-talk with a friend', place: (a) => `Beach path or park ${near(a)}`, min: 30, max: 45, needs: 120, fit: { Low: 2, Steady: 3, High: 3 }, goals: ['Connect'], requires: 'Connect', search: 'beach walk park', outdoor: true },
+  { key: 'walk', kind: 'gentle', title: 'Sunset walk', place: (a) => `Beach path or park ${near(a)}`, min: 20, max: 45, needs: 45, fit: { Low: 4, Steady: 3, High: 1 }, search: 'park walking track', outdoor: true },
+  { key: 'yoga', kind: 'gentle', title: 'Yoga class', place: (a) => `Yoga studio ${near(a)}`, range: [80, 120], min: 60, max: 75, needs: 90, fit: { Low: 2, Steady: 4 }, search: 'yoga studio' },
+  // Me Time · recovery
+  { key: 'sauna', kind: 'recovery', title: 'Sauna & cold plunge', place: (a) => `Recovery studio ${near(a)}`, range: [100, 160], min: 45, max: 60, needs: 90, fit: { Low: 4, Steady: 3, High: 4 }, search: 'sauna cold plunge recovery' },
+  { key: 'soundbath', kind: 'recovery', title: 'Sound bath', place: (a) => `Wellness studio ${near(a)}`, range: [100, 180], min: 60, max: 75, needs: 90, fit: { Low: 5, Steady: 3, High: 1 }, search: 'sound bath meditation' },
+  { key: 'massage', kind: 'recovery', title: '60-minute massage', place: (a) => `Spa ${near(a)}`, range: [250, 400], min: 60, max: 75, needs: 120, fit: { Low: 5, Steady: 4, High: 4 }, search: 'massage spa' },
+  { key: 'spaday', kind: 'recovery', title: 'Spa afternoon: hammam & massage', place: (a) => `Hotel spa ${near(a)}`, range: [450, 700], min: 150, max: 180, needs: 300, fit: { Low: 5, Steady: 4, High: 3 }, search: 'hotel spa hammam' },
+  // Me Time · treats
+  { key: 'manipedi', kind: 'treat', title: 'Mani-pedi', place: (a) => `Nail spa ${near(a)}`, range: [150, 250], min: 60, max: 75, needs: 180, fit: { Low: 4, Steady: 3, High: 3 }, search: 'nail spa' },
+  { key: 'bookshop', kind: 'treat', title: 'Browse a bookshop, bring one home', place: (a) => `Bookshop ${near(a)}`, range: [40, 70], min: 30, max: 45, needs: 120, fit: { Low: 3, Steady: 3, High: 2 }, search: 'bookshop' },
 
   // Meal
-  { key: 'fridge', kind: 'meal', title: '10-minute veggie omelette', place: home('Recipe · from your fridge'), min: 10, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Recharge', 'Focus'],
+  { key: 'fridge', kind: 'meal', title: '10-minute veggie omelette', place: home('Recipe · from your fridge'), min: 10, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 3 },
     links: () => [{ label: 'Watch on YouTube', url: links.recipe('quick veggie omelette') }] },
-  { key: 'oats', kind: 'meal', title: 'Protein overnight oats', place: home('Recipe · free to follow'), min: 10, max: 15, needs: 0, fit: { Low: 2, Steady: 3, High: 3 }, goals: ['Focus', 'Recharge'],
+  { key: 'oats', kind: 'meal', title: 'Protein overnight oats', place: home('Recipe · free to follow'), min: 10, max: 15, needs: 0, fit: { Low: 2, Steady: 3, High: 3 },
     links: () => [{ label: 'Watch on YouTube', url: links.recipe('protein overnight oats') }] },
-  { key: 'glowbowl', kind: 'meal', title: 'Glow bowl: salmon, greens, avocado', place: home('Recipe · free to follow'), min: 15, max: 25, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Glow', 'Recharge'],
+  { key: 'glowbowl', kind: 'meal', title: 'Glow bowl: salmon, greens, avocado', place: home('Recipe · free to follow'), min: 15, max: 25, needs: 0, fit: { Low: 3, Steady: 3, High: 3 },
     links: () => [{ label: 'Watch on YouTube', url: links.recipe('salmon avocado bowl') }] },
-  { key: 'bowl', kind: 'meal', title: 'Healthy grain or poke bowl', place: (a) => `Healthy café ${near(a)}`, range: [45, 75], min: 30, max: 40, needs: 60, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Glow', 'Focus', 'Recharge'], search: 'healthy poke bowl cafe' },
-  { key: 'brunch', kind: 'meal', title: 'Slow brunch', place: (a) => `Café ${near(a)}`, range: [80, 140], min: 60, max: 90, needs: 120, fit: { Low: 3, Steady: 3, High: 2 }, goals: ['Connect', 'Unwind', 'Recharge'], search: 'healthy brunch cafe' },
-  { key: 'lunch', kind: 'meal', title: 'Long, healthy lunch', place: (a) => `Restaurant ${near(a)}`, range: [120, 220], min: 75, max: 90, needs: 240, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Connect', 'Unwind', 'Glow'], search: 'healthy restaurant' },
-  // Snack (long days only)
-  { key: 'smoothiehome', kind: 'snack', title: 'Iced matcha or berry smoothie', place: home('Recipe · 5 minutes at home'), min: 10, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Glow', 'Recharge', 'Focus'],
+  { key: 'bowl', kind: 'meal', title: 'Healthy grain or poke bowl', place: (a) => `Healthy café ${near(a)}`, range: [45, 75], min: 30, max: 40, needs: 60, fit: { Low: 3, Steady: 3, High: 3 }, search: 'healthy poke bowl cafe' },
+  { key: 'brunch', kind: 'meal', title: 'Slow brunch', place: (a) => `Café ${near(a)}`, range: [80, 140], min: 60, max: 90, needs: 120, fit: { Low: 3, Steady: 3, High: 2 }, search: 'healthy brunch cafe' },
+  { key: 'lunch', kind: 'meal', title: 'Long, healthy lunch', place: (a) => `Restaurant ${near(a)}`, range: [120, 220], min: 75, max: 90, needs: 240, fit: { Low: 3, Steady: 3, High: 3 }, search: 'healthy restaurant' },
+  // Meal · snacks
+  { key: 'smoothiehome', kind: 'snack', title: 'Iced matcha or berry smoothie', place: home('Recipe · 5 minutes at home'), min: 10, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 3 },
     links: () => [{ label: 'Watch on YouTube', url: links.recipe('iced matcha latte berry smoothie') }] },
-  { key: 'juice', kind: 'snack', title: 'Fresh juice or iced matcha', place: (a) => `Café ${near(a)}`, range: [25, 40], min: 15, max: 30, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Glow', 'Focus', 'Recharge', 'Connect'], search: 'fresh juice matcha cafe' },
+  { key: 'juice', kind: 'snack', title: 'Fresh juice or iced matcha', place: (a) => `Café ${near(a)}`, range: [25, 40], min: 15, max: 30, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, search: 'fresh juice matcha cafe' },
 
-  // Mindset
-  { key: 'teafortwo', kind: 'mindset', title: 'Tea for Two: pick an episode', place: home('Podcast · Renee & Amanda'), min: 25, max: 45, needs: 60, fit: { Low: 3, Steady: 3, High: 3 }, goals: ['Connect', 'Unwind'],
+  // Me Time
+  { key: 'teafortwo', kind: 'mindset', title: 'Tea for Two: pick an episode', place: home('Podcast · Renee & Amanda'), min: 25, max: 45, needs: 60, fit: { Low: 3, Steady: 3, High: 3 },
     links: () => [
       { label: 'Watch on YouTube', url: 'https://www.youtube.com/@Renreset' },
       { label: 'Listen on Spotify', url: 'https://open.spotify.com/show/2dtKfW2MpiAAEbfM18m64r' },
     ] },
-  { key: 'podcast', kind: 'mindset', title: 'The Mel Robbins Podcast', place: home('Podcast · self-development'), min: 15, max: 30, needs: 30, fit: { Steady: 3, High: 4 }, goals: ['Focus'],
+  { key: 'podcast', kind: 'mindset', title: 'The Mel Robbins Podcast', place: home('Podcast · self-development'), min: 15, max: 30, needs: 30, fit: { Steady: 3, High: 4 },
     links: () => [
       { label: 'Watch on YouTube', url: links.youtube('The Mel Robbins Podcast') },
       { label: 'Listen on Spotify', url: links.spotify('The Mel Robbins Podcast') },
     ] },
-  { key: 'book', kind: 'mindset', title: 'Atomic Habits, one chapter', place: home('Book · free summary'), min: 15, max: 30, needs: 30, fit: { Steady: 3, High: 3 }, goals: ['Focus', 'Glow'],
+  { key: 'book', kind: 'mindset', title: 'Atomic Habits, one chapter', place: home('Book · free summary'), min: 15, max: 30, needs: 30, fit: { Steady: 3, High: 3 },
     links: () => [
       { label: 'Watch on YouTube', url: links.youtube('Atomic Habits James Clear summary') },
       { label: 'Listen on Spotify', url: links.spotify('Atomic Habits James Clear') },
     ] },
-  { key: 'sleep', kind: 'mindset', title: 'Read: how to sleep deeper', place: home('Article · on your phone'), min: 5, max: 10, needs: 0, fit: { Low: 4, Steady: 2 }, goals: ['Recharge', 'Unwind'],
+  { key: 'sleep', kind: 'mindset', title: 'Read: how to sleep deeper', place: home('Article · on your phone'), min: 5, max: 10, needs: 0, fit: { Low: 4, Steady: 2 },
     links: () => [{ label: 'Read the article', url: 'https://www.sleepfoundation.org/sleep-hygiene' }] },
-  { key: 'journal', kind: 'mindset', title: 'Five-minute journal', place: home('Notebook or notes app'), min: 5, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 2 }, goals: ['Unwind', 'Glow', 'Focus'],
+  { key: 'journal', kind: 'mindset', title: 'Five-minute journal', place: home('Notebook or notes app'), min: 5, max: 15, needs: 0, fit: { Low: 3, Steady: 3, High: 2 },
     links: () => [], steps: ["Three things I'm grateful for", 'What would make today feel good?', "One kind thing I'll do for myself"] },
 
-  // No Stepsisters meetup: Bestie never suggests Stepsisters (DEC-052). The walk-and-talk is the Meet up.
+  // Meet. No Stepsisters meetup: Bestie never suggests Stepsisters (DEC-052).
+  { key: 'friendwalk', kind: 'meetup', title: 'Walk-and-talk with a friend', place: (a) => `Beach path or park ${near(a)}`, min: 30, max: 45, needs: 30, fit: { Low: 2, Steady: 3, High: 3 }, search: 'beach walk park', outdoor: true },
+  { key: 'reachout', kind: 'meetup', title: "Message a friend you haven't seen in a while", place: home('On your phone'), min: 5, max: 5, needs: 0, fit: { Low: 1, Steady: 1, High: 1 },
+    steps: ['Think of a friend you miss', 'Send a hello, or a photo of a good day together', 'Keep it short. Hello is enough'], visitorOnly: true },
+  { key: 'teafriend', kind: 'meetup', title: 'Tea with a friend, at home or on a call', place: () => HOME_ITEMS.teafriend.venue, min: 30, max: 30, needs: 0, fit: { Low: 3, Steady: 3, High: 3 } },
 ];
 
 /** Every option's key: the Catalogue's slugs come from these (supabase/functions/server/catalogueSeed.ts). */
@@ -194,33 +200,6 @@ const costOf = (o: Option) => (o.range ? Math.round((o.range[0] + o.range[1]) / 
 /** Budget checks use the top of the range, so the plan never runs over. */
 const maxOf = (o: Option) => o.range?.[1] || 0;
 export const rangeLabel = (r?: [number, number]) => (r ? `${money(r[0])}–${r[1]}` : 'Free');
-
-/* ── Shape of the day ────────────────────────────────────────────────────
- * Slots grow with time. Energy decides what the main Move is; a long day or a
- * big budget adds recovery and treats, never extra workouts.
- */
-type Slot = 'move' | 'recover' | 'meal' | 'snack' | 'mindset' | 'treat' | 'meetup' | 'gentle';
-
-const SLOT_KINDS: Record<Slot, (e: Energy) => Kind[]> = {
-  // Low energy: gentle movement (recovery gets its own slot from 2 hrs, or stands in on short days)
-  move: (e) => (e === 'Low' ? ['gentle', 'recovery'] : e === 'Steady' ? ['workout', 'gentle'] : ['workout']),
-  recover: () => ['recovery'],
-  meal: () => ['meal'],
-  snack: () => ['snack'],
-  mindset: () => ['mindset'],
-  treat: () => ['treat'],
-  meetup: () => ['meetup'],
-  gentle: () => ['gentle'],
-};
-
-function slotsFor(i: PlanInputs, M: number): Slot[] {
-  const s: Slot[] = ['move', 'meal', 'mindset'];
-  const connect = (i.goals ?? []).includes('Connect');
-  if (M >= 120) s.splice(1, 0, 'recover');
-  if (M >= 240) s.push('snack', connect ? 'meetup' : 'treat');
-  if (M >= 360) s.push(connect ? 'treat' : 'gentle');
-  return s;
-}
 
 /* ── Dubai-aware timing ──────────────────────────────────────────────────
  * Approximate sunset by month, and the hot months when outdoor plans move to the evening.
@@ -239,37 +218,27 @@ function timingFor(o: Option): string | undefined {
 }
 
 function score(o: Option, i: PlanInputs, cap: number) {
-  const fit = o.fit[i.energy] || 0;
-  let s = fit * 3;
+  let s = (o.fit[i.energy] || 0) * 3;
   if (o.outdoor && isHot()) s -= 4; // in summer, prefer indoor picks
-  for (const g of i.goals ?? []) if (o.goals.includes(g)) s += 3;
   s += o.needs / 120; // richer experience when time allows
   // They told us their budget: use it. A paid pick that fits beats a free one,
-  // and picks closer to this slot's share rank higher (the cap is never crossed).
+  // and picks closer to what is left of it rank higher (the cap is never crossed).
   if (o.range && i.budget > 0) s += 1 + 2 * Math.min(1, maxOf(o) / Math.max(cap, 1));
   return s;
 }
 
-
-/** "Why this for you", written back in the visitor's own words. */
+/** "Why this for you": a word on her energy or the activity, then what she asked for, as a Member reads it. */
 function reasonFor(o: Option, i: PlanInputs): string {
-  const goal = (i.goals ?? []).find((g) => o.goals.includes(g));
-  const e = i.energy.toLowerCase();
-  const energyLine: Partial<Record<Kind, string>> = {
-    workout: i.energy === 'High' ? 'You said high energy, so this one makes you work.' : 'You said steady energy, so it’s a moderate pace, not a sweat-fest.',
-    gentle: i.energy === 'Low' ? 'You said low energy, so no HIIT today. Gentle still counts.' : `You said ${e} energy, so this keeps you moving without draining you.`,
-    recovery: i.energy === 'Low' ? 'You said low energy, so your body gets to recover. Recovery counts as Move.' : 'Recovery counts as Move, and it balances out the workout.',
+  const lines: Partial<Record<Kind, string>> = {
+    workout: { High: 'You said high energy, so this one makes you work.', Steady: 'You said steady energy, so it’s a moderate pace, not a sweat-fest.', Low: 'You said low energy, so take this one slowly.' }[i.energy],
+    gentle: i.energy === 'Low' ? 'You said low energy, so no HIIT today. Gentle still counts.' : `You said ${i.energy.toLowerCase()} energy, so this keeps you moving without draining you.`,
+    recovery: i.energy === 'Low' ? 'You said low energy, so your body gets to recover.' : 'Time to switch off and be looked after.',
     treat: 'Your day has room for something just for you.',
-    meetup: 'You picked Connect, so here’s where to meet women who get it.',
-    meal: i.minutes >= 120 ? 'You have time to sit down and enjoy it.' : 'Quick, so it fits your time.',
-    snack: 'A pick-me-up between plans.',
-    mindset: i.energy === 'Low' ? 'Easy on a tired brain.' : 'Something for your mind, too.',
+    meal: i.minutes >= 120 ? 'You have time to sit down and enjoy it.' : undefined,
+    snack: 'A little pick-me-up.',
+    mindset: i.energy === 'Low' ? 'Easy on a tired brain.' : 'Something for your mind.',
   };
-  const goalLine = goal
-    ? ({ Recharge: 'It helps you recharge.', Focus: 'It helps you focus.', Glow: 'Good for that glow.', Connect: 'Easy to do with a friend.', Unwind: 'It helps you unwind.' } as Record<Goal, string>)[goal]
-    : '';
-  const money_ = i.budget > 0 ? 'Fits your budget.' : '';
-  return [energyLine[o.kind], goalLine, money_].filter(Boolean).join(' ');
+  return [lines[o.kind], askedFor(PILLAR_OF[o.kind], i.minutes)].filter(Boolean).join(' ');
 }
 
 /**
@@ -301,7 +270,7 @@ const journalPrompts = (date: string) => {
 
 /**
  * The place, links, steps and price label for an option by its key (a Catalogue slug), or null
- * when the key has no option in code (an item Ren added in Admin). With her plan's `date`, equally good
+ * when the key has no option in code (an item Ren added in Admin) or only a visitor's. With her plan's `date`, equally good
  * places and the journal's questions change from day to day, and stay put within one.
  */
 /** Server-only quick items (DEC-049) that borrow an option's links: ten minutes of Tea for Two opens its episodes. */
@@ -309,7 +278,7 @@ const PRESENT_AS: Record<string, string> = { teafortwoclip: 'teafortwo' };
 
 /**
  * The free sixteen (DEC-067), then the two Meets that need no place: how each shows in a Member's plan. The Catalogue holds their time, energy and
- * goals; a visitor's plan does not use them.
+ * goals; a visitor's plan takes only the tea with a friend.
  */
 const watch = (phrase: string): Pick<HomeItem, 'links'> => ({ links: [{ label: 'Watch on YouTube', url: links.youtube(phrase) }] });
 interface HomeItem { venue: string; links?: PlanLink[]; steps?: string[] }
@@ -338,19 +307,18 @@ export function presentOption(key: string, area: string, date = ''): { venue: st
   const h = HOME_ITEMS[key];
   if (h) return { venue: h.venue, links: h.links ?? [], steps: h.steps, priceLabel: 'Free' };
   const o = OPTIONS.find((x) => x.key === (PRESENT_AS[key] ?? key));
-  if (!o) return null;
+  if (!o || o.visitorOnly) return null;
   const { venue, links: l } = present(o, area);
   return { venue, links: l, steps: date && o.key === 'journal' ? journalPrompts(date) : o.steps, priceLabel: rangeLabel(o.range) };
 }
 
 function toItem(o: Option, dur: number, i: PlanInputs): PlanItem {
-  const label = o.kind === 'recovery' ? 'Recover' : o.kind === 'treat' ? 'Treat' : o.kind === 'meetup' ? 'Meetup' : o.kind === 'meal' || o.kind === 'snack' ? 'Meal' : o.kind === 'mindset' ? 'Mindset' : 'Move';
-  const pillar: PlanPillar = o.kind === 'meal' || o.kind === 'snack' ? 'meal' : o.kind === 'mindset' || o.kind === 'treat' ? 'mindset' : o.kind === 'meetup' ? 'meetup' : 'move';
+  const focus = PILLAR_OF[o.kind];
   const { venue, links: itemLinks } = present(o, i.area);
   return {
     id: o.key,
-    pillar,
-    label,
+    pillar: PLAN_PILLAR[focus],
+    label: PILLAR_NAME[focus],
     title: o.title,
     venue,
     reason: reasonFor(o, i),
@@ -359,23 +327,10 @@ function toItem(o: Option, dur: number, i: PlanInputs): PlanItem {
     priceLabel: rangeLabel(o.range),
     minutes: dur,
     links: itemLinks,
-    steps: o.steps,
+    steps: o.steps ?? HOME_ITEMS[o.key]?.steps,
     timing: timingFor(o),
   };
 }
-
-const REST = (min: number): PlanItem => ({
-  id: 'rest',
-  pillar: 'mindset',
-  label: 'Rest',
-  title: 'Unplanned time: rest, nap or wander',
-  venue: 'Wherever feels good',
-  reason: 'Space in the day is part of the plan. No screens if you can.',
-  cost: 0,
-  priceLabel: 'Free',
-  minutes: min,
-  links: [],
-});
 
 export interface Plan {
   items: PlanItem[];
@@ -388,35 +343,50 @@ export interface Plan {
   note?: string | null;
 }
 
-export function buildPlan(i: PlanInputs, now = new Date()): Plan {
-  NOW = now;
-  // Short times get a quick pick-me-up: whatever fits, not a 30-minute plan she does not have time for
-  const M = Math.max(5, i.minutes);
-  const budget = Math.max(0, i.budget);
-  const slots = slotsFor(i, M);
-  const chosen: { o: Option; dur: number }[] = [];
-  const used = new Set<string>();
-  let spent = 0;
+/** What suits her energy in a Pillar. */
+const suiting = (f: Focus, i: PlanInputs) => OPTIONS.filter((o) => PILLAR_OF[o.kind] === f && (o.fit[i.energy] || 0) > 0);
 
-  slots.forEach((slot, idx) => {
-    const kinds = slot === 'move' && i.energy === 'Low' && slots.includes('recover') ? (['gentle'] as Kind[]) : SLOT_KINDS[slot](i.energy);
-    const later = slots.slice(idx + 1);
-    // Keep room for the shortest pick of every slot still to come
-    const reserve = later.reduce((s, x) => s + Math.min(...OPTIONS.filter((o) => SLOT_KINDS[x](i.energy).includes(o.kind)).map((o) => o.min), 60), 0);
-    const room = M - chosen.reduce((s, c) => s + c.o.min, 0) - reserve;
-    // Slots go in order (Move, Recover, Meal...), each using what's left of the budget
-    const cap = budget - spent;
-    const pool = OPTIONS.filter((o) => kinds.includes(o.kind) && !used.has(o.key) && (o.fit[i.energy] || 0) > 0 && (!o.requires || (i.goals ?? []).includes(o.requires)) && o.needs <= M && o.min <= room && maxOf(o) <= cap);
-    const o = pool.sort((a, b) => score(b, i, cap) - score(a, i, cap))[0];
+/** The least time a day needs for something in a Pillar. The quickest one is free in every Pillar. */
+const quickest = (f: Focus, i: PlanInputs) => Math.min(...suiting(f, i).map((o) => Math.max(o.min, o.needs)));
+
+/** What fits `room` minutes and `cap` money in a Pillar, best first. */
+const fitting = (f: Focus, i: PlanInputs, room: number, cap: number) =>
+  suiting(f, i)
+    .filter((o) => o.needs <= i.minutes && o.min <= room && maxOf(o) <= cap)
+    .sort((a, b) => score(b, i, cap) - score(a, i, cap));
+
+const CHOICES = 3;
+
+/** One Pillar: the best three, with a free one among them when one fits. */
+function threeFor(f: Focus, i: PlanInputs): PlanItem[] {
+  const all = fitting(f, i, i.minutes, Math.max(0, i.budget));
+  const top = all.slice(0, CHOICES);
+  const free = all.find((o) => !o.range);
+  if (free && !top.includes(free)) top[top.length - 1] = free;
+  return top.map((o, n) => ({ ...toItem(o, Math.min(o.max, i.minutes), i), choiceRank: n + 1 }));
+}
+
+/** Two or more: a card for each that fits, in the order she tapped them. */
+function oneEach(i: PlanInputs): PlanItem[] {
+  const chosen: { o: Option; dur: number }[] = [];
+  let left = i.minutes;
+  let cap = Math.max(0, i.budget);
+  i.focus.forEach((f, n) => {
+    // Hold back the quickest pick of each Pillar still to come, as long as something here still fits beside it.
+    let room = left;
+    for (const later of i.focus.slice(n + 1)) {
+      const hold = quickest(later, i);
+      if (fitting(f, i, room - hold, cap).length) room -= hold;
+    }
+    const o = fitting(f, i, room, cap)[0];
     if (!o) return;
-    used.add(o.key);
-    spent += maxOf(o);
     chosen.push({ o, dur: o.min });
+    left -= o.min;
+    cap -= maxOf(o);
   });
 
-  // Stretch items toward their max (Move first, then the rest evenly); what's left becomes rest time
-  let left = M - chosen.reduce((s, c) => s + c.dur, 0);
-  for (const c of chosen.filter((x) => x.o.kind === 'workout' || x.o.kind === 'gentle')) {
+  // Stretch items toward their max (Move first, then the rest evenly); what's left is simply not planned
+  for (const c of chosen.filter((x) => PILLAR_OF[x.o.kind] === 'move')) {
     const add = Math.min(left, c.o.max - c.dur);
     c.dur += add;
     left -= add;
@@ -432,80 +402,57 @@ export function buildPlan(i: PlanInputs, now = new Date()): Plan {
       if (left <= 0) break;
     }
   }
-
-  // A few spare minutes go to the meal (lingering is fine); more becomes rest time
-  if (left > 0 && left < 10 && chosen.length) {
-    (chosen.find((c) => c.o.kind === 'meal') || chosen[0]).dur += left;
-    left = 0;
-  }
-
-  const order: Record<Kind, number> = { workout: 0, gentle: 1, recovery: 2, meal: 3, snack: 4, meetup: 5, treat: 6, mindset: 7 };
-  const items = chosen.sort((a, b) => order[a.o.kind] - order[b.o.kind]).map(({ o, dur }) => toItem(o, dur, i));
-  if (left > 0) items.push(REST(left));
-  const lo = chosen.reduce((s, c) => s + (c.o.range?.[0] || 0), 0);
-  const hi = chosen.reduce((s, c) => s + (c.o.range?.[1] || 0), 0);
-  return {
-    items,
-    total: items.reduce((s, x) => s + x.cost, 0),
-    totalLabel: hi ? rangeLabel([lo, hi]) : 'Free',
-    minutes: items.reduce((s, x) => s + x.minutes, 0),
-  };
+  return chosen.map(({ o, dur }) => toItem(o, dur, i));
 }
 
-function summarise(items: PlanItem[]): Plan {
+/** Her day for the Pillars she picked: one card each, or for a single Pillar a pick and up to two more to choose from. */
+export function buildPlan(i: PlanInputs, now = new Date()): Plan {
+  NOW = now;
+  const one = i.focus.length === 1;
+  const picked = one ? threeFor(i.focus[0], i) : oneEach(i);
+  const items = one ? picked.slice(0, 1) : picked;
+  const covered = i.focus.filter((f) => items.some((x) => x.pillar === PLAN_PILLAR[f]));
+  return { ...summarise(items), choices: one ? picked.slice(1) : [], note: fitNote(i.focus, covered, i.minutes, one ? quickest(i.focus[0], i) : 0) };
+}
+
+function summarise(items: PlanItem[]): Pick<Plan, 'items' | 'total' | 'totalLabel' | 'minutes'> {
   const ranges = items.map((x) => OPTIONS.find((o) => o.key === x.id)?.range).filter(Boolean) as [number, number][];
   const lo = ranges.reduce((s, r) => s + r[0], 0);
   const hi = ranges.reduce((s, r) => s + r[1], 0);
   return { items, total: items.reduce((s, x) => s + x.cost, 0), totalLabel: hi ? rangeLabel([lo, hi]) : 'Free', minutes: items.reduce((s, x) => s + x.minutes, 0) };
 }
 
-const SWAP_KINDS: Record<Kind, Kind[]> = {
-  workout: ['workout', 'gentle'],
-  gentle: ['gentle', 'workout', 'recovery'],
-  recovery: ['recovery', 'gentle'],
-  treat: ['treat'],
-  meal: ['meal'],
-  snack: ['snack'],
-  mindset: ['mindset'],
-  meetup: ['meetup'],
-};
+/** Makes one of the choices for her one Pillar her plan; the card it replaces joins the choices. */
+export function chooseItem(_i: PlanInputs, plan: Plan, id: string): Plan {
+  const next = plan.choices?.find((x) => x.id === id);
+  if (!next) return plan;
+  const old = plan.items.find((x) => x.choiceRank);
+  const choices = [...plan.choices!.filter((x) => x !== next), ...(old ? [old] : [])].sort((a, b) => a.choiceRank! - b.choiceRank!);
+  return { ...plan, ...summarise(plan.items.map((x) => (x === old ? next : x))), choices };
+}
+
+/** "None of these today": her one Pillar is over for the day. */
+export const dropPick = (plan: Plan): Plan => ({ ...plan, ...summarise(plan.items.filter((x) => !x.choiceRank)), choices: [] });
 
 /**
- * "Not feeling it?": replace one pick with the next best option of the same kind that
- * still fits the time and budget. Time it frees up goes to rest. `skipped` keeps
- * earlier swaps out so the visitor sees something new each tap. Returns null when
- * there's nothing else that fits.
+ * "Not feeling it?": replace one pick with the next best option of the same Pillar (the same kind first) that
+ * still fits the time and budget. `skipped` keeps earlier swaps out so the visitor sees something new each tap.
+ * Returns null when there's nothing else that fits.
  */
 export function swapItem(i: PlanInputs, plan: Plan, id: string, skipped: string[] = [], now = new Date()): Plan | null {
   NOW = now;
   const cur = OPTIONS.find((o) => o.key === id);
-  const idx = plan.items.findIndex((x) => x.id === id);
-  if (!cur || idx < 0) return null;
-  const item = plan.items[idx];
-  const rest = plan.items.find((x) => x.id === 'rest');
-  const room = item.minutes + (rest?.minutes || 0);
-  const spentElse = plan.items.reduce((s, x) => s + (x.id === id ? 0 : OPTIONS.find((o) => o.key === x.id)?.range?.[1] || 0), 0);
-  const cap = Math.max(0, i.budget) - spentElse;
-  const used = new Set(plan.items.map((x) => x.id));
-  const pool = OPTIONS.filter(
-    (o) =>
-      SWAP_KINDS[cur.kind].includes(o.kind) &&
-      !used.has(o.key) &&
-      !skipped.includes(o.key) &&
-      (o.fit[i.energy] || 0) > 0 &&
-      (!o.requires || (i.goals ?? []).includes(o.requires)) &&
-      o.needs <= i.minutes &&
-      o.min <= room &&
-      maxOf(o) <= cap,
-  ).sort((a, b) => (b.kind === cur.kind ? 1 : 0) - (a.kind === cur.kind ? 1 : 0) || score(b, i, cap) - score(a, i, cap));
-  const next = pool[0];
+  const item = plan.items.find((x) => x.id === id);
+  if (!cur || !item) return null;
+  const others = plan.items.filter((x) => x !== item);
+  const room = i.minutes - others.reduce((s, x) => s + x.minutes, 0);
+  const cap = Math.max(0, i.budget) - others.reduce((s, x) => s + (OPTIONS.find((o) => o.key === x.id)?.range?.[1] || 0), 0);
+  const next = fitting(PILLAR_OF[cur.kind], i, room, cap)
+    .filter((o) => o !== cur && !skipped.includes(o.key))
+    .sort((a, b) => Number(b.kind === cur.kind) - Number(a.kind === cur.kind))[0];
   if (!next) return null;
   const dur = Math.min(next.max, Math.max(next.min, item.minutes));
-  const items = plan.items.filter((x) => x.id !== 'rest');
-  items[items.findIndex((x) => x.id === id)] = toItem(next, dur, i);
-  const free = item.minutes + (rest?.minutes || 0) - dur;
-  if (free > 0) items.push(REST(free));
-  return summarise(items);
+  return { ...plan, ...summarise(plan.items.map((x) => (x === item ? toItem(next, dur, i) : x))) };
 }
 
 export const describeTime = (m: number) =>

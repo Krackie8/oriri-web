@@ -76,10 +76,10 @@ describe('the Catalogue seed', () => {
     }
   })
 
-  it("keys every seeded option by the engine's slug, plus the light Meet up reach-out and the quick items", () => {
+  it("keys every seeded option by the engine's slug, plus the quick items and the free sixteen", () => {
     const slugs = CATALOGUE_SEED_10.map((i) => i.slug)
     expect(new Set(slugs).size).toBe(slugs.length)
-    expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual(['reachout', ...QUICK_SEED.map((i) => i.slug), ...FREE_SEED.map((i) => i.slug)])
+    expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual([...QUICK_SEED, ...FREE_SEED].map((i) => i.slug).filter((s) => s !== 'teafriend'))
     // Treats are not a Pillar: left out, except the walk-and-talk.
     expect(OPTION_KEYS.filter((k) => !slugs.includes(k)).sort()).toEqual(['bookshop', 'manipedi'])
   })

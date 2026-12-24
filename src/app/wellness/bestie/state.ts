@@ -49,8 +49,8 @@ export function saveInputs(i: PlanInputs) {
   if (u) writeUnlock({ ...u, inputs: i });
 }
 
-/** Saved answers made whole. Ones the old app saved (goals, no focus) are read as a focus. */
-const complete = (saved: Partial<PlanInputs>): PlanInputs => ({ ...DEFAULT_INPUTS, ...saved, focus: focusOf(saved) });
+/** Saved answers made whole. Ones the old app saved (goals, no focus) are read as a focus, and the goals end here. */
+const complete = ({ goals, ...saved }: Partial<PlanInputs> & { goals?: string[] }): PlanInputs => ({ ...DEFAULT_INPUTS, ...saved, focus: focusOf({ focus: saved.focus, goals }) });
 
 export function loadInputs(): PlanInputs | null {
   try {
