@@ -62,10 +62,4 @@ begin
 
   -- Goals are no longer asked, so a line tagged with one would never show: the tag goes.
   update bestie.daily_lines set goal = null where goal is not null;
-
-  -- DEC-052 had reworded "Message a Stepsister, or join a Meet up" to name a friend; the line is now switched off.
-  update bestie.daily_lines set is_active = false
-    where body = $l$Connection counts. Message a friend, or join a Meet up. ✨$l$ and is_active;
-  get diagnostics n = row_count;
-  if n <> 1 then raise exception 'focus catalogue: expected 1 live "join a Meet up" line, found %', n; end if;
 end $focus$;

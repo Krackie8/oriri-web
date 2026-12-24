@@ -74,7 +74,7 @@ select pg_temp.check((select count(*) from bestie.catalogue_items where slug in 
 select pg_temp.check((select pillars::text[] = array['meet_up'] from bestie.catalogue_items where slug = 'listentogether'), 'listening together is Meet');
 select pg_temp.check(not exists (select 1 from bestie.daily_lines where goal is not null), 'no daily line is tagged with a goal');
 select pg_temp.check(not exists (select 1 from bestie.daily_lines where is_active and body ilike '%stepsister%'), 'no active daily line mentions a Stepsister');
-select pg_temp.check((select count(*) from bestie.daily_lines where not is_active and body like 'Connection counts.%') = 1, 'the "join a Meet up" line is off (DEC-052)');
+select pg_temp.check((select count(*) from bestie.daily_lines where is_active and body = $l$Connection counts. Message a friend, or join a Meet up. ✨$l$) = 1, 'the "join a Meet up" line stays on');
 rollback;
 
 -- 3. anon reads no Check-in.

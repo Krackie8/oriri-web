@@ -28,6 +28,4 @@ update bestie.daily_lines set goal = 'glow' where body in (
 update bestie.daily_lines set goal = 'connect' where body in (
   $l$Who haven't you talked to in a while? Send her a message today.$l$,
   $l$Good conversations are wellness too. Make time for one. 🌸$l$);
-
-update bestie.daily_lines set is_active = true where body = $l$Connection counts. Message a friend, or join a Meet up. ✨$l$;
 commit;
