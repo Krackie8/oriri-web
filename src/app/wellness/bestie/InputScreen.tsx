@@ -1,4 +1,4 @@
-/** 3 · Check-in in four steps: energy, goals, time, then budget + area. One question per screen. */
+/** 3 · Check-in in four steps: energy, focus, time, then budget + area. One question per screen. */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Sparkles } from 'lucide-react';
@@ -7,7 +7,8 @@ import { JUST_PLANNED, type PlannedState } from './justPlanned';
 import { FirstBreath } from './FirstBreathSheet';
 import { finishMemberBreath, markVisitorSeen, shouldOfferFirstBreath, visitorSeen } from './firstBreath';
 import { setDone as tickDone } from './tracker';
-import { ENERGIES, GOALS, TIME_CHIPS, describeTime, type Goal, type PlanInputs } from './engine';
+import { ENERGIES, TIME_CHIPS, type PlanInputs } from './engine';
+import { FOCUSES, FOCUS_LINE, PILLAR_NAME, type Focus } from './focus';
 import { loadInputs, saveInputs } from './state';
 import { LOCALE, money } from './config';
 import { ctaClick, track } from '../analytics/track';
@@ -20,7 +21,6 @@ import { useViewer } from './viewer';
 import { MorningCard, useMorning } from './MorningCard';
 import {
   ENERGY_SUB,
-  GOAL_SUB,
   STEP_TITLE,
   TIME_SUB,
   backTarget,
@@ -30,6 +30,7 @@ import {
   noAreaMatch,
   parseBudget,
   statusLine,
+  timeNote,
   type CheckinStep,
   type Draft,
 } from './checkinFlow';
@@ -46,7 +47,7 @@ const backCls =
   'wb-press wb-press--icon -ml-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-wb-soft hover:bg-wb-stone hover:text-wb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum';
 
 /** A fresh Check-in starts with nothing picked. */
-const EMPTY_DRAFT: Draft = { energy: undefined, goals: [], minutes: 0, budget: null, area: '' };
+const EMPTY_DRAFT: Draft = { energy: undefined, focus: [], minutes: 0, budget: null, area: '' };
 
 const STEPS: CheckinStep[] = [0, 1, 2, 3];
 
@@ -64,7 +65,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
   const [budgetRaw, setBudgetRaw] = useState(() => (v.budget === null || LOCALE.budgetChips.includes(v.budget) ? '' : String(v.budget)));
   const [areaQuery, setAreaQuery] = useState('');
   const set = (patch: Partial<Draft>) => setV((s) => ({ ...s, ...patch }));
-  const toggleGoal = (g: Goal) => set({ goals: v.goals.includes(g) ? v.goals.filter((x) => x !== g) : [...v.goals, g] });
+  const toggleFocus = (f: Focus) => set({ focus: v.focus.includes(f) ? v.focus.filter((x) => x !== f) : [...v.focus, f] });
 
   // Steps live in component state: the URL does not change
   const [step, setStepState] = useState<CheckinStep>(0);
@@ -108,10 +109,12 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
     if (busy) return;
     // Everything is needed to curate a day that makes sense
     if (stepsComplete < 4) return;
-    const inputs: PlanInputs = { ...v, energy: v.energy!, budget: v.budget! };
+    // Goals from the old app's answers end here: what she picked now is her focus.
+    const { goals: _old, ...answers } = v;
+    const inputs: PlanInputs = { ...answers, energy: v.energy!, budget: v.budget! };
     saveInputs(inputs);
     ctaClick('Curate my day', 'input');
-    track('plan_inputs_done', { energy: inputs.energy, goals: inputs.goals.join(','), minutes: inputs.minutes, budget: inputs.budget, area: inputs.area || 'unset' });
+    track('plan_inputs_done', { energy: inputs.energy, focus: inputs.focus.join(','), minutes: inputs.minutes, budget: inputs.budget, area: inputs.area || 'unset' });
     // A Member checks in with Bestie on the server, which records it (ADR-0003). A visitor's plan
     // is built in her browser, so a signed-out or not-yet-joined answer just carries on.
     setError('');
@@ -213,9 +216,9 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
           )}
 
           {step === 1 && (
-            <div className="mt-6 grid grid-cols-2 gap-2.5" role="group" aria-label="Goals">
-              {GOALS.map((g) => (
-                <Tile key={g} role="checkbox" title={g} sub={GOAL_SUB[g]} wide={g === 'Unwind'} selected={v.goals.includes(g)} onClick={() => toggleGoal(g)} />
+            <div className="mt-6 grid grid-cols-2 gap-2.5" role="group" aria-label="Your focus">
+              {FOCUSES.map((f) => (
+                <Tile key={f} role="checkbox" title={PILLAR_NAME[f]} sub={FOCUS_LINE[f]} selected={v.focus.includes(f)} onClick={() => toggleFocus(f)} />
               ))}
             </div>
           )}
@@ -269,9 +272,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
               </div>
               {v.minutes > 0 && (
                 <p className="wb-arrive mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
-                  {v.minutes < 30
-                    ? `Bestie picks a quick pick-me-up that fits ${describeTime(v.minutes)}.`
-                    : `Bestie fits your Move, Meal, Mindset and Meet up picks into ${describeTime(v.minutes)}.`}
+                  {timeNote(v.minutes, v.focus)}
                 </p>
               )}
             </>

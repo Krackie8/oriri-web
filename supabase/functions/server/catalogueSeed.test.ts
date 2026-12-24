@@ -59,7 +59,8 @@ describe('the Catalogue seed', () => {
     if (!f) throw new Error('no free sixteen migration')
     expect(readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')).toContain(freeSeedSql())
     expect(FREE_SEED).toHaveLength(16)
-    expect(Object.keys(HOME_ITEMS).sort()).toEqual(FREE_SEED.map((i) => i.slug).sort())
+    // The sixteen, and the two Meets of the focus work that need no place.
+    expect(Object.keys(HOME_ITEMS).sort()).toEqual([...FREE_SEED.map((i) => i.slug), 'lovedonesdinner', 'callfamily'].sort())
     for (const i of FREE_SEED) {
       expect([i.slug, i.costAed, i.fallback, i.needsPlace, i.outdoor]).toEqual([i.slug, 0, false, false, false])
       const h = HOME_ITEMS[i.slug]

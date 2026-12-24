@@ -5,34 +5,35 @@
  */
 import { money, presentOption, type Plan, type PlanInputs, type PlanItem, type PlanPillar } from './engine';
 import { FIRST_BREATH_ID } from './firstBreath';
-import type { CheckInInput, ServerDayPlan } from '../functionClient';
+import { PILLAR_NAME, type Focus } from './focus';
+import type { CheckInInput, ServerDayPlan, ServerSuggestion } from '../functionClient';
 
-const PILLAR: Record<string, { key: PlanPillar; name: string }> = {
-  move: { key: 'move', name: 'Move' },
-  meal: { key: 'meal', name: 'Meal' },
-  mindset: { key: 'mindset', name: 'Mindset' },
-  meet_up: { key: 'meetup', name: 'Meet up' },
-};
+const KEY: Record<Focus, PlanPillar> = { move: 'move', meal: 'meal', mindset: 'mindset', meet_up: 'meetup' };
 
 export function toServerCheckIn(i: PlanInputs): CheckInInput {
-  const goal = i.goals.includes('Connect') ? 'Connect' : i.goals[0];
   return {
     energy: i.energy.toLowerCase() as CheckInInput['energy'],
     minutes: i.minutes,
     budgetAed: i.budget,
-    goal: goal ? (goal.toLowerCase() as CheckInInput['goal']) : null,
+    focus: i.focus,
     ...(i.area ? { area: i.area } : {}),
   };
 }
 
 export function fromServerPlan(p: ServerDayPlan): Plan {
-  const items: PlanItem[] = p.suggestions.map((s) => {
+  const { focus } = p.checkIn;
+  const toItem = (s: ServerSuggestion): PlanItem => {
     const shown = presentOption(s.slug, p.checkIn.area, p.date);
-    const label = s.pillars.map((x) => PILLAR[x].name).join(' + ') + (s.light ? ' · light' : '') + (s.newForYou ? ' · new for you' : '');
+    const pillar = s.pillar ?? s.pillars[0];
+    // With a focus, the Pillar it is filed under, and another only when she picked that too.
+    const named = focus ? [pillar, ...s.pillars.filter((x) => x !== pillar && focus.includes(x))] : s.pillars;
+    const label = named.map((x) => PILLAR_NAME[x]).join(' + ') + (s.light ? ' · light' : '') + (s.newForYou ? ' · new for you' : '');
     const isPlace = s.placeScope != null;
     return {
       id: s.id,
-      pillar: PILLAR[s.pillars[0]].key,
+      slug: s.slug,
+      light: s.light,
+      pillar: KEY[pillar],
       label,
       title: s.title,
       venue: isPlace ? '' : (shown?.venue ?? ''),
@@ -45,9 +46,10 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
       ...(s.done ? { completionId: s.done.completionId } : {}),
       steps: shown?.steps,
       feel: s.feel ?? null,
-      proof: { readyAt: s.readyAt, needsReflection: s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID, done: s.done ?? null },
+      proof: { readyAt: s.readyAt, needsReflection: s.needsReflection ?? (s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID), done: s.done ?? null },
     };
-  });
+  };
+  const items = p.suggestions.map(toItem);
   const total = items.reduce((t, x) => t + x.cost, 0);
-  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0) };
+  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0), choices: (p.choices ?? []).map(toItem), note: p.note ?? null };
 }

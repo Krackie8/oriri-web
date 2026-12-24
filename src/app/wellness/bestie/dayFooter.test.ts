@@ -16,6 +16,11 @@ describe('dayFooterStatus', () => {
     expect(dayFooterStatus(4, 4, false, true)).toBe('All 4 done. Wrap up your day when you’re ready.');
   });
 
+  it('does not count a single pick', () => {
+    expect(dayFooterStatus(1, 1, false, true)).toBe('Done for today. Wrap up your day when you’re ready.');
+    expect(dayFooterStatus(1, 1, false, false)).toBe('Done for today. Bestie learns from your ticks.');
+  });
+
   it('gives a visitor no Wrap-up line when all are done, since only Members wrap up', () => {
     expect(dayFooterStatus(4, 4, false, false)).toBe('All 4 done. Bestie learns from your ticks.');
   });

@@ -21,7 +21,7 @@ describe('Join copy keeps its promises', () => {
   })
 
   it('"A planner that learns you" lists only what Bestie does today', () => {
-    const steps = learnsSteps('Steady', '1 hour', 'Move more')
+    const steps = learnsSteps('Steady', '1 hour', ['move'])
     expect(steps.map((s) => s.day)).toEqual(['Today', 'Day 3', 'Day 7'])
     for (const s of steps) expect(s.text).not.toMatch(PROMISES)
   })

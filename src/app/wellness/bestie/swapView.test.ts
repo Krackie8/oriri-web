@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { itemMeta } from './swapView'
+import { choiceOf, choiceOfSwap, itemMeta } from './swapView'
+import type { PlanItem } from './engine'
 import type { SwapOption } from '../functionClient'
 
 const base: SwapOption = {
@@ -14,5 +15,14 @@ describe('itemMeta', () => {
     expect(itemMeta(base)).not.toMatch(/AED|free|120/i)
     const light: SwapOption = { ...base, minutes: 30, light: true }
     expect(itemMeta(light)).toBe('30 min · light')
+  })
+})
+
+describe('a row of the choice list', () => {
+  it('is the same for a swap and for one of her choices, and never holds a price', () => {
+    expect(choiceOfSwap(base)).toEqual({ id: 'c1', title: 'Yoga', meta: '1 hr', why: 'Fits your budget.' })
+    const item = { id: 's2', title: 'Juice', minutes: 15, light: false, travelMin: 20, reason: 'You asked for Meal.', cost: 35, priceLabel: 'AED 25–40' } as PlanItem
+    expect(choiceOf(item)).toEqual({ id: 's2', title: 'Juice', meta: '15 min + about 20 min travel', why: 'You asked for Meal.' })
+    expect(choiceOf({ ...item, light: true, travelMin: 0 }).meta).toBe('15 min · light')
   })
 })

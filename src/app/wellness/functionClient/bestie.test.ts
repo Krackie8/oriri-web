@@ -4,7 +4,7 @@ import { createFakeTransport, type FakeHandler } from './fakeTransport'
 import type { CheckInInput, DayPlan } from './bestie'
 
 const env = {} as unknown as FunctionClientEnv
-const input: CheckInInput = { energy: 'steady', minutes: 120, budgetAed: 250, goal: null }
+const input: CheckInInput = { energy: 'steady', minutes: 120, budgetAed: 250, focus: ['meal', 'move'] }
 const plan: DayPlan = {
   id: 'p1', date: '2026-11-16', engineVersion: 'bestie-1',
   checkIn: { energy: 'steady', minutes: 120, budgetAed: 250, goal: null, area: 'Dubai Marina' },
@@ -77,6 +77,21 @@ describe('bestie.options, swap and skip (#71)', () => {
     expect(await client({ 'POST /bestie/suggestions/s1/skip': reply(409, {}) }).fc.bestie.skip('s1')).toEqual({ ok: true, data: { outcome: 'notJoined' } })
     expect(await client({ 'POST /bestie/suggestions/s1/skip': reply(404, {}) }).fc.bestie.skip('s1')).toEqual({ ok: true, data: { outcome: 'gone' } })
     expect((await client({ 'POST /bestie/suggestions/s1/skip': reply(500, {}) }).fc.bestie.skip('s1')).ok).toBe(false)
+  })
+})
+
+describe('bestie.choose: another of the choices for her one Pillar', () => {
+  it('sends which one, and returns the plan', async () => {
+    const { fc, fake } = client({ 'POST /bestie/suggestions/s2/choose': reply(200, { success: true, plan }) })
+    expect(await fc.bestie.choose('s2')).toEqual({ ok: true, data: { outcome: 'planned', plan } })
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/suggestions/s2/choose', token: 'user-token' })
+  })
+  it('a stale screen is notOffered or gone; a 500 stays an error', async () => {
+    const at = (status: number) => client({ 'POST /bestie/suggestions/s2/choose': reply(status, {}) }).fc.bestie.choose('s2')
+    expect(await at(400)).toEqual({ ok: true, data: { outcome: 'notOffered' } })
+    expect(await at(404)).toEqual({ ok: true, data: { outcome: 'gone' } })
+    expect(await at(401)).toEqual({ ok: true, data: { outcome: 'signedOut' } })
+    expect((await at(500)).ok).toBe(false)
   })
 })
 

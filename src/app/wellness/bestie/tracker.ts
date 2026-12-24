@@ -3,14 +3,16 @@
  * Each day stores the plan and which items were ticked, so we can show
  * today's progress, a streak and weekly totals. (Members: Bestie learns from this.)
  */
-import type { Goal, PlanItem } from './engine';
+import type { PlanItem } from './engine';
+import type { Focus } from './focus';
 
 const KEY = 'wb_tracker_v1';
 
 interface DayLog {
   items: { id: string; pillar: string; title: string; minutes: number }[];
   done: string[];
-  goals: Goal[];
+  /** Missing in days logged by the old app. */
+  focus?: Focus[];
 }
 type Log = Record<string, DayLog>;
 
@@ -41,12 +43,12 @@ function write(log: Log) {
 }
 
 /** Record today's plan (keeps ticks for items that are still in the plan). */
-export function saveToday(items: PlanItem[], goals: Goal[]): string[] {
+export function saveToday(items: PlanItem[], focus: Focus[]): string[] {
   const log = read();
   const k = dayKey();
   const ids = new Set(items.map((i) => i.id));
   const done = (log[k]?.done || []).filter((id) => ids.has(id));
-  log[k] = { items: items.map(({ id, pillar, title, minutes }) => ({ id, pillar, title, minutes })), done, goals };
+  log[k] = { items: items.map(({ id, pillar, title, minutes }) => ({ id, pillar, title, minutes })), done, focus };
   write(log);
   return done;
 }
@@ -54,7 +56,7 @@ export function saveToday(items: PlanItem[], goals: Goal[]): string[] {
 export function setDone(id: string, on: boolean): string[] {
   const log = read();
   const k = dayKey();
-  const day = log[k] || { items: [], done: [], goals: [] };
+  const day = log[k] || { items: [], done: [] };
   day.done = on ? [...new Set([...day.done, id])] : day.done.filter((x) => x !== id);
   log[k] = day;
   write(log);
@@ -62,8 +64,8 @@ export function setDone(id: string, on: boolean): string[] {
 }
 
 /** A Member's tick or undo, once Bestie has saved it, mirrored to this device's log (a local cache only). */
-export function mirrorTick(items: PlanItem[], goals: Goal[], id: string, on: boolean): string[] {
-  saveToday(items, goals);
+export function mirrorTick(items: PlanItem[], focus: Focus[], id: string, on: boolean): string[] {
+  saveToday(items, focus);
   return setDone(id, on);
 }
 

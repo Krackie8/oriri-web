@@ -17,6 +17,10 @@ describe('journalDay', () => {
     expect(journalDay(today, 2, true, { done: 2, total: 3 }).note).toBe('2 of 3 done today.');
   });
 
+  it('counts nothing on a day with an empty plan', () => {
+    expect(journalDay(today, 2, true, { done: 0, total: 0 }).note).toBe('');
+  });
+
   it('locks a future day for a visitor, with Join', () => {
     expect(journalDay(today, 3, false, null)).toMatchObject({ locked: true, tag: 'Tomorrow', lockedTitle: 'Thursday is coming', showJoin: true });
   });

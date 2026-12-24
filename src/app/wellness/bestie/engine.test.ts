@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { OPTION_KEYS, VISITOR_VENUE_NOTE, buildPlan, presentOption, swapItem, type Energy, type PlanInputs } from '@/wellness/bestie/engine'
+import { OPTION_KEYS, VISITOR_VENUE_NOTE, buildPlan, presentOption, swapItem, type Energy, type Goal, type PlanInputs } from '@/wellness/bestie/engine'
 
 // A fixed date keeps Dubai heat and sunset timing deterministic (January: not a hot month).
 const WINTER = new Date('2026-01-15T09:00:00+04:00')
-const base: PlanInputs = { energy: 'Steady', goals: [], minutes: 120, budget: 250, area: 'Downtown Dubai' }
+const base: PlanInputs = { energy: 'Steady', focus: ['move', 'meal', 'mindset'], minutes: 120, budget: 250, area: 'Downtown Dubai' }
 const plan = (over: Partial<PlanInputs> = {}) => buildPlan({ ...base, ...over }, WINTER)
 
 const ENERGIES: Energy[] = ['Low', 'Steady', 'High']
@@ -96,6 +96,15 @@ describe('buildPlan: goals', () => {
   })
 })
 
+describe('buildPlan: a visitor who picked Pillars', () => {
+  it('gets the plan she would get without goals', () => {
+    expect(plan({ minutes: 240 })).toEqual(plan({ minutes: 240, goals: [] }))
+    const inputs = { ...base, minutes: 240 }
+    const before = buildPlan(inputs, WINTER)
+    expect(swapItem(inputs, before, before.items[0].id, [], WINTER)).not.toBeNull()
+  })
+})
+
 describe('buildPlan: determinism', () => {
   it('gives the same plan for the same inputs and date', () => {
     expect(plan({ minutes: 240, goals: ['Glow'] })).toEqual(plan({ minutes: 240, goals: ['Glow'] }))
@@ -125,7 +134,7 @@ describe('swapItem', () => {
   })
 
   it('never suggests Stepsisters (DEC-052)', () => {
-    for (const goals of [['Connect'], ['Unwind'], []] as PlanInputs['goals'][])
+    for (const goals of [['Connect'], ['Unwind'], []] as Goal[][])
       for (const minutes of [30, 60, 120, 240, 360]) {
         const p = buildPlan({ ...base, minutes, goals }, WINTER)
         expect(p.items.map((x) => `${x.id} ${x.title} ${x.venue}`).join(' ')).not.toMatch(/stepsister/i)
@@ -154,6 +163,16 @@ describe('presentOption', () => {
   it('gives the quick Tea for Two item the episode links of Tea for Two', () => {
     expect(presentOption('teafortwoclip', 'Dubai Marina')).toEqual(presentOption('teafortwo', 'Dubai Marina'))
     expect(presentOption('teafortwoclip', 'Dubai Marina')?.links.length).toBeGreaterThan(0)
+  })
+  it('shows the two new Meets that need no place', () => {
+    expect(presentOption('lovedonesdinner', 'JLT')).toEqual({
+      venue: 'At home · or wherever you gather', links: [], priceLabel: 'Free',
+      steps: ['Ask someone you love: "Dinner tonight?"', 'Phones in another room', 'Far away? Eat together on a call'],
+    })
+    expect(presentOption('callfamily', 'JLT')).toEqual({
+      venue: 'On your phone', links: [], priceLabel: 'Free',
+      steps: ['Pick someone you miss', 'Call, or leave a voice note', 'Ask about their day before you tell yours'],
+    })
   })
 })
 

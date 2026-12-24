@@ -4,12 +4,13 @@
  * browser doesn't lose it; it lasts until midnight, local time).
  */
 import type { PlanInputs } from './engine';
+import { focusOf } from './focus';
 
 const INPUTS = 'wb_plan_inputs';
 const USED = 'wb_free_day_emails';
 const UNLOCKED = 'wb_free_day_unlocked';
 
-export const DEFAULT_INPUTS: PlanInputs = { energy: 'Steady', goals: [], minutes: 60, budget: 100, area: '' };
+export const DEFAULT_INPUTS: PlanInputs = { energy: 'Steady', focus: [], minutes: 60, budget: 100, area: '' };
 
 /** Today's date on this device, YYYY-MM-DD. A free day lasts until local midnight. */
 export function localDay(d = new Date()): string {
@@ -48,16 +49,19 @@ export function saveInputs(i: PlanInputs) {
   if (u) writeUnlock({ ...u, inputs: i });
 }
 
+/** Saved answers made whole. Ones the old app saved (goals, no focus) are read as a focus. */
+const complete = (saved: Partial<PlanInputs>): PlanInputs => ({ ...DEFAULT_INPUTS, ...saved, focus: focusOf(saved) });
+
 export function loadInputs(): PlanInputs | null {
   try {
     const raw = sessionStorage.getItem(INPUTS);
-    if (raw) return { ...DEFAULT_INPUTS, ...JSON.parse(raw) };
+    if (raw) return complete(JSON.parse(raw));
   } catch {
     /* fall through */
   }
   // New tab or coming back later today: pick up the answers from today's free day
   const u = readUnlock();
-  return u?.inputs ? { ...DEFAULT_INPUTS, ...u.inputs } : null;
+  return u?.inputs ? complete(u.inputs) : null;
 }
 
 export const normEmail = (e: string) => e.trim().toLowerCase();

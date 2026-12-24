@@ -4,11 +4,11 @@
  * Every item carries real links so they can follow through: book, cook, watch, listen.
  */
 import { links, money } from './config';
+import type { Focus } from './focus';
 
 export type Energy = 'Low' | 'Steady' | 'High';
 export type Goal = 'Recharge' | 'Focus' | 'Glow' | 'Connect' | 'Unwind';
 export const ENERGIES: Energy[] = ['Low', 'Steady', 'High'];
-export const GOALS: Goal[] = ['Recharge', 'Focus', 'Glow', 'Connect', 'Unwind'];
 export const TIME_CHIPS: { label: string; minutes: number }[] = [
   { label: '15 min', minutes: 15 },
   { label: '30 min', minutes: 30 },
@@ -19,7 +19,10 @@ export const TIME_CHIPS: { label: string; minutes: number }[] = [
 
 export interface PlanInputs {
   energy: Energy;
-  goals: Goal[];
+  /** The Pillars she picked, in the order she tapped them. */
+  focus: Focus[];
+  /** Only in answers saved by the old app; the visitor planner still reads them. */
+  goals?: Goal[];
   minutes: number;
   budget: number;
   area: string;
@@ -38,6 +41,10 @@ export const VISITOR_VENUE_NOTE = 'Join to see places near you';
 
 export interface PlanItem {
   id: string;
+  /** A Member's: the Catalogue item it comes from (a visitor's `id` is that already). */
+  slug?: string;
+  /** A Member's light version. */
+  light?: boolean;
   pillar: PlanPillar;
   label: string; // Move / Meal / Mindset
   title: string;
@@ -204,9 +211,10 @@ const SLOT_KINDS: Record<Slot, (e: Energy) => Kind[]> = {
 
 function slotsFor(i: PlanInputs, M: number): Slot[] {
   const s: Slot[] = ['move', 'meal', 'mindset'];
+  const connect = (i.goals ?? []).includes('Connect');
   if (M >= 120) s.splice(1, 0, 'recover');
-  if (M >= 240) s.push('snack', i.goals.includes('Connect') ? 'meetup' : 'treat');
-  if (M >= 360) s.push(i.goals.includes('Connect') ? 'treat' : 'gentle');
+  if (M >= 240) s.push('snack', connect ? 'meetup' : 'treat');
+  if (M >= 360) s.push(connect ? 'treat' : 'gentle');
   return s;
 }
 
@@ -230,7 +238,7 @@ function score(o: Option, i: PlanInputs, cap: number) {
   const fit = o.fit[i.energy] || 0;
   let s = fit * 3;
   if (o.outdoor && isHot()) s -= 4; // in summer, prefer indoor picks
-  for (const g of i.goals) if (o.goals.includes(g)) s += 3;
+  for (const g of i.goals ?? []) if (o.goals.includes(g)) s += 3;
   s += o.needs / 120; // richer experience when time allows
   // They told us their budget: use it. A paid pick that fits beats a free one,
   // and picks closer to this slot's share rank higher (the cap is never crossed).
@@ -241,7 +249,7 @@ function score(o: Option, i: PlanInputs, cap: number) {
 
 /** "Why this for you", written back in the visitor's own words. */
 function reasonFor(o: Option, i: PlanInputs): string {
-  const goal = i.goals.find((g) => o.goals.includes(g));
+  const goal = (i.goals ?? []).find((g) => o.goals.includes(g));
   const e = i.energy.toLowerCase();
   const energyLine: Partial<Record<Kind, string>> = {
     workout: i.energy === 'High' ? 'You said high energy, so this one makes you work.' : 'You said steady energy, so it’s a moderate pace, not a sweat-fest.',
@@ -296,7 +304,7 @@ const journalPrompts = (date: string) => {
 const PRESENT_AS: Record<string, string> = { teafortwoclip: 'teafortwo' };
 
 /**
- * The free sixteen (DEC-067): how each shows in a Member's plan. The Catalogue holds their time, energy and
+ * The free sixteen (DEC-067), then the two Meets that need no place: how each shows in a Member's plan. The Catalogue holds their time, energy and
  * goals; a visitor's plan does not use them.
  */
 const watch = (phrase: string): Pick<HomeItem, 'links'> => ({ links: [{ label: 'Watch on YouTube', url: links.youtube(phrase) }] });
@@ -318,6 +326,8 @@ export const HOME_ITEMS: Record<string, HomeItem> = {
   teafriend: { venue: 'At home · or over a call', steps: ['Ask a friend, neighbour or flatmate: "Tea today?"', 'Make a drink and something small to eat', "Can't meet? Have it together on a call"] },
   listentogether: { venue: 'On a call · or side by side', steps: ['Pick an episode and call a friend', 'Both play the first 15 minutes', 'Talk about the bit that stayed with you'] },
   stretchcall: { venue: 'At home · on a call', steps: ['Ask a friend: "Free for 20 minutes today?"', 'Take turns choosing an easy stretch', 'Camera off is fine. Stop at anything that hurts'] },
+  lovedonesdinner: { venue: 'At home · or wherever you gather', steps: ['Ask someone you love: "Dinner tonight?"', 'Phones in another room', 'Far away? Eat together on a call'] },
+  callfamily: { venue: 'On your phone', steps: ['Pick someone you miss', 'Call, or leave a voice note', 'Ask about their day before you tell yours'] },
 };
 
 export function presentOption(key: string, area: string, date = ''): { venue: string; links: PlanLink[]; steps?: string[]; priceLabel: string } | null {
@@ -368,6 +378,10 @@ export interface Plan {
   total: number;
   totalLabel: string;
   minutes: number;
+  /** What else she may choose for her one Pillar, best first. Not part of the totals. */
+  choices?: PlanItem[];
+  /** Why a Pillar she picked has no card. */
+  note?: string | null;
 }
 
 export function buildPlan(i: PlanInputs, now = new Date()): Plan {
@@ -388,7 +402,7 @@ export function buildPlan(i: PlanInputs, now = new Date()): Plan {
     const room = M - chosen.reduce((s, c) => s + c.o.min, 0) - reserve;
     // Slots go in order (Move, Recover, Meal...), each using what's left of the budget
     const cap = budget - spent;
-    const pool = OPTIONS.filter((o) => kinds.includes(o.kind) && !used.has(o.key) && (o.fit[i.energy] || 0) > 0 && (!o.requires || i.goals.includes(o.requires)) && o.needs <= M && o.min <= room && maxOf(o) <= cap);
+    const pool = OPTIONS.filter((o) => kinds.includes(o.kind) && !used.has(o.key) && (o.fit[i.energy] || 0) > 0 && (!o.requires || (i.goals ?? []).includes(o.requires)) && o.needs <= M && o.min <= room && maxOf(o) <= cap);
     const o = pool.sort((a, b) => score(b, i, cap) - score(a, i, cap))[0];
     if (!o) return;
     used.add(o.key);
@@ -475,7 +489,7 @@ export function swapItem(i: PlanInputs, plan: Plan, id: string, skipped: string[
       !used.has(o.key) &&
       !skipped.includes(o.key) &&
       (o.fit[i.energy] || 0) > 0 &&
-      (!o.requires || i.goals.includes(o.requires)) &&
+      (!o.requires || (i.goals ?? []).includes(o.requires)) &&
       o.needs <= i.minutes &&
       o.min <= room &&
       maxOf(o) <= cap,

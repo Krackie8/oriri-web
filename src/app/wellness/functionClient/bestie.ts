@@ -14,7 +14,8 @@ export interface CheckInInput {
   energy: Energy
   minutes: number
   budgetAed: number
-  goal: Goal | null
+  /** The Pillars she picked, 1 to 4, in the order she tapped them. */
+  focus: Pillar[]
   /** One of the Check-in's areas; her Home area when left out. */
   area?: string
   /** A visitor who already took or skipped the first minute: sent only when true, so it is not offered again. */
@@ -33,6 +34,8 @@ export interface Suggestion {
   slug: string
   title: string
   pillars: Pillar[]
+  /** The Pillar its card sits under. Optional: a function from before the focus question does not send it. */
+  pillar?: Pillar
   minutes: number
   costAed: number
   light: boolean
@@ -53,6 +56,8 @@ export interface Suggestion {
   searchUrl?: string | null
   /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
   readyAt?: string
+  /** It earns its points when she writes a thought, not with the tick. Optional, like `pillar`. */
+  needsReflection?: boolean
   /** Her Completion of it, or null. */
   /** `reflection`: her thought, when she wrote one (DEC-052). A function from before DEC-052 does not send it. */
   done?: { completionId: string; at: string; reflection?: string | null; went?: string | null } | null
@@ -83,8 +88,12 @@ export interface DayPlan {
   id: string
   date: string
   engineVersion: string
-  checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; area: string }
+  checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; /** Null, or missing from an older function, for a Check-in without one. */ focus?: Pillar[] | null; area: string }
   suggestions: Suggestion[]
+  /** What else she may choose for her one Pillar, best first. Optional, like `note`: an older function sends neither. */
+  choices?: Suggestion[]
+  /** Why a Pillar she picked has no card, or null. */
+  note?: string | null
   /** Optional: a function from before the daily game does not send it. */
   ring?: RingState
 }
@@ -241,6 +250,14 @@ export function createBestie(core: Core) {
     /** She picked one: the old Suggestion is swapped, the ones she passed on are recorded too. */
     async swap(suggestionId: string, catalogueItemId: string): Promise<Result<ChangeOutcome>> {
       const r = await core.request<{ plan: DayPlan }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/swap`, { body: { catalogueItemId } })
+      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
+      if (r.error.status === 400) return { ok: true, data: { outcome: 'notOffered' } }
+      return changeError(r)
+    },
+
+    /** She would rather have another of the choices for her one Pillar. It costs nothing, and she can go back and forth. */
+    async choose(suggestionId: string): Promise<Result<ChangeOutcome>> {
+      const r = await core.request<{ plan: DayPlan }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/choose`)
       if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
       if (r.error.status === 400) return { ok: true, data: { outcome: 'notOffered' } }
       return changeError(r)
