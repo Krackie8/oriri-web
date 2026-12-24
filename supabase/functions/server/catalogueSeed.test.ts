@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE_SEED, FREE_SEED, freeSeedSql, QUICK_SEED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
+import { CATALOGUE_SEED, CATALOGUE_SEED_10, FOCUS_SEED, focusSeedSql, FREE_SEED, freeSeedSql, ME_TIME_MOVES, QUICK_SEED, REPILLARED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
 import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, PILLARS } from './bestie'
 import { AREA_CENTRES } from './areas'
+import { seed10Catalogue } from './testCatalogue'
 import type { PlaceOffer } from './placesNearby'
 import { HOME_ITEMS, OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
 
@@ -27,12 +28,12 @@ describe('the Catalogue seed activity fields', () => {
 
   it('13 items need a place, and no light version does', () => {
     const want = 'hotclass reformer strength swim yoga sauna soundbath massage spaday bowl brunch lunch juice'.split(' ').sort()
-    expect(CATALOGUE_SEED.filter((i) => i.needsPlace).map((i) => i.slug).sort()).toEqual(want)
+    expect(CATALOGUE_SEED_10.filter((i) => i.needsPlace).map((i) => i.slug).sort()).toEqual(want)
     expect(CATALOGUE_SEED.some((i) => i.light && i.needsPlace)).toBe(false)
   })
 
   it('intensity is 3 for hotclass, strength and runclub, 2 for matpilates, reformer, swim, dance and homestrength, else 1', () => {
-    for (const i of CATALOGUE_SEED) {
+    for (const i of CATALOGUE_SEED_10) {
       const want = ['hotclass', 'strength', 'runclub'].includes(i.slug) ? 3 : ['matpilates', 'reformer', 'swim', 'dance', 'homestrength'].includes(i.slug) ? 2 : 1
       expect([i.slug, i.intensity]).toEqual([i.slug, want])
       expect(i.timeNote).toBeNull()
@@ -74,7 +75,7 @@ describe('the Catalogue seed', () => {
   })
 
   it("keys every seeded option by the engine's slug, plus the light Meet up reach-out and the quick items", () => {
-    const slugs = CATALOGUE_SEED.map((i) => i.slug)
+    const slugs = CATALOGUE_SEED_10.map((i) => i.slug)
     expect(new Set(slugs).size).toBe(slugs.length)
     expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual(['reachout', ...QUICK_SEED.map((i) => i.slug), ...FREE_SEED.map((i) => i.slug)])
     // Treats are not a Pillar: left out, except the walk-and-talk.
@@ -87,6 +88,44 @@ describe('the Catalogue seed', () => {
       expect(f.length, p).toBeGreaterThan(0)
       expect(f.every((i) => i.costAed === 0 && i.energyFit.length === 3), p).toBe(true)
     }
+  })
+})
+
+describe('focus, Me Time and Meet (bestie-11 Catalogue)', () => {
+  const sql = () => readFileSync('supabase/migrations/20261224000200_bestie_focus_catalogue.sql', 'utf8').replace(/\r\n/g, '\n')
+  const bySlug = (slug: string) => CATALOGUE_SEED.find((i) => i.slug === slug)!
+
+  it('the Catalogue migration inserts exactly the seven new items', () => {
+    expect(sql()).toContain(focusSeedSql())
+  })
+
+  it('the seven new items are as approved', () => {
+    expect(FOCUS_SEED.map((i) => [i.slug, i.pillars.join('+'), i.kind, i.costAed, i.durationMin, i.needsPlace, i.outdoor, i.light, i.fallback, i.intensity, i.energyFit.join('+'), i.goals.join('+')])).toEqual([
+      ['coffeefriend', 'meet_up', 'meetup', 40, 45, true, false, false, false, 1, 'low+steady+high', 'connect'],
+      ['colleaguelunch', 'meal+meet_up', 'meal', 75, 45, true, false, false, false, 1, 'low+steady+high', 'connect'],
+      ['lovedonesdinner', 'meal+meet_up', 'meal', 0, 60, false, false, false, false, 1, 'low+steady+high', 'connect'],
+      ['callfamily', 'meet_up', 'reach_out', 0, 10, false, false, true, false, 1, 'low+steady+high', 'connect'],
+      ['parkfriend', 'move+meet_up', 'gentle', 0, 30, true, true, false, false, 1, 'low+steady+high', 'connect'],
+      ['parkwalk', 'move', 'gentle', 0, 30, true, true, false, false, 1, 'low+steady+high', 'recharge+unwind'],
+      ['outdoorgym', 'move', 'workout', 0, 30, true, true, false, false, 2, 'steady+high', 'focus+glow'],
+    ])
+    for (const i of FOCUS_SEED) expect(CATALOGUE_SEED).toContainEqual(i)
+  })
+
+  it('massage, sauna, sound bath and spa day are Me Time, and listening together is Meet', () => {
+    expect(ME_TIME_MOVES).toEqual(['massage', 'sauna', 'soundbath', 'spaday'])
+    for (const slug of ME_TIME_MOVES) expect([slug, bySlug(slug).pillars]).toEqual([slug, ['mindset']])
+    expect(bySlug('listentogether').pillars).toEqual(['meet_up'])
+    expect(Object.keys(REPILLARED).sort()).toEqual([...ME_TIME_MOVES, 'listentogether'].sort())
+  })
+
+  it('the Catalogue migration moves exactly the repillared items', () => {
+    expect(sql()).toContain(`set pillars = '{mindset}'::bestie.pillar[], updated_at = now() where slug in (${ME_TIME_MOVES.map((s) => `'${s}'`).join(', ')});`)
+    expect(sql()).toContain(`set pillars = '{meet_up}'::bestie.pillar[], updated_at = now() where slug = 'listentogether';`)
+  })
+
+  it('every two-Pillar item counts for Meet', () => {
+    expect(CATALOGUE_SEED.filter((i) => i.pillars.length === 2 && !i.pillars.includes('meet_up')).map((i) => i.slug)).toEqual([])
   })
 })
 
@@ -120,7 +159,7 @@ function placesGrid(now: Date): PlaceOffer[] {
   const offers: PlaceOffer[] = []
   for (const area of ['Deira', 'Dubai Marina'] as const) {
     const c = AREA_CENTRES[area]
-    CATALOGUE_SEED.filter((i) => i.needsPlace).forEach((item, n) => {
+    CATALOGUE_SEED_10.filter((i) => i.needsPlace).forEach((item, n) => {
       ;[0.004, 0.011, 0.025, 0.06].forEach((dLat, k) => {
         const id = `${area[0]}-${item.slug}-${k}`
         offers.push({
@@ -142,7 +181,7 @@ describe('the engine version', () => {
         for (const minutes of [30, 60, 120, 240])
           for (const budgetAed of [0, 100, 250, 500])
             for (const goal of [null, 'recharge', 'focus', 'glow', 'connect', 'unwind']) {
-              const store = createMemoryBestieStore({ members: [{ id: 'm', home_area: 'Deira' }] })
+              const store = createMemoryBestieStore({ catalogue: seed10Catalogue(), members: [{ id: 'm', home_area: 'Deira' }] })
               const r = await checkIn(store, { id: 'm' }, { energy, minutes, budgetAed, goal }, now)
               if (r.outcome !== 'planned') throw new Error('no plan')
               lines.push(r.plan.suggestions.map((s) => `${s.slug}:${s.why}`).join('|'))
@@ -162,7 +201,7 @@ describe('the engine version', () => {
           for (const minutes of [30, 60, 120, 240])
             for (const budgetAed of [0, 100, 250, 500])
               for (const goal of [null, 'recharge', 'focus', 'glow', 'connect', 'unwind']) {
-                const store = createMemoryBestieStore({ members: [{ id: 'm', home_area: area }], offers, placeCards })
+                const store = createMemoryBestieStore({ catalogue: seed10Catalogue(), members: [{ id: 'm', home_area: area }], offers, placeCards })
                 const r = await checkIn(store, { id: 'm' }, { energy, minutes, budgetAed, goal }, now)
                 if (r.outcome !== 'planned') throw new Error('no plan')
                 const label = `${area}/${energy}/${minutes}/${budgetAed}/${goal}`
