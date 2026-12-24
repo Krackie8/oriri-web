@@ -26,7 +26,7 @@ const sug = (slug: string): NewSuggestion => ({
 async function planWith(store: Store, slugs: string[], planDate = '2026-12-20', memberId = M, when = T0) {
   const p = await store.recordPlan({
     memberId, planDate, at: when,
-    checkIn: { energy: 'steady', time_min: 120, budget_aed: 100, goal: null, city: 'dubai', area: 'Dubai Marina' },
+    checkIn: { energy: 'steady', time_min: 120, budget_aed: 100, goal: null, focus: null, city: 'dubai', area: 'Dubai Marina' },
     suggestions: slugs.map(sug),
   })
   const ids: Record<string, string> = {}

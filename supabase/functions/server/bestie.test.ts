@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, tapPlace, wentTo, undoCompletion, createMemoryPhotoStore, createMemoryBestieStore, BESTIE_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
+import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, tapPlace, wentTo, undoCompletion, createMemoryPhotoStore, createMemoryBestieStore, LEGACY_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
 import { mapsUrl, type PlaceOffer } from './placesNearby'
 import { travelMin } from './areas'
 import { smallCatalogue } from './testCatalogue'
@@ -44,10 +44,10 @@ describe('A good day (Steady, 2 hours, AED 250)', () => {
     expect(store.suggestions.map((s) => s.id).sort()).toEqual(p.suggestions.map((s) => s.id).sort())
     for (const s of store.suggestions) {
       expect(s.outcome).toBe('shown')
-      expect(s.engine_version).toBe(BESTIE_ENGINE_VERSION)
+      expect(s.engine_version).toBe(LEGACY_ENGINE_VERSION)
       expect(s.reason).toBeTruthy()
     }
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-10')
+    expect(LEGACY_ENGINE_VERSION).toBe('bestie-10')
   })
 })
 
@@ -295,9 +295,9 @@ describe('the store keeps venues and the Suggestion snapshot', () => {
     })
     await store.recordPlan({
       memberId: 'm1', planDate: '2026-11-16', at: NOV.toISOString(),
-      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, focus: null, city: 'dubai', area: 'Dubai Marina' },
       suggestions: [{
-        catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: BESTIE_ENGINE_VERSION,
+        catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: LEGACY_ENGINE_VERSION,
         cost_aed: 140, activity_min: 50, travel_min: 20, place_scope: 'nearby', places_shown: ['p1', 'p2'],
       }],
     })
@@ -457,7 +457,7 @@ describe('bestie-10: places near her', () => {
     const store = createMemoryBestieStore({ catalogue: smallCatalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }] })
     await store.recordPlan({
       memberId: 'm1', planDate: '2026-11-16', at: NOV.toISOString(),
-      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, focus: null, city: 'dubai', area: 'Dubai Marina' },
       suggestions: [{ catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: 'bestie-9' }],
     })
     const s = (await todayPlan(store, MEMBER, NOV))!.suggestions[0]
@@ -501,13 +501,13 @@ describe('taps and "Where did you go?"', () => {
     return store
   }
   const mkSuggestion = (placeScope: 'nearby' | 'none', shown: string[]) => ({
-    catalogue_item_id: 'cat-reformer', pillar: 'move' as const, is_light: false, is_new_for_you: false, reason: 'r', engine_version: BESTIE_ENGINE_VERSION,
+    catalogue_item_id: 'cat-reformer', pillar: 'move' as const, is_light: false, is_new_for_you: false, reason: 'r', engine_version: LEGACY_ENGINE_VERSION,
     cost_aed: 140, activity_min: 50, travel_min: 20, place_scope: placeScope, places_shown: shown,
   })
   async function planFor(store: ReturnType<typeof seeded>, memberId: string, placeScope: 'nearby' | 'none', shown: string[]) {
     const p = await store.recordPlan({
       memberId, planDate: PLAN_DATE, at: NOV.toISOString(),
-      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, focus: null, city: 'dubai', area: 'Dubai Marina' },
       suggestions: [mkSuggestion(placeScope, shown)],
     })
     return p.suggestions[0].id
@@ -556,7 +556,7 @@ describe('taps and "Where did you go?"', () => {
     // A Suggestion with no place scope at all (an older plan) has no search link.
     const old = (await store.recordPlan({
       memberId: 'm1', planDate: '2026-11-15', at: NOV.toISOString(),
-      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      checkIn: { energy: 'steady', time_min: 120, budget_aed: 250, goal: null, focus: null, city: 'dubai', area: 'Dubai Marina' },
       suggestions: [{ catalogue_item_id: 'cat-reformer', pillar: 'move', is_light: false, is_new_for_you: false, reason: 'r', engine_version: 'bestie-9' }],
     })).suggestions[0].id
     expect(await tapPlace(store, MEMBER, old, { placeId: null }, NOV)).toEqual({ outcome: 'notFound' })

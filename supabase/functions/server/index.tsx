@@ -8213,16 +8213,18 @@ app.post('/make-server-a278ea32/bestie/invite/reset', async (c) => {
 });
 
 // ── Check-in -> Day plan (#70). Same rules as Join: service_role for every statement.
-// The statements are replayed on the local twin in supabase/tests/day_plan_store.test.sql.
+// The statements are replayed on the local twin in supabase/tests/day_plan_store.test.sql, and with focus in focus_store.test.sql.
 const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
   const [checkIn] = await tx`
-    select id, member_id, energy::text, time_min, budget_aed::float8 as budget_aed, goal::text, city, area, created_at::text
+    select id, member_id, energy::text, time_min, budget_aed::float8 as budget_aed, goal::text, focus::text[] as focus, city, area, created_at::text
     from bestie.check_ins where id = ${plan.check_in_id}`;
   const suggestions = await tx`
-    select id, catalogue_item_id, pillar::text, is_light, is_new_for_you, reason, outcome::text, engine_version, replaces_id, feel,
-           to_json(created_at) #>> '{}' as created_at,
-           cost_aed::float8 as cost_aed, activity_min, travel_min, place_scope, places_shown
-    from bestie.suggestions where day_plan_id = ${plan.id} order by pillar, created_at, id`;
+    select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version, s.replaces_id, s.feel,
+           to_json(s.created_at) #>> '{}' as created_at,
+           s.cost_aed::float8 as cost_aed, s.activity_min, s.travel_min, s.place_scope, s.places_shown, s.choice_rank,
+           i.slug as item_slug, i.pillars::text[] as item_pillars
+    from bestie.suggestions s left join bestie.catalogue_items i on i.id = s.catalogue_item_id
+    where s.day_plan_id = ${plan.id} order by s.pillar, s.created_at, s.id`;
   const completions = await tx`
     select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at, c.reflection,
            case when c.went_elsewhere then 'elsewhere' else c.went_place_id::text end as went
@@ -8340,15 +8342,16 @@ const postgresBestieStore: BestieStore = {
         where day_plan_id in (select id from old) and outcome in ('shown', 'accepted')`;
       const c = np.checkIn;
       const [ci] = await tx`
-        insert into bestie.check_ins (member_id, energy, time_min, budget_aed, goal, city, area, created_at)
-        values (${np.memberId}, ${c.energy}::bestie.energy, ${c.time_min}, ${c.budget_aed}, ${c.goal}::bestie.goal, ${c.city}, ${c.area}, ${np.at})
+        insert into bestie.check_ins (member_id, energy, time_min, budget_aed, goal, focus, city, area, created_at)
+        values (${np.memberId}, ${c.energy}::bestie.energy, ${c.time_min}, ${c.budget_aed}, ${c.goal}::bestie.goal,
+                ${c.focus && `{${c.focus.join(',')}}`}::text::bestie.pillar[], ${c.city}, ${c.area}, ${np.at})
         returning id`;
       const [plan] = await tx`
         insert into bestie.day_plans (member_id, check_in_id, plan_date, created_at)
         values (${np.memberId}, ${ci.id}, ${np.planDate}, ${np.at})
         returning id, member_id, check_in_id, plan_date::text, created_at::text`;
       await insertSuggestions(tx, np.suggestions.map((s) => ({
-        ...s, member_id: np.memberId, day_plan_id: plan.id, check_in_id: ci.id, outcome: 'shown', replaces_id: null, created_at: np.at,
+        ...s, member_id: np.memberId, day_plan_id: plan.id, check_in_id: ci.id, outcome: s.outcome ?? 'shown', replaces_id: null, created_at: np.at,
       })));
       return await loadStoredPlan(tx, plan);
     });
@@ -8357,7 +8360,7 @@ const postgresBestieStore: BestieStore = {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.feel, to_json(s.felt_at) #>> '{}' as felt_at
+        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.choice_rank, s.feel, to_json(s.felt_at) #>> '{}' as felt_at
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
         where s.member_id = ${memberId} and d.plan_date >= ${sinceDate} and s.catalogue_item_id is not null`;
     });
@@ -8365,7 +8368,9 @@ const postgresBestieStore: BestieStore = {
   async everShown(memberId) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
-      return tx`select distinct catalogue_item_id from bestie.suggestions where member_id = ${memberId} and catalogue_item_id is not null`;
+      return tx`
+        select distinct catalogue_item_id from bestie.suggestions
+        where member_id = ${memberId} and catalogue_item_id is not null and not (outcome = 'not_picked' and choice_rank is not null)`;
     });
     return rows.map((r: any) => r.catalogue_item_id);
   },
@@ -8833,14 +8838,14 @@ const insertSuggestions = async (tx: any, rows: Record<string, unknown>[]) => {
   await tx`
     insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
                                     outcome, engine_version, replaces_id, created_at,
-                                    cost_aed, activity_min, travel_min, place_scope, places_shown)
+                                    cost_aed, activity_min, travel_min, place_scope, places_shown, choice_rank)
     select member_id, day_plan_id, check_in_id, catalogue_item_id, pillar::bestie.pillar, is_light, is_new_for_you, reason,
            outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at,
-           cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}')
+           cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}'), choice_rank
     from jsonb_to_recordset(${tx.json(rows)}::jsonb)
       as s(member_id uuid, day_plan_id uuid, check_in_id uuid, catalogue_item_id uuid, pillar text, is_light boolean, is_new_for_you boolean,
            reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz,
-           cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[])`;
+           cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[], choice_rank smallint)`;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -19,7 +19,7 @@ const plan = async (store: Store, input: unknown, now: Date): Promise<DayPlan> =
 const completeAll = (store: Store, p: DayPlan) => {
   for (const s of p.suggestions) store.suggestions.find((x) => x.id === s.id)!.outcome = 'completed'
 }
-const row = (outcome: string, plan_date: string, id = 'x') => ({ catalogue_item_id: id, pillar: 'move' as const, outcome: outcome as never, plan_date })
+const row = (outcome: string, plan_date: string, id = 'x') => ({ catalogue_item_id: id, pillar: 'move' as const, outcome: outcome as never, plan_date, choice_rank: null })
 
 describe('restOf', () => {
   const today = '2026-11-16'

@@ -25,7 +25,9 @@ export interface GameProgress {
   newBadges: BadgeView[]
 }
 
+/** With focus, something other than the first breath must be done: that minute alone never closes the day she asked for. */
 const isClosed = (stored: StoredPlan | null) => !!stored && ringClosed(stored.suggestions.map((s) => s.outcome))
+  && (!stored.checkIn.focus || stored.suggestions.some((s) => s.outcome === 'completed' && s.item_slug !== FIRST_BREATH_SLUG))
 const ringState = (stored: StoredPlan | null, days: ClosedDay[], day: string): RingState =>
   ({ closed: isClosed(stored), grade: days.find((d) => d.day === day)?.grade ?? null })
 

@@ -117,7 +117,7 @@ describe('the weakest-Pillar lean needs the Consent', () => {
   const leaning = days.filter(leansWeakest)
   const plain = days.find((d) => !leansWeakest(d))!
   // She has completed Move, Meal and Mindset lately, never Meet up.
-  const done = (['move', 'meal', 'mindset'] as const).map((pillar) => ({ catalogue_item_id: `x-${pillar}`, pillar, outcome: 'completed' as never, plan_date: '2026-11-15' }))
+  const done = (['move', 'meal', 'mindset'] as const).map((pillar) => ({ catalogue_item_id: `x-${pillar}`, pillar, outcome: 'completed' as never, plan_date: '2026-11-15', choice_rank: null }))
 
   it('with the Consent, a leaning day leans to her weakest Pillar', () => {
     for (const d of leaning) expect(leaningPillar(done, d)).toBe('meet_up')

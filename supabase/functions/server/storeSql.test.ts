@@ -24,6 +24,17 @@ describe('the Postgres store binds JSON the way postgres.js expects', () => {
   })
 })
 
+describe('a Check-in with focus', () => {
+  // An enum array bound directly depends on how the driver encodes it; as text it is always '{meal,move}'.
+  it('binds her Pillars as text, in the order she tapped them', () => {
+    expect(src).toContain("${c.focus && `{${c.focus.join(',')}}`}::text::bestie.pillar[]")
+  })
+  // `pillar::text` is also called pillar, so a bare `order by pillar` sorts the names, not the Pillars.
+  it("reads a plan's Suggestions in Pillar order", () => {
+    expect(src).toContain('order by s.pillar, s.created_at, s.id')
+  })
+})
+
 describe('the morning store reads dates as text (#74)', () => {
   // postgres.js turns a date column into a JS Date; the module compares YYYY-MM-DD strings.
   it('every date it reads comes through to_char', () => {

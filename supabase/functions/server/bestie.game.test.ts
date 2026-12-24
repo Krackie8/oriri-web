@@ -200,7 +200,7 @@ describe('hours milestones', () => {
     const date = new Date(when.getTime() + 4 * 3600_000).toISOString().slice(0, 10)
     const p = await store.recordPlan({
       memberId: 'm1', planDate: date, at: when.toISOString(),
-      checkIn: { energy: 'steady', time_min: 720, budget_aed: 0, goal: null, city: 'dubai', area: 'Dubai Marina' },
+      checkIn: { energy: 'steady', time_min: 720, budget_aed: 0, goal: null, focus: null, city: 'dubai', area: 'Dubai Marina' },
       suggestions: Array.from({ length: 12 }, () => ({
         catalogue_item_id: 'cat-soundbath', pillar: 'move' as const, is_light: false, is_new_for_you: false, reason: 'r', engine_version: 'bestie-7',
       })),

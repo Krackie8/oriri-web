@@ -2,8 +2,9 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE_SEED, CATALOGUE_SEED_10, FOCUS_SEED, focusSeedSql, FREE_SEED, freeSeedSql, ME_TIME_MOVES, QUICK_SEED, REPILLARED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
-import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, PILLARS } from './bestie'
+import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, LEGACY_ENGINE_VERSION, PILLARS, type Pillar } from './bestie'
 import { AREA_CENTRES } from './areas'
+import { allowedFor } from './focusPlan'
 import { seed10Catalogue } from './testCatalogue'
 import type { PlaceOffer } from './placesNearby'
 import { HOME_ITEMS, OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
@@ -150,16 +151,21 @@ const PLACES_FINGERPRINTS: Record<string, string> = {
   'bestie-10': 'ef2dd5d5a02c075a', // a place item fits at the cheapest venue that fits (review fix, before release)
 }
 
+/** Plans for the Pillars she picks, over the whole Catalogue, with venues near her. */
+const FOCUS_FINGERPRINTS: Record<string, string> = {
+  'bestie-11': '9be49cb1bb877c56',
+}
+
 /**
  * Four venues for each place activity, around each of the two centres: two close, one further, one past 5 km. Prices
  * around the catalogue's; the price was checked 10 days before the Check-in. Every third has its own minutes.
  */
-function placesGrid(now: Date): PlaceOffer[] {
+function placesGrid(now: Date, seed = CATALOGUE_SEED_10): PlaceOffer[] {
   const checked = new Date(now.getTime() - 10 * 86_400_000).toISOString()
   const offers: PlaceOffer[] = []
   for (const area of ['Deira', 'Dubai Marina'] as const) {
     const c = AREA_CENTRES[area]
-    CATALOGUE_SEED_10.filter((i) => i.needsPlace).forEach((item, n) => {
+    seed.filter((i) => i.needsPlace).forEach((item, n) => {
       ;[0.004, 0.011, 0.025, 0.06].forEach((dLat, k) => {
         const id = `${area[0]}-${item.slug}-${k}`
         offers.push({
@@ -174,7 +180,7 @@ function placesGrid(now: Date): PlaceOffer[] {
 }
 
 describe('the engine version', () => {
-  it('changes whenever the fitting changes', async () => {
+  it('without focus, the fitting never changes', async () => {
     const lines: string[] = []
     for (const now of [new Date('2026-11-16T05:00:00Z'), new Date('2026-07-10T05:00:00Z')])
       for (const energy of ['low', 'steady', 'high'])
@@ -187,10 +193,10 @@ describe('the engine version', () => {
               lines.push(r.plan.suggestions.map((s) => `${s.slug}:${s.why}`).join('|'))
             }
     const hash = createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)
-    expect(hash, `fitting changed: bump BESTIE_ENGINE_VERSION and add its fingerprint`).toBe(FINGERPRINTS[BESTIE_ENGINE_VERSION])
+    expect(hash, `the bestie-10 rules changed: fix the code, never the hash`).toBe(FINGERPRINTS[LEGACY_ENGINE_VERSION])
   })
 
-  it('changes whenever the places rules change, and every plan still fits her budget and time', async () => {
+  it('without focus, the places rules never change, and every plan still fits her budget and time', async () => {
     const lines: string[] = []
     let nearby = 0
     for (const now of [new Date('2026-11-16T05:00:00Z'), new Date('2026-07-10T05:00:00Z')]) {
@@ -216,8 +222,38 @@ describe('the engine version', () => {
     }
     expect(nearby).toBeGreaterThan(100)
     const hash = createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)
-    expect(hash, `places changed: bump BESTIE_ENGINE_VERSION and add its places fingerprint`).toBe(PLACES_FINGERPRINTS[BESTIE_ENGINE_VERSION])
+    expect(hash, `the bestie-10 places rules changed: fix the code, never the hash`).toBe(PLACES_FINGERPRINTS[LEGACY_ENGINE_VERSION])
   })
+
+  it('changes whenever the focus rules change, and every plan and choice is hers, within her budget and time', async () => {
+    const sets = PILLARS.reduce<Pillar[][]>((all, p) => [...all, ...all.map((s) => [...s, p])], [[]]).filter((s) => s.length > 0)
+    const taps = [...sets, ...sets.filter((s) => s.length > 1).map((s) => [...s].reverse())]
+    expect(sets).toHaveLength(15)
+    const lines: string[] = []
+    const wrong: string[] = []
+    for (const now of [new Date('2026-11-16T05:00:00Z'), new Date('2026-07-10T05:00:00Z')]) {
+      const offers = placesGrid(now, CATALOGUE_SEED)
+      for (const focus of taps)
+        for (const energy of ['low', 'steady', 'high'])
+          for (const minutes of [5, 15, 60, 120])
+            for (const budgetAed of [0, 100, 500]) {
+              const store = createMemoryBestieStore({ members: [{ id: 'm', home_area: 'Deira' }], offers })
+              const r = await checkIn(store, { id: 'm' }, { energy, minutes, budgetAed, focus }, now)
+              if (r.outcome !== 'planned') throw new Error('no plan')
+              const { suggestions, choices, note } = r.plan
+              for (const together of [suggestions, ...choices.map((c) => [c])]) {
+                if (together.reduce((t, s) => t + s.costAed, 0) > budgetAed || together.reduce((t, s) => t + s.minutes + s.travelMin, 0) > minutes
+                  || together.some((s) => !focus.includes(s.pillar) || !allowedFor({ pillars: s.pillars } as Parameters<typeof allowedFor>[0], focus))) wrong.push(`${focus} ${energy} ${minutes} ${budgetAed}`)
+              }
+              if ((note === null) !== focus.every((p) => suggestions.some((s) => s.pillars.includes(p)))) wrong.push(`note: ${focus} ${energy} ${minutes} ${budgetAed}`)
+              const shown = store.suggestions.map((s) => `${s.catalogue_item_id}:${s.pillar}:${s.choice_rank}:${s.outcome}:${s.reason}:${s.cost_aed}:${s.activity_min}:${s.travel_min}:${(s.places_shown ?? []).join(',')}`)
+              lines.push(`${shown.join('|')}#${note}`)
+            }
+    }
+    expect(wrong).toEqual([])
+    const hash = createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)
+    expect(hash, `focus rules changed: bump BESTIE_ENGINE_VERSION and add its fingerprint`).toBe(FOCUS_FINGERPRINTS[BESTIE_ENGINE_VERSION])
+  }, 20_000)
 })
 
 describe('DEC-052: friend, not Stepsister', () => {

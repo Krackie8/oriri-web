@@ -22,6 +22,9 @@
  *   version is suggested two days running, and nothing she completed today comes back today.
  * - Feelings (DEC-068), with her Consent: what she loved comes up more, and a little of its kind with it; what is
  *   "Not for me" stays out for 30 days.
+ * - Focus (bestie-11): when she picks her Pillars, only those are planned, by focusPlan.ts. One Pillar gives a pick
+ *   and up to two more choices, two or more a card each, and the plan may be empty, with a note. A Check-in without focus
+ *   (the old app) is planned by the rules above and keeps the bestie-10 label.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
  *   recorded swapped; her pick and the ones she passed on point back to it.
  *
@@ -33,6 +36,7 @@ import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { cheapestFitting, localise, mapsUrl, shortlistFor, venuesNear, type Localised, type PlaceOffer, type ShortlistEntry } from './placesNearby.ts'
 import { centreOf, distanceKm } from './areas.ts'
+import { allowedFor, askedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
@@ -45,11 +49,17 @@ export type { Energy, Goal, Pillar }
 export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-10'
+export const BESTIE_ENGINE_VERSION = 'bestie-11'
+/** The rules for a Check-in without focus (the old app). They no longer change. */
+export const LEGACY_ENGINE_VERSION = 'bestie-10'
+const engineFor = (focus: Pillar[] | null) => (focus ? BESTIE_ENGINE_VERSION : LEGACY_ENGINE_VERSION)
+/** The Pillar a card is stored under. */
+const pillarFor = (i: CatalogueItem, focus: Pillar[] | null) => (focus ? filedUnder(i, focus) : i.pillars[0])
 
 export const PILLARS: Pillar[] = ['move', 'meal', 'mindset', 'meet_up']
 const ENERGIES: Energy[] = ['low', 'steady', 'high']
 const GOALS: Goal[] = ['recharge', 'focus', 'glow', 'connect', 'unwind']
+/** The old names, for plans without focus. Focus plans use FOCUS_PILLAR_NAME. */
 const PILLAR_NAME: Record<Pillar, string> = { move: 'Move', meal: 'Meal', mindset: 'Mindset', meet_up: 'Meet up' }
 
 export interface CatalogueItem extends SeedItem {
@@ -69,6 +79,8 @@ export interface CheckInRow {
   time_min: number
   budget_aed: number
   goal: Goal | null
+  /** The Pillars she asked for, in the order she tapped them; null for a Check-in without focus. */
+  focus: Pillar[] | null
   city: string
   area: string
   created_at: string
@@ -101,6 +113,11 @@ export interface SuggestionRow {
   travel_min?: number | null
   place_scope?: 'nearby' | 'none' | null
   places_shown?: string[] | null
+  /** Set on what she may choose between for a single Pillar: 1 is Bestie's pick. */
+  choice_rank: number | null
+  /** Its Catalogue item's slug and Pillars, retired or not. Read with a plan, never written. */
+  item_slug?: string | null
+  item_pillars?: Pillar[] | null
   /** When she was shown it (her Check-in, or the swap): the time gate starts here. */
   created_at: string
 }
@@ -116,14 +133,16 @@ export interface StoredPlan {
 
 export interface PlaceCard { name: string; area: string | null; lat: number; lng: number; googlePlaceId: string | null }
 
-export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at' | 'feel' | 'felt_at'>
+export type NewSuggestion = Omit<SuggestionRow, 'id' | 'outcome' | 'replaces_id' | 'created_at' | 'feel' | 'felt_at' | 'choice_rank' | 'item_slug' | 'item_pillars'>
+  & { choice_rank?: number | null }
 
 export interface NewPlan {
   memberId: string
   planDate: string
   at: string
   checkIn: Omit<CheckInRow, 'id' | 'member_id' | 'created_at'>
-  suggestions: NewSuggestion[]
+  /** Shown unless it says otherwise: the choices beside the pick are `not_picked`. */
+  suggestions: (NewSuggestion & { outcome?: 'shown' | 'not_picked' })[]
 }
 
 export interface NewSwap {
@@ -142,6 +161,7 @@ export interface HistoryRow {
   pillar: Pillar
   outcome: Outcome
   plan_date: string
+  choice_rank: number | null
   /** How it felt to her, if she said, and when she last said so (DEC-068). */
   feel?: Feel | null
   felt_at?: string | null
@@ -226,12 +246,12 @@ export interface BestieStore {
   activePlan(memberId: string, planDate: string): Promise<StoredPlan | null>
   /**
    * In one transaction: mark her active plan for that date replaced (and its shown or accepted
-   * Suggestions replaced), then record the Check-in, the new active plan and its Suggestions as shown.
+   * Suggestions replaced), then record the Check-in, the new active plan and its Suggestions, shown unless they say otherwise.
    */
   recordPlan(p: NewPlan): Promise<StoredPlan>
   /** Her Suggestions on plans dated from `sinceDate` on, any outcome. */
   history(memberId: string, sinceDate: string): Promise<HistoryRow[]>
-  /** Every Catalogue item she has ever been shown. */
+  /** Every Catalogue item she has ever been shown; a choice she passed over (ranked, not picked) does not count. */
   everShown(memberId: string): Promise<string[]>
   /** Moves her Suggestion from one of `from` to `to`; false when it is not hers or not in `from`. */
   setOutcome(memberId: string, suggestionId: string, from: Outcome[], to: Outcome, at: string): Promise<boolean>
@@ -354,6 +374,8 @@ export interface SuggestionView {
   slug: string
   title: string
   pillars: Pillar[]
+  /** The Pillar its card sits under. */
+  pillar: Pillar
   minutes: number
   costAed: number
   light: boolean
@@ -365,6 +387,8 @@ export interface SuggestionView {
   feel: Feel | null
   /** When the time gate opens: she can complete it from then on. */
   readyAt: string
+  /** It earns its points when she writes a thought, not with the tick. */
+  needsReflection: boolean
   /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
   done: { completionId: string; at: string; reflection: string | null; went: string | null } | null
   /** Up to three approved venues near her Check-in area, nearest first; a venue no longer approved drops out. */
@@ -381,8 +405,12 @@ export interface DayPlan {
   id: string
   date: string
   engineVersion: string
-  checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; area: string }
+  checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; focus: Pillar[] | null; area: string }
   suggestions: SuggestionView[]
+  /** What else she may choose for her one Pillar, best first; none once she has ticked, skipped or swapped. */
+  choices: SuggestionView[]
+  /** Why a Pillar she picked has no card, or null. */
+  note: string | null
   /** Today's ring (the daily game): the server decides it, the browser only shows it. */
   ring: RingState
 }
@@ -495,7 +523,9 @@ interface Input {
   energy: Energy
   minutes: number
   budgetAed: number
+  /** Always null with focus. */
   goal: Goal | null
+  focus: Pillar[] | null
   area: string
 }
 
@@ -508,9 +538,11 @@ function parse(raw: unknown, homeArea: string | null): Input | string {
   if (typeof budget !== 'number' || !Number.isFinite(budget) || budget < 0 || budget > 10000) return 'Please pick a budget.'
   const goal = b.goal ?? null
   if (goal !== null && !GOALS.includes(goal as Goal)) return 'That goal is not one Bestie knows.'
+  const focus = b.focus ?? null
+  if (focus !== null && !(Array.isArray(focus) && focus.length > 0 && new Set(focus).size === focus.length && focus.every((p) => PILLARS.includes(p)))) return 'Please pick at least one.'
   const area = b.area ?? homeArea ?? 'Somewhere else'
   if (typeof area !== 'string' || !(HOME_AREAS as readonly string[]).includes(area)) return 'Please pick an area.'
-  return { energy: b.energy as Energy, minutes, budgetAed: budget, goal: goal as Goal | null, area }
+  return { energy: b.energy as Energy, minutes, budgetAed: budget, goal: focus ? null : goal as Goal | null, focus: focus as Pillar[] | null, area }
 }
 
 /* ── Learning ───────────────────────────────────────────────────────────── */
@@ -560,16 +592,19 @@ export function notForHer(rows: HistoryRow[]): Set<string> {
 const REST_DONE_DAYS = 7
 const REST_SHOWN_DAYS = 7
 
+const PASSED_OVER_DAYS = 3
+
 /**
  * The items resting today, with the last day she saw each. What she completed and what she was only shown
  * both rest for 7 days, today included: checking in again brings something else while something else fits.
+ * So does a top pick she passed over for another choice; other things she did not pick never rest.
  * This is not learning, so it needs no personalisation Consent.
  */
 export function restOf(rows: HistoryRow[], today: string): Map<string, string> {
   const resting = new Set<string>()
   const lastSeen = new Map<string, string>()
   for (const r of rows) {
-    if (r.outcome === 'not_picked') continue
+    if (r.outcome === 'not_picked' && r.choice_rank !== 1) continue
     const age = dayNumber(today) - dayNumber(r.plan_date)
     if (age <= (r.outcome === 'completed' ? REST_DONE_DAYS : REST_SHOWN_DAYS)) resting.add(r.catalogue_item_id)
     if (r.plan_date > (lastSeen.get(r.catalogue_item_id) ?? '')) lastSeen.set(r.catalogue_item_id, r.plan_date)
@@ -599,20 +634,20 @@ export const leansWeakest = (planDate: string) => dayNumber(planDate) % 3 === 0
  * Her Pillar with the fewest Completions in the last 30 days. A two-Pillar Completion counts for both, and
  * a tie goes to a different Pillar from one leaning day to the next, so it is not always Move.
  */
-function weakestPillar(rows: HistoryRow[], today: string, pillarsOf: (r: HistoryRow) => Pillar[]): Pillar {
+function weakestPillar(rows: HistoryRow[], today: string, pillarsOf: (r: HistoryRow) => Pillar[], among: Pillar[]): Pillar {
   const since = addDays(today, -FADE_DAYS)
   const count = (p: Pillar) => rows.filter((r) => r.outcome === 'completed' && pillarsOf(r).includes(p) && r.plan_date >= since).length
-  const start = Math.floor(dayNumber(today) / 3) % PILLARS.length
-  const order = [...PILLARS.slice(start), ...PILLARS.slice(0, start)]
+  const start = Math.floor(dayNumber(today) / 3) % among.length
+  const order = [...among.slice(start), ...among.slice(0, start)]
   return order.reduce((best, p) => (count(p) < count(best) ? p : best))
 }
 
 /**
  * The Pillar today's new-for-you slot leans towards, or null. It leans only one day in three, and only
- * with her personalisation Consent (DEC-019): `learnFrom` is null without a yes.
+ * with her personalisation Consent (DEC-019): `learnFrom` is null without a yes. `among`: the Pillars it may be.
  */
-export function leaningPillar(learnFrom: HistoryRow[] | null, today: string, pillarsOf: (r: HistoryRow) => Pillar[] = (r) => [r.pillar]): Pillar | null {
-  return learnFrom && leansWeakest(today) ? weakestPillar(learnFrom, today, pillarsOf) : null
+export function leaningPillar(learnFrom: HistoryRow[] | null, today: string, pillarsOf: (r: HistoryRow) => Pillar[] = (r) => [r.pillar], among: Pillar[] = PILLARS): Pillar | null {
+  return learnFrom && leansWeakest(today) ? weakestPillar(learnFrom, today, pillarsOf, among) : null
 }
 
 interface Ctx {
@@ -811,9 +846,9 @@ function fit(catalogue: CatalogueItem[], ctx: Ctx): { items: CatalogueItem[]; sh
   return { items: picked.sort((a, b) => PILLARS.indexOf(a.pillars[0]) - PILLARS.indexOf(b.pillars[0])), shortOnTime }
 }
 
-/** Whether her time holds a light version of every Pillar. When it does not, her day is a quick pick-me-up. */
+/** Whether her time holds a light version of every Pillar (she picked). When it does not, her day is a quick pick-me-up. */
 export const isQuick = (catalogue: CatalogueItem[], input: Input) =>
-  PILLARS.reduce((t, p) => t + (lightFor(catalogue, p, input.energy)?.durationMin ?? Infinity), 0) > input.minutes
+  (input.focus ?? PILLARS).reduce((t, p) => t + (lightFor(catalogue, p, input.energy)?.durationMin ?? Infinity), 0) > input.minutes
 
 /**
  * In a pick-me-up: what suits her most today, then anything over a fallback (the light versions a
@@ -853,11 +888,53 @@ function quickFit(catalogue: CatalogueItem[], ctx: Ctx): CatalogueItem[] {
 }
 
 /**
- * The new-for-you slot: a pick she has never been shown, or else one swapped in for a pick covering
- * the same Pillars that still fits. Tried in Pillar order, her weakest Pillar first on a leaning day.
+ * Her day for the Pillars she picked: `pickFocus`, given the signals the rules above use. `items` come in Pillar order,
+ * as every plan is stored and shown. `maySwapIn` says what `newForYou` may put in an item's place.
  */
-function newForYou(catalogue: CatalogueItem[], items: CatalogueItem[], ctx: Ctx, ever: Set<string>, lean: Pillar | null): { items: CatalogueItem[]; fresh: string | null } {
-  const order = lean ? [lean, ...PILLARS.filter((p) => p !== lean)] : PILLARS
+function fitFocus(catalogue: CatalogueItem[], full: CatalogueItem[], focus: Pillar[], ctx: Ctx, history: HistoryRow[], today: string) {
+  const { input } = ctx
+  const passedOver = passedOverSince(history, addDays(today, -PASSED_OVER_DAYS))
+  const hardMoves = new Set(full.filter((i) => i.pillars.includes('move') && i.intensity > 1).map((i) => i.id))
+  const hardMoveStreak = hardMoveOnEach(history, [addDays(today, -1), addDays(today, -2)], hardMoves)
+  const { items, choices } = pickFocus(catalogue, focus, {
+    energy: input.energy, minutes: input.minutes, budgetAed: input.budgetAed, hot: ctx.hot, suits: (i) => suits(i, ctx),
+    restingSince: (i) => ctx.resting.get(i.id) ?? null, passedOverRecently: (i) => passedOver.has(i.id),
+    out: ctx.out, banned: ctx.banned, hardMoveStreak, fitIn: ctx.fitIn,
+  })
+  for (const p of [...items, ...choices]) ctx.charged.set(p.item.id, p.charge)
+  const maySwapIn = (next: CatalogueItem, old: CatalogueItem) => {
+    if (!allowedFor(next, focus) || ctx.resting.has(next.id) || passedOver.has(next.id) || choices.some((c) => c.item === next)) return false
+    if (focus.length > 1) return true
+    const charge = ctx.fitIn(next, input.budgetAed, input.minutes)
+    return charge !== null && keepsPromises({ item: next, charge }, { item: old, charge: chargeOf(old, ctx) }, choices, hardMoveStreak)
+  }
+  return {
+    items: [...items].sort((a, b) => PILLARS.indexOf(a.pillar) - PILLARS.indexOf(b.pillar)).map((p) => p.item),
+    choices: choices.map((c) => c.item),
+    maySwapIn,
+  }
+}
+
+/**
+ * Whether she has a budget, the Pillar has things done at a place, and not one of them fits her time and budget. One
+ * with no checked venue near her is judged by its own numbers, as it is when picked.
+ */
+function nothingNearby(catalogue: CatalogueItem[], focus: Pillar[], pillar: Pillar, ctx: Ctx): boolean {
+  const { input } = ctx
+  const places = catalogue.filter((i) => i.needsPlace && i.pillars.includes(pillar) && allowedFor(i, focus) && offered(i, input))
+  return input.budgetAed > 0 && places.length > 0 && places.every((i) => ctx.fitIn(i, input.budgetAed, input.minutes) === null)
+}
+
+/**
+ * The new-for-you slot: a pick she has never been shown, or else one swapped in for a pick covering
+ * the same Pillars that still fits. Tried in Pillar order, her weakest Pillar first on a leaning day. A focus plan
+ * gives the Pillars she picked, and `may` for what it allows in an item's place.
+ */
+function newForYou(
+  catalogue: CatalogueItem[], items: CatalogueItem[], ctx: Ctx, ever: Set<string>, lean: Pillar | null,
+  among: Pillar[] = PILLARS, may: (next: CatalogueItem, old: CatalogueItem) => boolean = () => true,
+): { items: CatalogueItem[]; fresh: string | null } {
+  const order = lean ? [lean, ...among.filter((p) => p !== lean)] : among
   const full = (p: Pillar) => items.find((i) => !i.light && i.pillars.includes(p))
   for (const p of order) {
     const i = full(p)
@@ -871,7 +948,7 @@ function newForYou(catalogue: CatalogueItem[], items: CatalogueItem[], ctx: Ctx,
     const room = { money: chargeOf(old, ctx).cost + slackAed, minutes: timeOfCharge(chargeOf(old, ctx)) + slackMin }
     const swapIn = catalogue
       .filter((i) => !i.light && !ever.has(i.id) && !ctx.banned.has(i.id) && !items.includes(i) && samePillars(i, old) && offered(i, ctx.input)
-        && ctx.fitIn(i, room.money, room.minutes) !== null)
+        && ctx.fitIn(i, room.money, room.minutes) !== null && may(i, old))
       .sort(better(ctx))[0]
     if (swapIn) {
       ctx.charged.set(swapIn.id, ctx.fitIn(swapIn, room.money, room.minutes)!)
@@ -892,11 +969,16 @@ const LOW_LINES = ['You said low energy, so this one is gentle.', 'Nothing too d
 const lineOf = (lines: string[], i: CatalogueItem, date: string) =>
   lines[(dayNumber(date) + [...i.slug].reduce((t, c) => t + c.charCodeAt(0), 0)) % lines.length]
 
-export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false): string {
+export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false, noneNearby = false): string {
   const parts: string[] = []
+  if (noneNearby && !i.needsPlace && !i.outdoor) parts.push('Nothing nearby fits your time and budget, so here is one for home.')
   if (fresh) parts.push('New for you.')
   if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.`)
   else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : lineOf(LIGHT_LINES, i, date))
+  else if (input.focus) {
+    if (input.energy === 'low') parts.push(lineOf(LOW_LINES, i, date))
+    parts.push(askedFor(i, input.focus, input.minutes))
+  }
   else if (i.pillars.length > 1) parts.push(`Counts for ${i.pillars.map((p) => PILLAR_NAME[p]).join(' + ')}, and it saves time.`)
   else if (input.energy === 'low') {
     parts.push(lineOf(LOW_LINES, i, date))
@@ -979,49 +1061,69 @@ async function cardsFor(store: BestieStore, stored: StoredPlan): Promise<Map<str
 const searchUrlFor = (title: string, area: string) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${title} near ${centreOf(area) ? area : 'Dubai'}`)}`
 
+/**
+ * Why a Pillar she picked has no card. Every row of the plan counts, whatever became of it or its item, so skipping,
+ * swapping or retiring one never makes a note; only the first breath, which nobody asked for, does not.
+ */
+function noteOf(stored: StoredPlan, byId: Map<string, CatalogueItem>): string | null {
+  const c = stored.checkIn
+  if (!c.focus) return null
+  const covered = stored.suggestions.filter((s) => s.item_slug !== FIRST_BREATH_SLUG).flatMap((s) => [s.pillar, ...(s.item_pillars ?? [])])
+  return focusNote([...byId.values()].filter((i) => i.slug !== FIRST_BREATH_SLUG), c.focus, covered, c.energy, c.time_min)
+}
+
+/** What ends her choosing: she did one, or wants none of them. Undoing the tick opens it again. */
+const CHOSEN: Outcome[] = ['completed', 'skipped', 'swapped']
+
 function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingState, cards: Map<string, PlaceCard>): DayPlan {
   const c = stored.checkIn
   const centre = centreOf(c.area)
   // A Suggestion whose item was retired since (DEC-052 retired the Stepsisters meetup) drops out of the view
   // instead of failing the whole plan.
-  const live = stored.suggestions.filter((s) => {
-    if (!IN_PLAN.includes(s.outcome)) return false
+  const inCatalogue = (s: SuggestionRow) => {
     if (byId.has(s.catalogue_item_id)) return true
     console.log(`bestie: suggestion ${s.id} points at a retired or missing catalogue item; left out of the plan`)
     return false
-  })
+  }
+  const live = stored.suggestions.filter((s) => IN_PLAN.includes(s.outcome) && inCatalogue(s))
+  const ranked = stored.suggestions.filter((s) => s.choice_rank != null)
+  const choices = ranked.some((s) => CHOSEN.includes(s.outcome)) ? []
+    : ranked.filter((s) => s.outcome === 'not_picked' && inCatalogue(s)).sort((a, b) => a.choice_rank! - b.choice_rank!)
   const doneBy = new Map(stored.completions.map((x) => [x.suggestion_id, x]))
+  const viewOf = (s: SuggestionRow): SuggestionView => {
+    const i = byId.get(s.catalogue_item_id)!
+    const minutes = s.activity_min ?? i.durationMin
+    const placeScope = s.place_scope ?? null
+    // A venue closed or unapproved since drops from the card; the plan's numbers stay as they were cut.
+    const places = (s.places_shown ?? []).flatMap((id) => {
+      const card = cards.get(id)
+      if (!card) return []
+      const km = centre ? Math.round(distanceKm(centre, card) * 10) / 10 : 0
+      return [{ id, name: card.name, area: card.area, km, mapsUrl: mapsUrl(card) }]
+    })
+    return {
+      id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, pillar: s.pillar, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
+      light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
+      readyAt: gateOpensAt(s.created_at, minutes).toISOString(), needsReflection: needsReflection(i),
+      done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null, went: doneBy.get(s.id)!.went ?? null } : null,
+      // With no checked venue near her, or every one shown since closed, the card still has something to tap.
+      places, placeScope, travelMin: s.travel_min ?? 0,
+      searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i.title, c.area) : null,
+    }
+  }
   return {
     id: stored.plan.id,
     date: stored.plan.plan_date,
-    engineVersion: live[0]?.engine_version ?? BESTIE_ENGINE_VERSION,
-    checkIn: { energy: c.energy, minutes: c.time_min, budgetAed: c.budget_aed, goal: c.goal, area: c.area },
-    suggestions: live.map((s) => {
-      const i = byId.get(s.catalogue_item_id)!
-      const minutes = s.activity_min ?? i.durationMin
-      const placeScope = s.place_scope ?? null
-      // A venue closed or unapproved since drops from the card; the plan's numbers stay as they were cut.
-      const places = (s.places_shown ?? []).flatMap((id) => {
-        const card = cards.get(id)
-        if (!card) return []
-        const km = centre ? Math.round(distanceKm(centre, card) * 10) / 10 : 0
-        return [{ id, name: card.name, area: card.area, km, mapsUrl: mapsUrl(card) }]
-      })
-      return {
-        id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
-        light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
-        readyAt: gateOpensAt(s.created_at, minutes).toISOString(),
-        done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null, went: doneBy.get(s.id)!.went ?? null } : null,
-        // With no checked venue near her, or every one shown since closed, the card still has something to tap.
-        places, placeScope, travelMin: s.travel_min ?? 0,
-        searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i.title, c.area) : null,
-      }
-    }),
+    engineVersion: live[0]?.engine_version ?? engineFor(c.focus),
+    checkIn: { energy: c.energy, minutes: c.time_min, budgetAed: c.budget_aed, goal: c.goal, focus: c.focus, area: c.area },
+    suggestions: live.map(viewOf),
+    choices: choices.map(viewOf),
+    note: noteOf(stored, byId),
     ring,
   }
 }
 
-const inputOf = (c: CheckInRow): Input => ({ energy: c.energy, minutes: c.time_min, budgetAed: Number(c.budget_aed), goal: c.goal, area: c.area })
+const inputOf = (c: CheckInRow): Input => ({ energy: c.energy, minutes: c.time_min, budgetAed: Number(c.budget_aed), goal: c.goal, focus: c.focus, area: c.area })
 
 export async function checkIn(store: BestieStore, user: { id: string }, raw: unknown, now: Date): Promise<CheckInOutcome> {
   const member = await store.getMember(user.id)
@@ -1031,24 +1133,37 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
 
   const today = dubaiDate(now)
   if (sawFirstBreath(raw)) await store.markFirstBreathOffered(member.id, now)
-  const { catalogue, full, learnFrom, ever, ctx, local, offers } = await context(store, member.id, input, today)
+  const { catalogue, full, history, learnFrom, ever, ctx, local, offers } = await context(store, member.id, input, today)
+  const { focus } = input
   const quick = isQuick(catalogue, input)
-  const fitted = quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
+  const focused = focus && fitFocus(catalogue, full, focus, ctx, history, today)
+  const fitted = focused ? { items: focused.items, shortOnTime: new Set<string>() }
+    : quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
   const pillarsOf = new Map(full.map((i) => [i.id, i.pillars]))
-  const lean = leaningPillar(learnFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar])
-  const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean)
+  const among = focus ? PILLARS.filter((p) => focus.includes(p)) : PILLARS
+  const lean = leaningPillar(learnFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar], among)
+  const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean, among, focused?.maySwapIn)
   const byId = new Map(full.map((i) => [i.id, i]))
-  const snaps = cutShortlists(items, input, today, local, offers, byId, (i) => chargeOf(i, ctx))
+  const cut = (of: CatalogueItem[]) => cutShortlists(of, input, today, local, offers, byId, (i) => chargeOf(i, ctx))
+  const snaps = cut(items)
+  const row = (i: CatalogueItem, snap: Snapshot | undefined, choiceRank: number | null) => {
+    const pillar = pillarFor(i, focus)
+    return {
+      catalogue_item_id: i.id, pillar, is_light: i.light, is_new_for_you: i.id === fresh,
+      reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick, !!focus && nothingNearby(catalogue, focus, pillar, ctx)),
+      engine_version: engineFor(focus), ...(snap ?? NO_PLACE), choice_rank: choiceRank,
+    }
+  }
   const stored = await store.recordPlan({
     memberId: member.id,
     planDate: today,
     at: now.toISOString(),
-    checkIn: { energy: input.energy, time_min: input.minutes, budget_aed: input.budgetAed, goal: input.goal, city: 'dubai', area: input.area },
-    suggestions: items.map((i) => ({
-      catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: i.id === fresh,
-      reason: why(i, input, today, fitted.shortOnTime.has(i.id), i.id === fresh, quick), engine_version: BESTIE_ENGINE_VERSION,
-      ...(snaps.get(i.id) ?? NO_PLACE),
-    })),
+    checkIn: { energy: input.energy, time_min: input.minutes, budget_aed: input.budgetAed, goal: input.goal, focus, city: 'dubai', area: input.area },
+    suggestions: [
+      ...items.map((i) => row(i, snaps.get(i.id), focus?.length === 1 ? 1 : null)),
+      // Only one of them will be her plan, so each is cut alone.
+      ...(focused?.choices ?? []).map((i, k) => ({ ...row(i, cut([i]).get(i.id), k + 2), outcome: 'not_picked' as const })),
+    ],
   })
   const [ring, cards] = await Promise.all([ringFrom(store, member.id, stored, now), cardsFor(store, stored)])
   return {
@@ -1147,8 +1262,8 @@ export async function swapSuggestion(store: BestieStore, user: { id: string }, s
   const today = dubaiDate(now)
   const snap = snapOf(pick)
   const row = (i: CatalogueItem): NewSuggestion => ({
-    catalogue_item_id: i.id, pillar: i.pillars[0], is_light: i.light, is_new_for_you: false,
-    reason: why(i, input, today, false, false, quick), engine_version: BESTIE_ENGINE_VERSION,
+    catalogue_item_id: i.id, pillar: pillarFor(i, input.focus), is_light: i.light, is_new_for_you: false,
+    reason: why(i, input, today, false, false, quick), engine_version: engineFor(input.focus),
   })
   const stored = await store.recordSwap({
     memberId: o.memberId, planId: o.stored.plan.id, oldId: o.target.id, at: now.toISOString(),
@@ -1225,8 +1340,10 @@ const JOURNAL_DAYS = 30
 const JOURNAL_PAGE = 30
 const PHOTO_URL_SECONDS = 600
 
+/** Whether it earns its points with a thought (DEC-052): Me Time at home. At a place the tick is enough, and the first breath earns none. */
+export const needsReflection = (i: CatalogueItem): boolean => i.pillars.includes('mindset') && !i.needsPlace && i.slug !== FIRST_BREATH_SLUG
 const proofKindOf = (i: CatalogueItem): ProofKind =>
-  i.pillars.includes('mindset') ? 'reflection' : i.kind === 'reach_out' ? 'reach_out' : 'tick'
+  needsReflection(i) ? 'reflection' : i.kind === 'reach_out' ? 'reach_out' : 'tick'
 const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveCompletion => ({
   id: c.id, completedAt: c.completed_at, shownAt: c.shown_at, minutes: byId.get(c.catalogue_item_id)?.durationMin ?? 0,
 })
@@ -1234,7 +1351,7 @@ const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveComplet
 /**
  * She marks one of today's Suggestions done. Only her own, open Suggestions from today's active plan;
  * only once its duration could have passed since she was shown it; one Meal per mealtime and one
- * reach-out a day. A Mindset needs no Reflection (DEC-052): a plain tick is done but earns no points, and her
+ * reach-out a day. A Mindset at home needs no Reflection (DEC-052): a plain tick is done but earns no points, and her
  * thought, now or later the same day (`reflect`), earns them. A burst she could not have kept up is flagged
  * quietly: it changes nothing she sees.
  *
@@ -1261,7 +1378,7 @@ export async function complete(
 
   // The first breath never takes a Reflection or earns points, even re-completed by hand after an undo.
   const firstBreath = item.slug === FIRST_BREATH_SLUG
-  let kind: ProofKind = firstBreath ? 'tick' : proofKindOf(item)
+  let kind = proofKindOf(item)
   let reflection: string | null = null
   if (kind === 'reflection') {
     reflection = typeof proof.reflection === 'string' ? proof.reflection.trim() || null : null
@@ -1269,7 +1386,7 @@ export async function complete(
     if (!reflection) kind = 'tick'
   }
   // A Mindset ticked without a thought is a completion record only: no points until she writes one.
-  const points = firstBreath || (item.pillars.includes('mindset') && !reflection) ? [] : pointsFor(item, kind)
+  const points = firstBreath || (needsReflection(item) && !reflection) ? [] : pointsFor(item, kind)
 
   const { from, to } = dubaiDayBounds(now)
   const today = await store.liveCompletionsBetween(member.id, from, to)
@@ -1454,7 +1571,7 @@ export async function firstBreathDone(
   if (!stored || !item || stored.suggestions.some((s) => s.catalogue_item_id === item.id)) return { outcome: 'notFound' }
   const added = await store.appendSuggestion(member.id, stored.plan.id, {
     catalogue_item_id: item.id, pillar: 'mindset', is_light: true, is_new_for_you: false,
-    reason: 'One slow minute to start your day.', engine_version: BESTIE_ENGINE_VERSION,
+    reason: 'One slow minute to start your day.', engine_version: engineFor(stored.checkIn.focus),
   }, now.toISOString())
   if (!added) return { outcome: 'notFound' }
   const completionId = await store.recordCompletion({
@@ -1490,7 +1607,7 @@ export async function reflect(store: BestieStore, user: { id: string }, completi
   const c = await todaysCompletion(store, member.id, completionId, now)
   if (!c || c.reflection) return { outcome: 'notFound' }
   const item = (await store.catalogue('dubai')).find((i) => i.id === c.catalogue_item_id)
-  if (!item || item.slug === FIRST_BREATH_SLUG || !item.pillars.includes('mindset')) return { outcome: 'notFound' }
+  if (!item || !needsReflection(item)) return { outcome: 'notFound' }
   if (!(await store.addReflection(member.id, c.id, reflection, pointsFor(item, 'reflection'), now.toISOString()))) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
   const plan = await todayPlan(store, user, now)
@@ -1693,7 +1810,10 @@ export function createMemoryBestieStore(opts: {
   const load = (plan: DayPlanRow): StoredPlan => ({
     plan,
     checkIn: checkIns.find((c) => c.id === plan.check_in_id)!,
-    suggestions: suggestions.filter((s) => s.day_plan_id === plan.id),
+    suggestions: suggestions.filter((s) => s.day_plan_id === plan.id).map((s) => {
+      const item = items.find((i) => i.id === s.catalogue_item_id)
+      return { ...s, item_slug: item?.slug ?? null, item_pillars: item?.pillars ?? null }
+    }),
     completions: completions
       .filter((c) => !c.undone_at && suggestions.some((s) => s.id === c.suggestion_id && s.day_plan_id === plan.id))
       .map((c) => ({ id: c.id, suggestion_id: c.suggestion_id, completed_at: c.completed_at, reflection: c.reflection,
@@ -1755,7 +1875,7 @@ export function createMemoryBestieStore(opts: {
       checkIns.push(c)
       const plan = { id: id('plan'), member_id: np.memberId, check_in_id: c.id, plan_date: np.planDate, created_at: np.at, status: 'active' as const }
       plans.push(plan)
-      for (const s of np.suggestions) suggestions.push({ ...s, id: id('s'), outcome: 'shown', replaces_id: null, created_at: np.at, day_plan_id: plan.id, member_id: np.memberId })
+      for (const s of np.suggestions) suggestions.push({ ...s, id: id('s'), outcome: s.outcome ?? 'shown', choice_rank: s.choice_rank ?? null, replaces_id: null, created_at: np.at, day_plan_id: plan.id, member_id: np.memberId })
       return load(plan)
     },
     async history(memberId, sinceDate) {
@@ -1763,7 +1883,7 @@ export function createMemoryBestieStore(opts: {
         .filter((s) => s.member_id === memberId)
         .map((s) => ({ s, date: plans.find((p) => p.id === s.day_plan_id)!.plan_date }))
         .filter((x) => x.date >= sinceDate)
-        .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date, feel: s.feel ?? null, felt_at: s.felt_at ?? null }))
+        .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date, choice_rank: s.choice_rank, feel: s.feel ?? null, felt_at: s.felt_at ?? null }))
     },
     async setFeel(memberId, suggestionId, feel, at) {
       const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId && x.outcome !== 'not_picked')
@@ -1791,7 +1911,7 @@ export function createMemoryBestieStore(opts: {
       return true
     },
     async everShown(memberId) {
-      return [...new Set(suggestions.filter((s) => s.member_id === memberId).map((s) => s.catalogue_item_id))]
+      return [...new Set(suggestions.filter((s) => s.member_id === memberId && !(s.outcome === 'not_picked' && s.choice_rank !== null)).map((s) => s.catalogue_item_id))]
     },
     async setOutcome(memberId, suggestionId, from, to) {
       const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId && from.includes(x.outcome))
@@ -1804,7 +1924,7 @@ export function createMemoryBestieStore(opts: {
       if (!old) return null
       old.outcome = 'swapped'
       const add = (s: NewSuggestion, outcome: Outcome) =>
-        suggestions.push({ ...s, id: id('s'), outcome, replaces_id: old.id, created_at: sw.at, day_plan_id: sw.planId, member_id: sw.memberId })
+        suggestions.push({ ...s, id: id('s'), outcome, choice_rank: s.choice_rank ?? null, replaces_id: old.id, created_at: sw.at, day_plan_id: sw.planId, member_id: sw.memberId })
       add(sw.picked, 'shown')
       for (const s of sw.passedOn) add(s, 'not_picked')
       return load(plans.find((p) => p.id === sw.planId)!)
@@ -1958,7 +2078,7 @@ export function createMemoryBestieStore(opts: {
       if (!plan) return null
       const isFirstBreath = (itemId: string) => items.some((i) => i.id === itemId && i.slug === FIRST_BREATH_SLUG)
       if (isFirstBreath(ns.catalogue_item_id) && suggestions.some((x) => x.member_id === memberId && isFirstBreath(x.catalogue_item_id))) return null
-      const row = { ...ns, id: id('s'), outcome: 'shown' as const, replaces_id: null, created_at: at ?? new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
+      const row = { ...ns, id: id('s'), outcome: 'shown' as const, choice_rank: ns.choice_rank ?? null, replaces_id: null, created_at: at ?? new Date().toISOString(), day_plan_id: plan.id, member_id: memberId }
       suggestions.push(row)
       return { id: row.id }
     },

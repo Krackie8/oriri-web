@@ -53,6 +53,84 @@ select pg_temp.check((select count(*) from bestie.suggestions where day_plan_id 
   'ranks 1 to 3, and none, are accepted');
 rollback;
 
+-- 1b. The store's statements for a Check-in with focus, as index.tsx runs them. Rolled back.
+begin;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000fa2', 'g@example.test');
+insert into bestie.members (id, home_area, adult_confirmed_at) values ('00000000-0000-0000-0000-000000000fa2', 'Jumeirah', now());
+set local role service_role;
+-- recordPlan: `picks` are slug, Pillar, outcome and rank.
+create or replace function pg_temp.record_focus(focus text, day date, at timestamptz, picks jsonb) returns uuid language plpgsql as $$
+declare m constant uuid := '00000000-0000-0000-0000-000000000fa2'; ci uuid; dp uuid;
+begin
+  perform 1 from bestie.members where id = m for update;
+  with old as (
+    update bestie.day_plans set status = 'replaced', replaced_at = at
+    where member_id = m and plan_date = day and status = 'active'
+    returning id)
+  update bestie.suggestions set outcome = 'replaced', outcome_at = at
+  where day_plan_id in (select id from old) and outcome in ('shown', 'accepted');
+  insert into bestie.check_ins (member_id, energy, time_min, budget_aed, goal, focus, city, area, created_at)
+  values (m, 'steady', 60, 200, null::text::bestie.goal, focus::text::bestie.pillar[], 'dubai', 'Jumeirah', at) returning id into ci;
+  insert into bestie.day_plans (member_id, check_in_id, plan_date, created_at) values (m, ci, day, at) returning id into dp;
+  insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
+                                  outcome, engine_version, replaces_id, created_at,
+                                  cost_aed, activity_min, travel_min, place_scope, places_shown, choice_rank)
+  select member_id, day_plan_id, check_in_id, catalogue_item_id, pillar::bestie.pillar, is_light, is_new_for_you, reason,
+         outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at,
+         cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}'), choice_rank
+  from jsonb_to_recordset(coalesce((
+    select jsonb_agg(jsonb_build_object('member_id', m, 'day_plan_id', dp, 'check_in_id', ci, 'catalogue_item_id', c.id, 'pillar', x.pillar,
+      'is_light', c.is_light, 'is_new_for_you', false, 'reason', 'because', 'outcome', x.outcome, 'engine_version', 'bestie-11',
+      'replaces_id', null, 'created_at', at, 'choice_rank', x.rank))
+    from jsonb_to_recordset(picks) as x(slug text, pillar text, outcome text, rank int) join bestie.catalogue_items c on c.slug = x.slug), '[]'::jsonb))
+    as s(member_id uuid, day_plan_id uuid, check_in_id uuid, catalogue_item_id uuid, pillar text, is_light boolean, is_new_for_you boolean,
+         reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz,
+         cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[], choice_rank smallint);
+  return dp;
+end $$;
+-- loadStoredPlan's Suggestions.
+create or replace function pg_temp.load(plan uuid) returns table (n bigint, pillar text, outcome text, choice_rank smallint, item_slug text, item_pillars text[]) language sql as $$
+  select row_number() over (), q.pillar, q.outcome, q.choice_rank, q.item_slug, q.item_pillars from (
+    select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version, s.replaces_id, s.feel,
+           to_json(s.created_at) #>> '{}' as created_at,
+           s.cost_aed::float8 as cost_aed, s.activity_min, s.travel_min, s.place_scope, s.places_shown, s.choice_rank,
+           i.slug as item_slug, i.pillars::text[] as item_pillars
+    from bestie.suggestions s left join bestie.catalogue_items i on i.id = s.catalogue_item_id
+    where s.day_plan_id = plan order by s.pillar, s.created_at, s.id) q
+$$;
+create temp table fp on commit drop as select pg_temp.record_focus('{meal}', '2026-12-20', '2026-12-20T05:00:00Z', '[
+  {"slug":"bowl","pillar":"meal","outcome":"shown","rank":1},
+  {"slug":"oats","pillar":"meal","outcome":"not_picked","rank":2},
+  {"slug":"mezze","pillar":"meal","outcome":"not_picked","rank":3}]') as id;
+select pg_temp.check((select array_agg(l.choice_rank || ':' || l.outcome || ':' || l.item_slug order by l.choice_rank) from fp, pg_temp.load(fp.id) l)
+  = array['1:shown:bowl','2:not_picked:oats','3:not_picked:mezze'], 'a plan for one Pillar keeps its pick and its choices, with their ranks');
+select pg_temp.check((select count(distinct s.created_at) = 1 from bestie.suggestions s, fp where s.day_plan_id = fp.id), 'all three count from the Check-in');
+select pg_temp.check((select array_agg(s.choice_rank order by s.choice_rank) from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+  where s.member_id = '00000000-0000-0000-0000-000000000fa2' and d.plan_date >= '2026-12-01' and s.catalogue_item_id is not null) = array[1,2,3]::smallint[],
+  'history gives each rank');
+create or replace function pg_temp.ever() returns text[] language sql as $$
+  select array_agg(c.slug order by c.slug) from (
+    select distinct catalogue_item_id from bestie.suggestions
+    where member_id = '00000000-0000-0000-0000-000000000fa2' and catalogue_item_id is not null and not (outcome = 'not_picked' and choice_rank is not null)) e
+  join bestie.catalogue_items c on c.id = e.catalogue_item_id
+$$;
+select pg_temp.check(pg_temp.ever() = array['bowl'], 'everShown leaves out the choices she did not pick');
+create temp table fp2 on commit drop as select pg_temp.record_focus('{meet_up,mindset,meal}', '2026-12-20', '2026-12-20T06:00:00Z', '[
+  {"slug":"colleaguelunch","pillar":"meal","outcome":"shown"},
+  {"slug":"friendwalk","pillar":"meet_up","outcome":"shown"},
+  {"slug":"journal","pillar":"mindset","outcome":"shown"},
+  {"slug":"stretch","pillar":"move","outcome":"not_picked"}]') as id;
+select pg_temp.check((select array_agg(s.outcome::text order by s.choice_rank) from bestie.suggestions s, fp where s.day_plan_id = fp.id) = array['replaced','not_picked','not_picked'],
+  'checking in again replaces the pick; the old choices stay not picked, on the old plan');
+select pg_temp.check((select array_agg(l.pillar order by l.n) from fp2, pg_temp.load(fp2.id) l) = array['move','meal','mindset','meet_up'], 'a plan is read in Pillar order');
+select pg_temp.check((select focus::text[] from bestie.check_ins c join bestie.day_plans d on d.check_in_id = c.id join fp2 on fp2.id = d.id) = array['meet_up','mindset','meal'],
+  'her focus is read back in the order she tapped it');
+select pg_temp.check(pg_temp.ever() = array['bowl','colleaguelunch','friendwalk','journal','stretch'], 'a swap option she passed on (no rank) still counts as shown');
+update bestie.catalogue_items set retired_at = now() where slug = 'colleaguelunch';
+select pg_temp.check((select l.item_pillars from fp2, pg_temp.load(fp2.id) l where l.item_slug = 'colleaguelunch') = array['meal','meet_up'], 'a retired item still says which Pillars it covered');
+select pg_temp.check((select count(*) from pg_temp.load(pg_temp.record_focus('{move}', '2026-12-21', '2026-12-21T05:00:00Z', '[]'))) = 0, 'a plan with nothing in it is stored');
+rollback;
+
 -- 2. The Catalogue.
 begin;
 set local role service_role;

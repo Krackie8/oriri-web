@@ -152,7 +152,7 @@ select pg_temp.check((select count(*) from bestie.suggestions s join bestie.day_
   where s.member_id = '00000000-0000-0000-0000-0000000000a1' and d.plan_date >= '2026-10-17' and s.catalogue_item_id is not null) = 10,
   'history reads every Suggestion on her plans since a date');
 select pg_temp.check((select count(distinct catalogue_item_id) from bestie.suggestions
-  where member_id = '00000000-0000-0000-0000-0000000000a1' and catalogue_item_id is not null) = 10, 'everShown lists each item once');
+  where member_id = '00000000-0000-0000-0000-0000000000a1' and catalogue_item_id is not null and not (outcome = 'not_picked' and choice_rank is not null)) = 10, 'everShown lists each item once');
 select pg_temp.check((select count(*) from bestie.suggestions where is_new_for_you) = 2, 'new for you is recorded');
 commit;
 

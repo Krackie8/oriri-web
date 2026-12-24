@@ -3,7 +3,7 @@
  * and stores what comes back. One Pillar gives her a pick and up to two more choices; two or more give one card
  * each, in the order she tapped them. Rules: docs/superpowers/specs/2026-12-24-focus-and-status-design.md.
  */
-import type { CatalogueItem } from './bestie.ts'
+import type { CatalogueItem, HistoryRow } from './bestie.ts'
 import type { Energy, Pillar } from './catalogueSeed.ts'
 
 /** What an item takes from her day: its cost, its own minutes, and travel there and back. */
@@ -57,6 +57,9 @@ const better = (s: FocusSignals) => (a: CatalogueItem, b: CatalogueItem): number
     || (a.slug < b.slug ? -1 : 1)
 }
 
+const free = (p: Pick) => p.charge.cost === 0
+const gentle = (p: Pick) => p.item.intensity === 1
+
 /** One Pillar: the best three, with a free one when one fits and, after two hard Move days, a gentle one. */
 function choose(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
   const fitting = ranked.flatMap((item) => {
@@ -64,8 +67,6 @@ function choose(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
     return charge ? [{ item, charge }] : []
   })
   const top = fitting.slice(0, CHOICES)
-  const free = (p: Pick) => p.charge.cost === 0
-  const gentle = (p: Pick) => p.item.intensity === 1
   if (!top.some(free)) {
     const pick = fitting.find(free)
     if (pick) top[top.length - 1] = pick
@@ -78,6 +79,18 @@ function choose(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
   }
   return top
 }
+
+/** Whether `next` may lead instead of `old`, beside these choices, with a free one and a gentle one still among them as `choose` left them. */
+export const keepsPromises = (next: Pick, old: Pick, choices: Pick[], hardMoveStreak: boolean): boolean =>
+  (!free(old) || free(next) || choices.some(free)) && (!hardMoveStreak || !gentle(old) || gentle(next) || choices.some(gentle))
+
+/** What she left unchosen since `since` (a date), other than the pick itself, which rests instead. */
+export const passedOverSince = (rows: HistoryRow[], since: string): Set<string> =>
+  new Set(rows.filter((r) => r.outcome === 'not_picked' && (r.choice_rank ?? 0) > 1 && r.plan_date >= since).map((r) => r.catalogue_item_id))
+
+/** Whether she completed one of the `hard` items on every one of `days`. It counts days, like rest, so it needs no Consent. */
+export const hardMoveOnEach = (rows: HistoryRow[], days: string[], hard: Set<string>): boolean =>
+  days.every((d) => rows.some((r) => r.plan_date === d && r.outcome === 'completed' && hard.has(r.catalogue_item_id)))
 
 /**
  * Two or more Pillars: a card for each, in tap order. An item that covers two is taken only for a Pillar with
@@ -170,6 +183,19 @@ const listed = (pillars: Pillar[]): string => {
   const names = SHOWN_ORDER.filter((p) => pillars.includes(p)).map((p) => FOCUS_PILLAR_NAME[p])
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
 }
+
+/** Her time in words: "your 45 minutes", "your hour", "your 1 hour 30 minutes", "your day". */
+export function timeWords(minutes: number): string {
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
+  if (minutes >= 240) return 'your day'
+  if (minutes === 60) return 'your hour'
+  const hours = Math.floor(minutes / 60), rest = minutes % 60
+  return `your ${[hours && count(hours, 'hour'), rest && count(rest, 'minute')].filter(Boolean).join(' ')}`
+}
+
+/** The "why" sentence of a focus plan: the Pillars of hers this covers, and her time. */
+export const askedFor = (i: CatalogueItem, focus: Pillar[], minutes: number): string =>
+  `You asked for ${listed(i.pillars.filter((p) => focus.includes(p)))}, and this fits ${timeWords(minutes)}.`
 
 /** What she reads when a Pillar she picked has no card, or null when every one is covered. */
 export function focusNote(catalogue: CatalogueItem[], focus: Pillar[], covered: Pillar[], energy: Energy, minutes: number): string | null {

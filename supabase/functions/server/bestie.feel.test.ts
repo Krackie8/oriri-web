@@ -110,7 +110,7 @@ describe('changing her mind the same day', () => {
 })
 
 describe('the rules on their own', () => {
-  const row = (id: string, feel: HistoryRow['feel'], plan_date: string): HistoryRow => ({ catalogue_item_id: id, pillar: 'move', outcome: 'shown', plan_date, feel })
+  const row = (id: string, feel: HistoryRow['feel'], plan_date: string): HistoryRow => ({ catalogue_item_id: id, pillar: 'move', outcome: 'shown', plan_date, choice_rank: null, feel })
   it('her latest word wins, whatever order the rows come in', () => {
     const rows = [row('a', 'skip', '2026-11-10'), row('a', 'loved', '2026-11-14'), row('b', 'skip', '2026-11-14'), row('b', 'ok', '2026-11-01'), row('b', null, '2026-11-15')]
     expect([...notForHer(rows)]).toEqual(['b'])
