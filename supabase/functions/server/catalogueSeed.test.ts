@@ -7,7 +7,7 @@ import { AREA_CENTRES } from './areas'
 import { allowedFor } from './focusPlan'
 import { seed10Catalogue } from './testCatalogue'
 import type { PlaceOffer } from './placesNearby'
-import { HOME_ITEMS, OPTION_KEYS } from '../../../src/app/wellness/bestie/engine'
+import { HOME_ITEMS, OPTION_KEYS, OPTION_PILLARS } from '../../../src/app/wellness/bestie/engine'
 
 const migration = () => {
   const f = readdirSync('supabase/migrations').find((n) => n.endsWith('_bestie_catalogue_seed.sql'))
@@ -81,7 +81,14 @@ describe('the Catalogue seed', () => {
     expect(new Set(slugs).size).toBe(slugs.length)
     expect(slugs.filter((s) => !OPTION_KEYS.includes(s))).toEqual([...QUICK_SEED, ...FREE_SEED].map((i) => i.slug).filter((s) => s !== 'teafriend'))
     // Treats are not a Pillar: left out, except the walk-and-talk.
-    expect(OPTION_KEYS.filter((k) => !slugs.includes(k)).sort()).toEqual(['bookshop', 'manipedi'])
+    const live = CATALOGUE_SEED.map((i) => i.slug)
+    expect(OPTION_KEYS.filter((k) => !live.includes(k)).sort()).toEqual(['bookshop', 'manipedi'])
+  })
+
+  it("a visitor's option covers the Pillars its Catalogue item does", () => {
+    const both = CATALOGUE_SEED.filter((i) => OPTION_KEYS.includes(i.slug))
+    expect(both.length).toBeGreaterThan(20)
+    for (const i of both) expect(OPTION_PILLARS[i.slug], i.slug).toEqual(i.pillars)
   })
 
   it('every Pillar has a free light fallback for every energy', () => {

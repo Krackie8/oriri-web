@@ -68,6 +68,9 @@ export function timeWords(minutes: number): string {
 /** Why a card is in her plan. */
 export const askedFor = (f: Focus, minutes: number): string => `You asked for ${PILLAR_NAME[f]}, and this fits ${timeWords(minutes)}.`;
 
+/** What a card for home starts with when she set a budget and no place fits it and her time. */
+export const NONE_NEARBY = 'Nothing nearby fits your time and budget, so here is one for home.';
+
 /** What she reads when a Pillar she picked has no card, or null when every one has. `shortest` is the least time her one Pillar needs. */
 export function fitNote(focus: Focus[], covered: Focus[], minutes: number, shortest: number): string | null {
   if (covered.length === focus.length) return null;

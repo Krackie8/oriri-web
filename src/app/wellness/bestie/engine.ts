@@ -4,7 +4,7 @@
  * Every item carries real links so they can follow through: book, cook, watch, listen.
  */
 import { links, money } from './config';
-import { PILLAR_NAME, askedFor, fitNote, type Focus } from './focus';
+import { NONE_NEARBY, PILLAR_NAME, askedFor, fitNote, type Focus } from './focus';
 
 export type Energy = 'Low' | 'Steady' | 'High';
 export const ENERGIES: Energy[] = ['Low', 'Steady', 'High'];
@@ -114,6 +114,8 @@ interface Option {
   /** Extra links (videos, podcasts). */
   links?: () => PlanLink[];
   steps?: string[];
+  /** The Pillars it covers when there are two, as its Catalogue item has them. Otherwise its kind says which. */
+  pillars?: Focus[];
   /** A visitor's place and steps are not on a Member's card for it, which shows its title only. */
   visitorOnly?: boolean;
   /** Outdoors: timed around the heat and sunset. */
@@ -130,7 +132,7 @@ const OPTIONS: Option[] = [
   // Move · workouts
   { key: 'matpilates', kind: 'workout', title: 'Mat Pilates flow', place: home('At home · follow-along video'), min: 15, max: 30, needs: 0, fit: { Steady: 3, High: 2 },
     links: () => [{ label: 'Watch the video', url: links.youtube('Move With Nicole 20 minute mat pilates') }] },
-  { key: 'runclub', kind: 'workout', title: 'Community run club', place: (a) => `Free group run ${near(a)}`, min: 45, max: 60, needs: 60, fit: { High: 4, Steady: 2 },
+  { key: 'runclub', kind: 'workout', title: 'Community run club', place: (a) => `Free group run ${near(a)}`, min: 45, max: 60, needs: 60, fit: { High: 4, Steady: 2 }, pillars: ['move', 'meet_up'],
     links: () => [], search: 'free run club', outdoor: true },
   { key: 'hotclass', kind: 'workout', title: 'Hot workout class', place: (a) => `Heated studio ${near(a)}`, range: [90, 140], min: 45, max: 60, needs: 60, fit: { High: 5 }, search: 'hot yoga hot pilates studio' },
   { key: 'reformer', kind: 'workout', title: 'Reformer Pilates', place: (a) => `Reformer studio ${near(a)}`, range: [140, 200], min: 50, max: 55, needs: 60, fit: { Steady: 4, High: 3 }, search: 'reformer pilates studio' },
@@ -187,14 +189,20 @@ const OPTIONS: Option[] = [
     links: () => [], steps: ["Three things I'm grateful for", 'What would make today feel good?', "One kind thing I'll do for myself"] },
 
   // Meet. No Stepsisters meetup: Bestie never suggests Stepsisters (DEC-052).
-  { key: 'friendwalk', kind: 'meetup', title: 'Walk-and-talk with a friend', place: (a) => `Beach path or park ${near(a)}`, min: 30, max: 45, needs: 30, fit: { Low: 2, Steady: 3, High: 3 }, search: 'beach walk park', outdoor: true },
+  { key: 'friendwalk', kind: 'meetup', title: 'Walk-and-talk with a friend', place: (a) => `Beach path or park ${near(a)}`, min: 30, max: 45, needs: 30, fit: { Low: 2, Steady: 3, High: 3 }, pillars: ['move', 'meet_up'], search: 'beach walk park', outdoor: true },
   { key: 'reachout', kind: 'meetup', title: "Message a friend you haven't seen in a while", place: home('On your phone'), min: 5, max: 5, needs: 0, fit: { Low: 1, Steady: 1, High: 1 },
     steps: ['Think of a friend you miss', 'Send a hello, or a photo of a good day together', 'Keep it short. Hello is enough'], visitorOnly: true },
-  { key: 'teafriend', kind: 'meetup', title: 'Tea with a friend, at home or on a call', place: () => HOME_ITEMS.teafriend.venue, min: 30, max: 30, needs: 0, fit: { Low: 3, Steady: 3, High: 3 } },
+  { key: 'teafriend', kind: 'meetup', title: 'Tea with a friend, at home or on a call', place: () => HOME_ITEMS.teafriend.venue, min: 30, max: 30, needs: 0, fit: { Low: 3, Steady: 3, High: 3 }, pillars: ['meal', 'meet_up'] },
+  { key: 'callfamily', kind: 'meetup', title: 'Call someone in your family', place: () => HOME_ITEMS.callfamily.venue, min: 10, max: 10, needs: 0, fit: { Low: 1, Steady: 1, High: 1 } },
+  { key: 'coffeefriend', kind: 'meetup', title: 'Coffee with a friend', place: (a) => `Café ${near(a)}`, range: [25, 40], min: 45, max: 45, needs: 60, fit: { Low: 3, Steady: 3, High: 3 }, search: 'cafe coffee', visitorOnly: true },
 ];
 
 /** Every option's key: the Catalogue's slugs come from these (supabase/functions/server/catalogueSeed.ts). */
 export const OPTION_KEYS: string[] = OPTIONS.map((o) => o.key);
+
+const pillarsOf = (o: Option): Focus[] => o.pillars ?? [PILLAR_OF[o.kind]];
+/** The Pillars each option covers. catalogueSeed.test.ts holds them to the Catalogue's. */
+export const OPTION_PILLARS: Record<string, Focus[]> = Object.fromEntries(OPTIONS.map((o) => [o.key, pillarsOf(o)]));
 
 const costOf = (o: Option) => (o.range ? Math.round((o.range[0] + o.range[1]) / 2) : 0);
 /** Budget checks use the top of the range, so the plan never runs over. */
@@ -227,8 +235,12 @@ function score(o: Option, i: PlanInputs, cap: number) {
   return s;
 }
 
-/** "Why this for you": a word on her energy or the activity, then what she asked for, as a Member reads it. */
-function reasonFor(o: Option, i: PlanInputs): string {
+/** She set a budget, and `f` has paid places for her energy, but none fits her whole time and budget. */
+const noneNearby = (f: Focus, i: PlanInputs) => i.budget > 0 && suiting(f, i).some((o) => o.range) && !fitting(f, i, i.minutes, i.budget).some((o) => o.range);
+
+/** "Why this for you" for a card under `f`: a word on her energy or the activity, then what she asked for, as a Member reads it. */
+function reasonFor(o: Option, i: PlanInputs, f: Focus): string {
+  const atHome = !o.search && !o.outdoor;
   const lines: Partial<Record<Kind, string>> = {
     workout: { High: 'You said high energy, so this one makes you work.', Steady: 'You said steady energy, so it’s a moderate pace, not a sweat-fest.', Low: 'You said low energy, so take this one slowly.' }[i.energy],
     gentle: i.energy === 'Low' ? 'You said low energy, so no HIIT today. Gentle still counts.' : `You said ${i.energy.toLowerCase()} energy, so this keeps you moving without draining you.`,
@@ -238,7 +250,7 @@ function reasonFor(o: Option, i: PlanInputs): string {
     snack: 'A little pick-me-up.',
     mindset: i.energy === 'Low' ? 'Easy on a tired brain.' : 'Something for your mind.',
   };
-  return [lines[o.kind], askedFor(PILLAR_OF[o.kind], i.minutes)].filter(Boolean).join(' ');
+  return [atHome && noneNearby(f, i) ? NONE_NEARBY : undefined, lines[o.kind], askedFor(f, i.minutes)].filter(Boolean).join(' ');
 }
 
 /**
@@ -278,7 +290,7 @@ const PRESENT_AS: Record<string, string> = { teafortwoclip: 'teafortwo' };
 
 /**
  * The free sixteen (DEC-067), then the two Meets that need no place: how each shows in a Member's plan. The Catalogue holds their time, energy and
- * goals; a visitor's plan takes only the tea with a friend.
+ * goals; a visitor's plan takes only the tea with a friend and the call to family.
  */
 const watch = (phrase: string): Pick<HomeItem, 'links'> => ({ links: [{ label: 'Watch on YouTube', url: links.youtube(phrase) }] });
 interface HomeItem { venue: string; links?: PlanLink[]; steps?: string[] }
@@ -312,16 +324,15 @@ export function presentOption(key: string, area: string, date = ''): { venue: st
   return { venue, links: l, steps: date && o.key === 'journal' ? journalPrompts(date) : o.steps, priceLabel: rangeLabel(o.range) };
 }
 
-function toItem(o: Option, dur: number, i: PlanInputs): PlanItem {
-  const focus = PILLAR_OF[o.kind];
+function toItem(o: Option, dur: number, i: PlanInputs, f: Focus): PlanItem {
   const { venue, links: itemLinks } = present(o, i.area);
   return {
     id: o.key,
-    pillar: PLAN_PILLAR[focus],
-    label: PILLAR_NAME[focus],
+    pillar: PLAN_PILLAR[f],
+    label: PILLAR_NAME[f],
     title: o.title,
     venue,
-    reason: reasonFor(o, i),
+    reason: reasonFor(o, i, f),
     venueNote: o.search ? VISITOR_VENUE_NOTE : undefined,
     cost: costOf(o),
     priceLabel: rangeLabel(o.range),
@@ -343,8 +354,16 @@ export interface Plan {
   note?: string | null;
 }
 
-/** What suits her energy in a Pillar. */
-const suiting = (f: Focus, i: PlanInputs) => OPTIONS.filter((o) => PILLAR_OF[o.kind] === f && (o.fit[i.energy] || 0) > 0);
+/**
+ * Only what she picked, as the server's `allowedFor` has it: an option that covers two Pillars is for Meet picked alone.
+ * Beside other Pillars each gets its own card. The server lets a shared one fill two when separate cards do not fit;
+ * here none is shorter than the quickest of all four together, so it never could (engine.test.ts).
+ */
+const allowed = (o: Option, f: Focus, i: PlanInputs) =>
+  pillarsOf(o).length === 1 ? pillarsOf(o)[0] === f : f === 'meet_up' && i.focus.length === 1 && pillarsOf(o).includes(f);
+
+/** What she may have under a Pillar and suits her energy. */
+const suiting = (f: Focus, i: PlanInputs) => OPTIONS.filter((o) => allowed(o, f, i) && (o.fit[i.energy] || 0) > 0);
 
 /** The least time a day needs for something in a Pillar. The quickest one is free in every Pillar. */
 const quickest = (f: Focus, i: PlanInputs) => Math.min(...suiting(f, i).map((o) => Math.max(o.min, o.needs)));
@@ -357,18 +376,21 @@ const fitting = (f: Focus, i: PlanInputs, room: number, cap: number) =>
 
 const CHOICES = 3;
 
-/** One Pillar: the best three, with a free one among them when one fits. */
+/**
+ * One Pillar: the best three, with a free one among them when one fits. A gentle one after two hard Move days is for
+ * Members only: it needs her past days, and a visitor's are not recorded.
+ */
 function threeFor(f: Focus, i: PlanInputs): PlanItem[] {
   const all = fitting(f, i, i.minutes, Math.max(0, i.budget));
   const top = all.slice(0, CHOICES);
   const free = all.find((o) => !o.range);
   if (free && !top.includes(free)) top[top.length - 1] = free;
-  return top.map((o, n) => ({ ...toItem(o, Math.min(o.max, i.minutes), i), choiceRank: n + 1 }));
+  return top.map((o, n) => ({ ...toItem(o, Math.min(o.max, i.minutes), i, f), choiceRank: n + 1 }));
 }
 
 /** Two or more: a card for each that fits, in the order she tapped them. */
 function oneEach(i: PlanInputs): PlanItem[] {
-  const chosen: { o: Option; dur: number }[] = [];
+  const chosen: { o: Option; f: Focus; dur: number }[] = [];
   let left = i.minutes;
   let cap = Math.max(0, i.budget);
   i.focus.forEach((f, n) => {
@@ -380,13 +402,13 @@ function oneEach(i: PlanInputs): PlanItem[] {
     }
     const o = fitting(f, i, room, cap)[0];
     if (!o) return;
-    chosen.push({ o, dur: o.min });
+    chosen.push({ o, f, dur: o.min });
     left -= o.min;
     cap -= maxOf(o);
   });
 
   // Stretch items toward their max (Move first, then the rest evenly); what's left is simply not planned
-  for (const c of chosen.filter((x) => PILLAR_OF[x.o.kind] === 'move')) {
+  for (const c of chosen.filter((x) => x.f === 'move')) {
     const add = Math.min(left, c.o.max - c.dur);
     c.dur += add;
     left -= add;
@@ -402,7 +424,7 @@ function oneEach(i: PlanInputs): PlanItem[] {
       if (left <= 0) break;
     }
   }
-  return chosen.map(({ o, dur }) => toItem(o, dur, i));
+  return chosen.map(({ o, f, dur }) => toItem(o, dur, i, f));
 }
 
 /** Her day for the Pillars she picked: one card each, or for a single Pillar a pick and up to two more to choose from. */
@@ -423,7 +445,7 @@ function summarise(items: PlanItem[]): Pick<Plan, 'items' | 'total' | 'totalLabe
 }
 
 /** Makes one of the choices for her one Pillar her plan; the card it replaces joins the choices. */
-export function chooseItem(_i: PlanInputs, plan: Plan, id: string): Plan {
+export function chooseItem(plan: Plan, id: string): Plan {
   const next = plan.choices?.find((x) => x.id === id);
   if (!next) return plan;
   const old = plan.items.find((x) => x.choiceRank);
@@ -443,16 +465,17 @@ export function swapItem(i: PlanInputs, plan: Plan, id: string, skipped: string[
   NOW = now;
   const cur = OPTIONS.find((o) => o.key === id);
   const item = plan.items.find((x) => x.id === id);
-  if (!cur || !item) return null;
+  const f = i.focus.find((x) => PLAN_PILLAR[x] === item?.pillar);
+  if (!cur || !item || !f) return null;
   const others = plan.items.filter((x) => x !== item);
   const room = i.minutes - others.reduce((s, x) => s + x.minutes, 0);
   const cap = Math.max(0, i.budget) - others.reduce((s, x) => s + (OPTIONS.find((o) => o.key === x.id)?.range?.[1] || 0), 0);
-  const next = fitting(PILLAR_OF[cur.kind], i, room, cap)
+  const next = fitting(f, i, room, cap)
     .filter((o) => o !== cur && !skipped.includes(o.key))
     .sort((a, b) => Number(b.kind === cur.kind) - Number(a.kind === cur.kind))[0];
   if (!next) return null;
   const dur = Math.min(next.max, Math.max(next.min, item.minutes));
-  return { ...plan, ...summarise(plan.items.map((x) => (x === item ? toItem(next, dur, i) : x))) };
+  return { ...plan, ...summarise(plan.items.map((x) => (x === item ? toItem(next, dur, i, f) : x))) };
 }
 
 export const describeTime = (m: number) =>

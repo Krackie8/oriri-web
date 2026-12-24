@@ -118,7 +118,9 @@ describe('copy', () => {
   })
   it('names only the Pillars she picked beside her time', () => {
     expect(timeNote(60, ['meal', 'move'])).toBe('Bestie fits your Move and Meal picks into 1 hr.')
-    expect(timeNote(30, ['mindset'])).toBe('Bestie fits your Me Time picks into 30 min.')
+    expect(timeNote(120, ['mindset'])).toBe('Bestie finds a Me Time pick that fits 2 hrs.')
+    expect(timeNote(30, ['move'])).toBe('Bestie finds a Move pick that fits 30 min.')
+    expect(timeNote(15, ['mindset'])).toBe('Bestie finds something that fits 15 min.')
     expect(timeNote(15, ['move', 'meal'])).toBe('Bestie finds something that fits 15 min.')
   })
   it('has a line under each time tile, starting with a 15-minute pick-me-up', () => {

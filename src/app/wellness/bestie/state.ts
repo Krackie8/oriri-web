@@ -3,12 +3,13 @@
  * and today's unlocked free day (kept in localStorage so closing the tab or the Instagram
  * browser doesn't lose it; it lasts until midnight, local time).
  */
-import type { PlanInputs } from './engine';
+import type { Plan, PlanInputs } from './engine';
 import { focusOf } from './focus';
 
 const INPUTS = 'wb_plan_inputs';
 const USED = 'wb_free_day_emails';
 const UNLOCKED = 'wb_free_day_unlocked';
+const CHANGED = 'wb_plan_swapped_v1';
 
 export const DEFAULT_INPUTS: PlanInputs = { energy: 'Steady', focus: [], minutes: 60, budget: 100, area: '' };
 
@@ -38,9 +39,11 @@ function writeUnlock(u: Unlock) {
   }
 }
 
+/** Her answers, once she submits the Check-in. She gets a plan made again, even for the same answers. */
 export function saveInputs(i: PlanInputs) {
   try {
     sessionStorage.setItem(INPUTS, JSON.stringify(i));
+    sessionStorage.removeItem(CHANGED);
   } catch {
     /* private mode */
   }
@@ -62,6 +65,24 @@ export function loadInputs(): PlanInputs | null {
   // New tab or coming back later today: pick up the answers from today's free day
   const u = readUnlock();
   return u?.inputs ? complete(u.inputs) : null;
+}
+
+/** What a visitor swapped or chose: kept for this visit and this day, tied to the answers it was made for. */
+export function loadChanged(i: PlanInputs): Plan | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CHANGED) || 'null');
+    return v && v.day === localDay() && v.inputs === JSON.stringify(i) ? v.plan : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveChanged(i: PlanInputs, plan: Plan) {
+  try {
+    sessionStorage.setItem(CHANGED, JSON.stringify({ day: localDay(), inputs: JSON.stringify(i), plan }));
+  } catch {
+    /* private mode */
+  }
 }
 
 export const normEmail = (e: string) => e.trim().toLowerCase();

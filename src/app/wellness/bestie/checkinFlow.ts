@@ -63,7 +63,9 @@ export function statusLine(step: CheckinStep, v: Draft): string {
 export const timeNote = (minutes: number, focus: Focus[]): string =>
   minutes < 30
     ? `Bestie finds something that fits ${describeTime(minutes)}.`
-    : `Bestie fits your ${joinNames(focus)} picks into ${describeTime(minutes)}.`;
+    : focus.length === 1
+      ? `Bestie finds a ${joinNames(focus)} pick that fits ${describeTime(minutes)}.`
+      : `Bestie fits your ${joinNames(focus)} picks into ${describeTime(minutes)}.`;
 
 /** Back on the first step leaves (null on a tab root, where there is no Back) the Check-in (to her day when she is checking in again); later steps go back one. */
 export function backTarget(step: CheckinStep, again: boolean, tabRoot = false): 'prev' | '/' | '/plan/day' | null {

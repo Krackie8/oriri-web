@@ -17,7 +17,7 @@ import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
 import { buildPlan, chooseItem, describeTime, dropPick, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
-import { getUnlocked, loadInputs } from './state';
+import { getUnlocked, loadChanged, loadInputs, saveChanged } from './state';
 import { functionClient, type JournalEntry, type GameProgress, type Progress, type RingState, type ServerDayPlan, type SuggestionChange, type SwapOption } from '../functionClient';
 import { GameMoment } from './GameMoment';
 import { momentsFrom, type Moment } from './momentQueue';
@@ -162,7 +162,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (toTop) topRef.current?.focus();
   }, [toTop]);
   const choose = async (id: string) => {
-    if (!only || !inputs || !plan) return;
+    if (!only || !plan) return;
     const from = only.pick?.id ?? '';
     setSwapNote(null);
     setSaid('');
@@ -172,7 +172,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       const r = await functionClient.bestie.choose(id);
       setBusy(null);
       next = applied(CHOOSING, r, 'change that');
-    } else next = change(chooseItem(inputs, plan, id));
+    } else next = change(chooseItem(plan, id));
     if (!next) return;
     const now = next.items.find((x) => x.id === id);
     setSaid(now ? `${now.title} is now your plan.` : '');
@@ -408,15 +408,13 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   // A Member's day is recorded: a new Check-in replaces what she hasn't done yet, so she asks for it on purpose.
   const editTo = isMember ? CHECK_IN_AGAIN : '/plan/inputs';
   const editLabel = isMember ? 'Check in again' : 'Edit';
-  // A visitor who wanted none of it gets a plan again, even with the same answers.
-  const startOver = isMember || planned.length ? undefined : forgetChanged;
   /** In place of her cards when there are none: why, and the way back to the Check-in. */
   const nothingPlanned = (
     <Card className="mt-3 p-5">
       <p ref={topRef} tabIndex={-1} className="text-[16px] leading-relaxed text-wb-ink outline-none">
         {emptyLine(plan.note)}
       </p>
-      <PillLink to={editTo} size="md" className="mt-4" onClick={startOver}>
+      <PillLink to={editTo} size="md" className="mt-4">
         Check in again
       </PillLink>
     </Card>
@@ -612,7 +610,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       {(!empty || only) && (
         <div className={cx('sticky z-30 -mx-5 mt-6', aboveTabBar)}>
           <FooterBar safeArea={false} status={!planned.length ? null : dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
-            <PillLink to={editTo} tone="outline" size="md" className="flex-1" onClick={startOver}>
+            <PillLink to={editTo} tone="outline" size="md" className="flex-1">
               {editLabel}
             </PillLink>
             {isMember && !wrapUp && !empty && (
@@ -792,31 +790,8 @@ function ActionLink({ link, onClick }: { link: PlanLink; onClick?: () => void })
   );
 }
 
-/* What a visitor swaps or chooses is kept for this visit only (sessionStorage), tied to the answers it was made for. */
-const CHANGED_KEY = 'wb_plan_swapped_v1';
+/* What she passed on is kept for this visit only (sessionStorage). */
 const SKIP_KEY = 'wb_plan_skipped_v1';
-function loadChanged(i: object): Plan | null {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(CHANGED_KEY) || 'null');
-    return v && v.inputs === JSON.stringify(i) ? v.plan : null;
-  } catch {
-    return null;
-  }
-}
-function saveChanged(i: object, plan: Plan) {
-  try {
-    sessionStorage.setItem(CHANGED_KEY, JSON.stringify({ inputs: JSON.stringify(i), plan }));
-  } catch {
-    /* private mode */
-  }
-}
-function forgetChanged() {
-  try {
-    sessionStorage.removeItem(CHANGED_KEY);
-  } catch {
-    /* private mode */
-  }
-}
 function loadSkipped(): string[] {
   try {
     return JSON.parse(sessionStorage.getItem(SKIP_KEY) || '[]');
