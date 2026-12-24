@@ -37,8 +37,8 @@ import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
 import {
-  emptySums, levelsFrom, nextAt, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
-  type Levels, type ProgressChanges, type RecordedRow, type Status, type Sums, type Tier,
+  emptySums, levelsFrom, nextAt, nextTier, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
+  type Levels, type NextTier, type ProgressChanges, type RecordedRow, type Status, type Sums, type Tier,
 } from './progress.ts'
 
 export type { Energy, Goal, Pillar }
@@ -421,6 +421,8 @@ export interface ProfileView {
   /** Points that reach her next Level, per Pillar; null at Level 10. */
   nextAt: Record<Pillar, number | null>
   status: Status & { name: string }
+  /** Her nearest route to the next tier; null at Iconic. */
+  nextTier: NextTier | null
   /** Her Status moments, newest first. */
   moments: (Status & { name: string; at: string })[]
   /** Her Streak (#74): it never affects her Levels. */
@@ -1350,7 +1352,7 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
     outcome: 'profile',
     profile: {
       levels, levels30: levelsFrom(thenIn.sums, floorOf(thenIn.recorded)), points: { ...emptySums(), ...nowIn.sums },
-      nextAt: next, status: { ...status, name: statusName(status) }, moments, streak: streakOf(days, dubaiDate(now)), badges, photoUrl,
+      nextAt: next, status: { ...status, name: statusName(status) }, nextTier: nextTier(levels, nowIn.sums), moments, streak: streakOf(days, dubaiDate(now)), badges, photoUrl,
       firstName, fullDays: closed.filter((d) => d.grade !== 'light').length,
     },
   }

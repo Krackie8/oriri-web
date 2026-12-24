@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LEVEL_AT, STATUS_NAMES, levelOf, nextAt, pointsFor, progressChanges, statusName, statusOf,
+  LEVEL_AT, STATUS_NAMES, emptySums, levelOf, nextAt, nextTier, pointsFor, progressChanges, statusName, statusOf, tierOf,
   type Levels, type RecordedRow, type Status, type Sums,
 } from './progress'
 
@@ -65,8 +65,8 @@ describe('statusOf (DEC-011 Q5)', () => {
     expect(statusOf(lv({ move: 5, meal: 5, mindset: 5, meet_up: 2 }), sums({ move: 300, meal: 320, mindset: 290 })).shape).toBe('meal')
     expect(statusOf(lv({ move: 5, meal: 5, mindset: 5, meet_up: 2 }), sums({ move: 300, meal: 300, mindset: 300 })).shape).toBe('move')
   })
-  it('the tier comes from total Levels', () => {
-    const total = (n: number): Levels => { const t = lv(); let left = n - 4; for (const p of ['move', 'meal', 'mindset', 'meet_up'] as const) { const add = Math.min(9, left); t[p] += add; left -= add } return t }
+  it('the tier comes from total Levels, spread evenly', () => {
+    const total = (n: number): Levels => { const t = lv(); const order = ['move', 'meal', 'mindset', 'meet_up'] as const; for (let i = 0; i < n - 4; i++) t[order[i % 4]] += 1; return t }
     expect(statusOf(total(8), sums()).tier).toBe('rising')
     expect(statusOf(total(9), sums()).tier).toBe('glowing')
     expect(statusOf(total(17), sums()).tier).toBe('glowing')
@@ -82,6 +82,71 @@ describe('statusOf (DEC-011 Q5)', () => {
   })
   it('no name uses diet-culture words (Oriri voice rules)', () => {
     for (const n of [...Object.values(STATUS_NAMES.tier), ...Object.values(STATUS_NAMES.shape)]) expect(n, n).not.toMatch(/clean|diet|skinny|slim|lean|detox/i)
+  })
+})
+
+describe('tierOf: one-Pillar and two-Pillar routes', () => {
+  it('Glowing at one Level 4 or 9 in total', () => {
+    expect(tierOf(lv({ meal: 3 }))).toBe('rising')
+    expect(tierOf(lv({ meal: 4 }))).toBe('glowing')
+    expect(tierOf(lv({ meal: 7 }))).toBe('glowing')
+    expect(tierOf(lv({ move: 3, meal: 2, mindset: 2, meet_up: 2 }))).toBe('glowing')
+  })
+  it('Radiant at one Level 8 or two at Level 6', () => {
+    expect(tierOf(lv({ meal: 8 }))).toBe('radiant')
+    expect(tierOf(lv({ move: 6, meal: 6 }))).toBe('radiant')
+    expect(tierOf(lv({ move: 6, meal: 5 }))).toBe('glowing')
+  })
+  it('Iconic at one Level 10 or two at Level 8', () => {
+    expect(tierOf(lv({ meal: 9 }))).toBe('radiant')
+    expect(tierOf(lv({ meal: 10 }))).toBe('iconic')
+    expect(tierOf(lv({ move: 8, meal: 8 }))).toBe('iconic')
+  })
+  it('no Level combination is ever lower than the total-only rule', () => {
+    const rank = { rising: 0, glowing: 1, radiant: 2, iconic: 3 }
+    const all = Array.from({ length: 10 }, (_, i) => i + 1)
+    let checked = 0
+    const lower: Levels[] = []
+    for (const move of all) for (const meal of all) for (const mindset of all) for (const meet_up of all) {
+      const total = move + meal + mindset + meet_up
+      const old = total >= 28 ? 3 : total >= 18 ? 2 : total >= 9 ? 1 : 0
+      const l = { move, meal, mindset, meet_up }
+      if (rank[tierOf(l)] < old) lower.push(l)
+      checked++
+    }
+    expect(checked).toBe(10000)
+    expect(lower).toEqual([])
+  })
+})
+
+describe('nextTier: her nearest route to the next tier', () => {
+  it('a new Member is nearest Glowing through one Pillar', () => {
+    expect(nextTier(lv(), emptySums())).toEqual({ tier: 'glowing', pillars: ['move'], level: 4, levelsToGo: 3 })
+  })
+  it('a specialist is sent further along her own Pillar', () => {
+    expect(nextTier(lv({ meal: 6 }), sums({ meal: 450 }))).toEqual({ tier: 'radiant', pillars: ['meal'], level: 8, levelsToGo: 2 })
+  })
+  it('a pair is listed in Pillar order, whichever is stronger', () => {
+    expect(nextTier(lv({ meal: 5, meet_up: 5 }), sums({ meal: 280, meet_up: 300 })))
+      .toEqual({ tier: 'radiant', pillars: ['meal', 'meet_up'], level: 6, levelsToGo: 2 })
+  })
+  it('the all-round route names no Pillar and no Level', () => {
+    expect(nextTier(lv({ move: 5, meal: 4, mindset: 4, meet_up: 4 }), sums({ move: 280, meal: 160, mindset: 160, meet_up: 160 })))
+      .toEqual({ tier: 'radiant', pillars: [], level: null, levelsToGo: 1 })
+  })
+  it('equal Levels to go: the fewest further points wins', () => {
+    const l = lv({ move: 5, meal: 5, mindset: 3, meet_up: 3 })
+    expect(nextTier(l, sums({ move: 280, meal: 280, mindset: 80, meet_up: 80 })))
+      .toEqual({ tier: 'radiant', pillars: [], level: null, levelsToGo: 2 })
+    expect(nextTier(l, sums({ move: 440, meal: 440, mindset: 80, meet_up: 80 })))
+      .toEqual({ tier: 'radiant', pillars: ['move', 'meal'], level: 6, levelsToGo: 2 })
+  })
+  it('equal Levels and points: the one-Pillar route comes first', () => {
+    expect(nextTier(lv({ move: 3, meal: 3 }), sums({ move: 150, meal: 80, mindset: 20 })))
+      .toEqual({ tier: 'glowing', pillars: ['move'], level: 4, levelsToGo: 1 })
+  })
+  it('is null at Iconic', () => {
+    expect(nextTier(lv({ meal: 10 }), sums({ meal: 1900 }))).toBeNull()
   })
 })
 

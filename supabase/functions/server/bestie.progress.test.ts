@@ -124,6 +124,7 @@ describe('profile', () => {
     expect(r.profile.points.meal).toBe(300)
     expect(r.profile.nextAt).toEqual({ move: 80, meal: 450, mindset: 80, meet_up: 30 })
     expect(r.profile.status).toEqual({ shape: 'meal', tier: 'glowing', name: 'Glowing Nourisher' })
+    expect(r.profile.nextTier).toEqual({ tier: 'radiant', pillars: ['meal'], level: 8, levelsToGo: 3 })
   })
 
   it('a new Member is Rising Balanced at Level 1 everywhere', async () => {
