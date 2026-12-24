@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest';
 const ROOT = new URL('../', import.meta.url);
 
 /** Saved place categories, matched against stored places. Only as a bare value, never as words she reads. */
-const STORED: Record<string, string[]> = { 'wellness/bestie/HomeScreen.tsx': ['Mindset', 'Meetup', 'Meet up'] };
+const CATEGORIES = ['Mindset', 'Meetup', 'Meet up'];
+/** Older screens outside the two folders that also show Pillar names. */
+const ALSO = ['components/HomeScreen.tsx', 'components/admin/WellnessGuideManagement.tsx', 'utils/wellnessApi.ts'];
+const STORED: Record<string, string[]> = Object.fromEntries(['wellness/bestie/HomeScreen.tsx', ...ALSO].map((f) => [f, CATEGORIES]));
 /** Properties whose value is shown to her. */
 const SHOWN = ['title', 'label', 'name', 'pillar', 'covers', 'l'];
 
@@ -17,7 +20,7 @@ const files = ['wellness', 'admin'].flatMap((dir) =>
   (readdirSync(new URL(`${dir}/`, ROOT), { recursive: true }) as string[])
     .map((f) => `${dir}/${f.replace(/\\/g, '/')}`)
     .filter((f) => /\.(tsx?|json)$/.test(f) && !/\.test\.tsx?$/.test(f)),
-);
+).concat(ALSO);
 
 /** Every string and piece of JSX text in a file, with the property it is the value of, if any. */
 function words(file: string): { text: string; prop: string }[] {

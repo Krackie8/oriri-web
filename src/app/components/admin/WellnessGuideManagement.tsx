@@ -219,7 +219,7 @@ export default function WellnessGuideManagement() {
                   <p className="truncate text-xs text-muted-foreground">{[guide.area, guide.price].filter(Boolean).join(' · ')}</p>
                 </div>
                 {guide.hidden && <Badge variant="outline">Hidden</Badge>}
-                {guide.category && <Badge variant="secondary">{guide.category}</Badge>}
+                {guide.category && <Badge variant="secondary">{wellnessApi.GUIDE_LABEL[guide.category] ?? guide.category}</Badge>}
                 <Button variant="ghost" size="sm" onClick={() => handleEdit(guide)}><Pencil className="h-4 w-4" /></Button>
                 <Button variant="ghost" size="sm" onClick={() => handleDelete(guide)}><Trash2 className="h-4 w-4" /></Button>
               </div>

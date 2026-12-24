@@ -9,7 +9,7 @@ These are the rules for any change to Oriri. They hold until a ruling changes th
 
 ## What Oriri is
 
-- **Oriri is a wellness app for women.** Bestie suggests one thing per Pillar (Move, Meal, Mindset, Meet up) from a Member's Check-in, and learns from what she does.
+- **Oriri is a wellness app for women.** Bestie suggests one thing per Pillar (Move, Meal, Me Time, Meet) from a Member's Check-in, and learns from what she does.
 - **Joining is free, with daily Bestie included.** Membership is the paid tier on top.
 - **The Wellness site** (`src/app/wellness/`, routed by `WellnessSite.tsx`) is the product, and all new work targets it.
 - **The Legacy app** (`App.tsx` for other paths, and `/admin/legacy`) is frozen. Don't add to it. Its features get rebuilt in the Wellness site or the new Admin.

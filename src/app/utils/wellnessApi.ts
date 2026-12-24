@@ -68,12 +68,12 @@ export interface StepsistersMoment {
 export const EVENT_CATEGORIES = ['Movement', 'Mind', 'Food', 'Beauty', 'Workshop', 'Pop-up', 'Community'];
 export const GUIDE_CATEGORIES = ['Move', 'Meal', 'Mindset', 'Meetup'];
 /** What each saved category is called on screen. The saved values above never change. */
-export const GUIDE_LABEL: Record<string, string> = { Move: PILLAR_NAME.move, Meal: PILLAR_NAME.meal, Mindset: PILLAR_NAME.mindset, Meetup: PILLAR_NAME.meet_up };
+export const GUIDE_LABEL: Record<string, string> = { Move: PILLAR_NAME.move, Meal: PILLAR_NAME.meal, Mindset: PILLAR_NAME.mindset, Meetup: PILLAR_NAME.meet_up, 'Meet up': PILLAR_NAME.meet_up };
 export const GUIDE_CITIES = ['Dubai', 'Kuala Lumpur'];
 export const GUIDE_AREAS: Record<string, { blurb: string; placeholder: string }> = {
   Move: { blurb: 'Studios & classes', placeholder: 'e.g. Paus' },
   Meal: { blurb: 'Cafés & restaurants', placeholder: 'e.g. Café Y' },
-  Mindset: { blurb: 'Podcast or book', placeholder: 'e.g. Atomic Habits (book)' },
+  Mindset: { blurb: 'Podcasts, books & time for yourself', placeholder: 'e.g. Atomic Habits (book)' },
   Meetup: { blurb: 'Activities & organisers', placeholder: 'e.g. Sunrise run club by X' },
 };
 export const PRICE_LEVELS = ['Free', 'AED', 'AED AED', 'AED AED AED'];
