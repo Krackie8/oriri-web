@@ -250,3 +250,28 @@ Member numbers are small (15 Members, 5 checked in during the last 14 days), so 
 Two independent reviews, product and engineering. Both said go, with changes. Taken: the open choices panel, choosing as its own
 action, the time-gate fix, separate cards per Pillar, empty plans, resting passed-over picks, routes for pairs, the visible next tier, tile wording,
 the morning-line fix and the release order. Not taken now: skipping the budget question (above).
+
+## Decided while building (2026-12-24)
+
+Claude's calls during the build. Each can be changed.
+
+| Decision | Why | If it is wrong |
+|---|---|---|
+| Time for a later Pillar is held for something rested, with its cost when only a paid one is left; a shared activity may stand in when a Pillar would be empty | Every Pillar she picks gets a turn, without a repeat | Slightly shorter first cards |
+| Accept the limit with 3 or 4 Pillars after a reach-out | An exact search is not worth it at this size | A thinner plan now and then |
+| Cards show in the order Move, Meal, Me Time, Meet, for the old app too | They were alphabetical by accident | One line to put back |
+| A small, light card keeps its gentle line, without "You asked for..." | The line it replaces was never on those cards | One line of copy |
+| The first breath does not count as Me Time when she swaps | It would block every Me Time swap | Nothing seen |
+| After she chooses or swaps: "Your pick for Meal", and no line under it | "Bestie's pick is first" would be untrue | Two strings |
+| The pick was removed from the Catalogue: "Choose one for Meal", "These still fit your day", no "None of these today" | There is no open card to skip | Three strings |
+| The other choices show only their time | The same reason appeared three times on one screen | One line to put back |
+| Visitors also get "Coffee with a friend" and "Call someone in your family" | Meet had one card beside other Pillars | Two options to remove |
+| "Gentle after two hard Move days" is for Members only | A visitor has no history | Nothing seen |
+| A visitor's swapped card from the old app may be lost on release day | The visitor planner is replaced | One lost swap |
+| Ren's morning line "join a Meet up" stays until Ren says | It is signed by Ren and means an event | One word |
+| The Catalogue migration runs last, early in the morning, after checking for that day's podcast-with-a-friend ticks and for the seven slugs | Parks need the map credit live first | One Member misses one thought's points |
+| An old tab that sends a thought for a massage gets an error | Its points are already paid | Nothing lost |
+
+Left for later: a count check and a repeatable test for the rollback; a finished card whose activity is removed the same day drops out of a swap's
+time and budget; a visitor who sends the same answers again loses a chosen card's tick; her list of swapped-out cards has no date; the "free" choice is
+judged at the cheapest place, while the card shows the nearest; splitting `bestie.ts` and `DayScreen.tsx`; old names in code comments.
