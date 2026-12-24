@@ -36,7 +36,7 @@ describe('a Check-in with focus', () => {
 })
 
 describe('choosing and skipping cannot cross', () => {
-  it.each(['setOutcome', 'choose', 'recordSwap', 'recordCompletion'])('%s locks her member row before it touches a Suggestion', (name) => {
+  it.each(['setOutcome', 'choose', 'recordSwap', 'recordCompletion', 'undoCompletion', 'recordPlan'])('%s locks her member row before it touches a Suggestion', (name) => {
     const body = src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
     const lock = body.indexOf('from bestie.members where id =')
     expect(lock).toBeGreaterThan(0)

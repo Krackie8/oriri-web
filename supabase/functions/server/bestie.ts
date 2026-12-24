@@ -1227,9 +1227,12 @@ async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { out
   const shownToday = new Set(history.filter((r) => r.plan_date === o.today).map((r) => r.catalogue_item_id))
   const fits = (i: CatalogueItem) => !shownToday.has(i.id) && ctx.fitIn(i, moneyLeft, timeLeft) !== null
   const { focus } = input
-  // With focus: every Pillar she picked that the old card filled, and none that another card fills (the first breath fills none).
+  // With focus: every Pillar she picked that the old card filled, and none that another card fills (the first breath fills
+  // none). What she did still fills its Pillars once its item is retired; an open card has then left her screen.
   const filled = focus ? old.pillars.filter((p) => focus.includes(p)) : old.pillars
-  const taken = cards.map((s) => byId.get(s.catalogue_item_id)!).filter((i) => i.slug !== FIRST_BREATH_SLUG).flatMap((i) => i.pillars)
+  const taken = o.stored.suggestions
+    .filter((s) => s.id !== o.target.id && s.item_slug !== FIRST_BREATH_SLUG && (s.outcome === 'completed' || cards.includes(s)))
+    .flatMap((s) => [s.pillar, ...(s.item_pillars ?? [])])
   const covers = (i: CatalogueItem) => !focus ? samePillars(i, old)
     : filled.length > 0 && filled.every((p) => i.pillars.includes(p)) && allowedFor(i, focus) && !i.pillars.some((p) => taken.includes(p))
   const light = filled.length === 1 ? lightFor(catalogue, filled[0], input.energy) : undefined

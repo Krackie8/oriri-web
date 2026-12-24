@@ -553,6 +553,16 @@ describe('choosing between them', () => {
     expect(outcomes(store).filter((o) => o === 'shown')).toHaveLength(1)
   })
 
+  it.each(['skip first', 'choose first'])('a skip and a choose at once leave at most one shown: %s', async (order) => {
+    const { store, a, b } = await three()
+    const skip = () => skipSuggestion(store, MEMBER, a.id, NOW)
+    const pick = () => choose(store, b.id)
+    await Promise.all(order === 'skip first' ? [skip(), pick()] : [pick(), skip()])
+    expect(outcomes(store).filter((o) => o === 'shown').length).toBeLessThanOrEqual(1)
+    // Whichever came first, the other found nothing left to do.
+    expect([['skipped', 'not_picked', 'not_picked'], ['not_picked', 'shown', 'not_picked']]).toContainEqual(outcomes(store))
+  })
+
   it('a replaced plan, a plan from before midnight, an unknown id and a stranger are refused', async () => {
     const { store, b } = await three()
     expect(await choose(store, 'nope')).toEqual({ outcome: 'notFound' })
@@ -655,6 +665,18 @@ describe('swapping in a focus plan', () => {
     expect(slugs(await optionsFor(small, cardOf(q, 'meet_up').id))).toEqual(['meet2'])
     await tick(small, cardOf(q, 'meal').id, day(0, 60))
     expect(slugs(await optionsFor(small, cardOf(q, 'meet_up').id, day(0, 61)))).toEqual(['meet2'])
+  })
+
+  it('a Meal she did still blocks Meal once it is retired; one she had not done does not', async () => {
+    const offered = async (done: boolean) => {
+      const store = setup(MIXED())
+      const p = await plan(store, { focus: ['meal', 'meet_up'], minutes: 120 })
+      if (done) await tick(store, cardOf(p, 'meal').id, day(0, 60))
+      retire(store, 'eat')
+      return slugs(await optionsFor(store, cardOf(p, 'meet_up').id, day(0, 61)))
+    }
+    expect(await offered(true)).toEqual(['meet2'])
+    expect((await offered(false)).sort()).toEqual(['eatmeet', 'meet2'])
   })
 
   it('with Move skipped, Meet may be swapped for one that covers both, never a Pillar she did not pick, and stays under Meet', async () => {
