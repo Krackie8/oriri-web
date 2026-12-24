@@ -35,7 +35,7 @@ describe('momentOf (DEC-013)', () => {
 const line = (id: string, o: Partial<DailyLine> = {}): DailyLine =>
   ({ id, body: `line ${id}`, author: 'bestie', goal: null, pillar: null, energy: null, moment: 'any', showOn: null, ...o })
 const ctx = (o: Partial<LineContext> = {}): LineContext =>
-  ({ today: '2026-12-10', personal: true, moment: 'any', goal: null, energy: null, weakest: null, ...o })
+  ({ today: '2026-12-10', personal: true, moment: 'any', goal: null, energy: null, focus: null, weakest: null, ...o })
 
 describe('pickLine (DEC-013)', () => {
   it('a line dated today wins, even without the Consent', () => {
@@ -61,6 +61,11 @@ describe('pickLine (DEC-013)', () => {
     const lines = [line('any'), line('goal', { goal: 'focus' }), line('moment', { moment: 'streak' }), line('both', { moment: 'streak', pillar: 'meal' })]
     expect(pickLine(lines, ctx({ moment: 'streak', goal: 'focus', weakest: 'meal' }), [])?.id).toBe('both')
     expect(pickLine(lines, ctx({ goal: 'focus' }), [])?.id).toBe('goal')
+  })
+  it('with focus a Pillar tag matches any Pillar she picked, and no other', () => {
+    const picked = ctx({ focus: ['meal', 'meet_up'], weakest: 'move' })
+    for (const p of ['meal', 'meet_up'] as const) expect(pickLine([line('x', { pillar: p })], picked, [])?.id).toBe('x')
+    for (const p of ['move', 'mindset'] as const) expect(pickLine([line('x', { pillar: p })], picked, [])).toBeNull()
   })
   it('a tag that does not match her makes the line ineligible', () => {
     const lines = [line('x', { goal: 'glow' }), line('y', { energy: 'high' }), line('z', { moment: 'comeback' })]

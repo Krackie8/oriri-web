@@ -93,6 +93,29 @@ describe('morning()', () => {
   })
 })
 
+describe('a Pillar-tagged line', () => {
+  const PILLAR_LINES = [line('g'), ...(['move', 'meal', 'mindset', 'meet_up'] as const).map((p) => line(p, { pillar: p }))]
+  // Nothing done yet, so every Pillar is level and Move counts as her weakest.
+  const linesOver30Days = async (input: unknown) => {
+    const store = setup({ lines: PILLAR_LINES })
+    await checkIn(store, MEMBER, input, dubai('08:00', '2026-11-01'))
+    const seen = new Set<string>()
+    for (let d = 2; d <= 31; d++) {
+      const at = dubai('07:00', `2026-12-${String(d - 1).padStart(2, '0')}`)
+      seen.add((await card(store, at)).line!.text)
+    }
+    return [...seen].sort()
+  }
+
+  it('follows the Pillars she picked at her last Check-in, not her weakest', async () => {
+    expect(await linesOver30Days({ ...LOW30, focus: ['meal'] })).toEqual(['line g', 'line meal'])
+  })
+
+  it('still matches her weakest Pillar when her last Check-in had no focus', async () => {
+    expect(await linesOver30Days(LOW30)).toEqual(['line g', 'line move'])
+  })
+})
+
 describe('the Streak (prototype scenario "Streak and the rest day")', () => {
   it('two days, the free rest day keeps it, the second missed day resets it; Levels never drop', async () => {
     const store = setup()

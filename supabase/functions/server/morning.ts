@@ -39,6 +39,9 @@ export interface LineContext {
   moment: LineMoment
   goal: Goal | null
   energy: Energy | null
+  /** The Pillars she picked at her last Check-in; null when it had none. */
+  focus: Pillar[] | null
+  /** What a Pillar tag matches when there is no focus. */
   weakest: Pillar | null
 }
 
@@ -67,7 +70,7 @@ const rotate = <T>(xs: T[], today: string) => xs[((dayNumber(today) % xs.length)
 function score(l: DailyLine, c: LineContext): number | null {
   if (l.moment !== 'any' && l.moment !== c.moment) return null
   if (l.goal && l.goal !== c.goal) return null
-  if (l.pillar && l.pillar !== c.weakest) return null
+  if (l.pillar && !(c.focus ? c.focus.includes(l.pillar) : l.pillar === c.weakest)) return null
   if (l.energy && l.energy !== c.energy) return null
   return (l.moment !== 'any' ? 4 : 0) + (l.goal ? 2 : 0) + (l.pillar ? 2 : 0) + (l.energy ? 1 : 0)
 }

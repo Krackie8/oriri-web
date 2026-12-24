@@ -8661,16 +8661,16 @@ const postgresBestieStore: BestieStore = {
         select to_char(m.created_at at time zone 'Asia/Dubai', 'YYYY-MM-DD') as joined_on,
                coalesce((select c.granted from bestie.consents c where c.member_id = m.id and c.purpose = 'personalisation'
                          order by c.recorded_at desc limit 1), false) as personal,
-               ci.energy::text as energy, ci.goal::text as goal
+               ci.energy::text as energy, ci.goal::text as goal, ci.focus::text[] as focus
         from bestie.members m
-        left join lateral (select energy, goal from bestie.check_ins where member_id = m.id order by created_at desc limit 1) ci on true
+        left join lateral (select energy, goal, focus from bestie.check_ins where member_id = m.id order by created_at desc limit 1) ci on true
         where m.id = ${memberId}`;
     });
     const r: any = rows[0];
     return {
       joinedOn: r?.joined_on ?? '2026-01-01',
       personal: r?.personal === true,
-      lastCheckIn: r?.energy ? { energy: r.energy, goal: r.goal ?? null } : null,
+      lastCheckIn: r?.energy ? { energy: r.energy, goal: r.goal ?? null, focus: r.focus ?? null } : null,
     };
   },
   /** #102: her latest personalisation Consent row; a yes gives the Dubai date she gave it. */

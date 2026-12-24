@@ -326,7 +326,7 @@ export interface BestieStore {
   /** Records the line she is shown that Dubai day, unless one already is; returns the one stored. */
   recordLine(memberId: string, lineId: string, shownOn: string): Promise<string>
   /** When she joined (Dubai date), her latest personalisation Consent, and her latest Check-in. */
-  morningSignals(memberId: string): Promise<{ joinedOn: string; personal: boolean; lastCheckIn: { energy: Energy; goal: Goal | null } | null }>
+  morningSignals(memberId: string): Promise<{ joinedOn: string; personal: boolean; lastCheckIn: { energy: Energy; goal: Goal | null; focus: Pillar[] | null } | null }>
   /** Her latest personalisation Consent, if it is a yes: the Dubai date she gave it. Null for a no or none (#102). */
   personalisation(memberId: string): Promise<{ since: string } | null>
   /** Her Dubai days that closed, oldest first (the day as YYYY-MM-DD text). */
@@ -1530,13 +1530,13 @@ export async function morning(store: BestieStore, meetUps: MeetUpSource, user: {
     const weakest = [...PILLAR_ORDER].sort((a, b) => (inputs.sums[a] ?? 0) - (inputs.sums[b] ?? 0))[0]
     const moment = momentOf({ today, joinedOn: signals.joinedOn, lastHereOn, streak, lastEnergy: signals.lastCheckIn?.energy ?? null })
     line = (already && lines.find((l) => l.id === already.lineId)) || pickLine(lines,
-      { today, personal: true, moment, goal: signals.lastCheckIn?.goal ?? null, energy: signals.lastCheckIn?.energy ?? null, weakest }, recent)
+      { today, personal: true, moment, goal: signals.lastCheckIn?.goal ?? null, energy: signals.lastCheckIn?.energy ?? null, focus: signals.lastCheckIn?.focus ?? null, weakest }, recent)
     if (line && !already) {
       const stored = await store.recordLine(member.id, line.id, today)
       if (stored !== line.id) line = lines.find((l) => l.id === stored) ?? line
     }
   } else {
-    line = pickLine(lines, { today, personal: false, moment: 'any', goal: null, energy: null, weakest: null }, [])
+    line = pickLine(lines, { today, personal: false, moment: 'any', goal: null, energy: null, focus: null, weakest: null }, [])
   }
   let meetUp: MeetUpView | null = null
   try {
@@ -2054,7 +2054,7 @@ export function createMemoryBestieStore(opts: {
       return {
         joinedOn: members.get(memberId)?.joinedOn ?? '2026-01-01',
         personal: consent?.granted ?? false,
-        lastCheckIn: last ? { energy: last.energy, goal: last.goal } : null,
+        lastCheckIn: last ? { energy: last.energy, goal: last.goal, focus: last.focus } : null,
       }
     },
     async personalisation(memberId) {
