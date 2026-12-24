@@ -144,6 +144,9 @@ Or choose one of these
     - A top pick she passed over rests for 7 days. Other unchosen options are lowered for 3 days. Otherwise the same card would lead every day.
 12. ADR 0004 is unchanged: money never affects what is chosen, and venues stay nearest first with no prices or hours.
 
+Known limit: with 3 or 4 Pillars picked, after she has already reached out to someone that day, about 1 plan in 10 leaves out a Pillar
+that a cleverer mix could have fitted. She keeps her first pick and sees the line saying so. On an ordinary day this does not happen.
+
 Known limit: travel both ways counts in her time. In 1 hour a bowl or a juice can fit; a 60-minute brunch usually cannot.
 
 ## Visitors
