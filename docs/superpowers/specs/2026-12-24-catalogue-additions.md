@@ -31,6 +31,11 @@ Nobody visited or phoned.
 | Dubai Hills Park | Yes | No | Gulf News, 6 Oct 2026 (free) |
 | Al Sufouh Park | Yes | No | Gulf News, 6 Oct 2026 (free) |
 
+Evidence pages:
+- JLT Park: https://jlt.ae/blog/your-guide-to-jlt-park
+- Al Barsha Pond, Dubai Hills and Al Sufouh Parks: https://gulfnews.com/lifestyle/park-season-is-here-dubais-outdoor-parks-for-kids-area-by-area-with-entry-prices-1.500699977
+- Al Barsha Pond Park's outdoor gym: https://www.propertyfinder.ae/blog/al-barsha-pond-park/
+
 Together they reach 15 of the 35 areas a Member can pick (within 5 km). Elsewhere the card offers a map search, as now.
 
 ## Confirmed, but not added
