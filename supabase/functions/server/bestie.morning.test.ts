@@ -100,8 +100,8 @@ describe('a Pillar-tagged line', () => {
     const store = setup({ lines: PILLAR_LINES })
     await checkIn(store, MEMBER, input, dubai('08:00', '2026-11-01'))
     const seen = new Set<string>()
-    for (let d = 2; d <= 31; d++) {
-      const at = dubai('07:00', `2026-12-${String(d - 1).padStart(2, '0')}`)
+    for (let d = 1; d <= 30; d++) {
+      const at = dubai('07:00', `2026-12-${String(d).padStart(2, '0')}`)
       seen.add((await card(store, at)).line!.text)
     }
     return [...seen].sort()

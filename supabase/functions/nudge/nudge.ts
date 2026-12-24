@@ -72,7 +72,7 @@ export function tokenMatches(given: string | undefined | null, expected: string 
 export async function runNudge(deps: NudgeDeps, now: Date) {
   const today = dubaiToday(now)
   const [cands, lines] = await Promise.all([deps.candidates(today), deps.lines()])
-  const line = pickLine(lines, { today, personal: false, moment: 'any', goal: null, energy: null, weakest: null }, [])
+  const line = pickLine(lines, { today, personal: false, moment: 'any', goal: null, energy: null, focus: null, weakest: null }, [])
   const byMember = new Map<string, Candidate[]>()
   for (const c of cands) byMember.set(c.memberId, [...(byMember.get(c.memberId) ?? []), c])
 
