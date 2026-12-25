@@ -73,10 +73,21 @@ export const BESTIE_PURPOSES = ['location', 'wellness_signals', 'personalisation
  */
 export const CHOICE_PURPOSES = ['location', 'wellness_signals', 'personalisation'] as const satisfies readonly ConsentPurpose[]
 
-/** One version for the whole consent set: change it whenever any consent wording changes. */
+/**
+ * One version for the whole consent set: change it whenever any consent wording changes, here and in
+ * src/app/wellness/join/consents.ts (a test holds them equal).
+ */
 export const CONSENT_VERSION = '2026-12-25'
+/** The wording before this one, still on pages loaded before the release, and after a rollback of the website. */
+export const PREVIOUS_CONSENT_VERSION = '2026-11-30'
 /** The six-box wording, still accepted from a page loaded before the two-box release. */
 export const LEGACY_CONSENT_VERSION = '2026-11-16'
+
+/**
+ * The version to record: that of the words her page says it showed. A page that sends none, or one we do not know,
+ * may be an old one, so it counts as the previous wording.
+ */
+export const versionShown = (sent: unknown): string => (sent === CONSENT_VERSION ? CONSENT_VERSION : PREVIOUS_CONSENT_VERSION)
 
 /** What she can change after Join. Null: no answer yet (for marketing, "not asked yet"). */
 export interface ConsentChoices {
@@ -177,11 +188,12 @@ export async function join(
     granted,
     recorded_at: at,
   })
+  const shown = versionShown(body.consentVersion)
   // The six-box page sends no `bestie`; it sends each purpose on its own.
   const legacy = !('bestie' in given) && CONSENT_PURPOSES.some((p) => p !== 'terms' && p in given)
   const consents: ConsentRow[] = legacy
     ? CONSENT_PURPOSES.map((p) => row(p, given[p] === true, LEGACY_CONSENT_VERSION))
-    : [row('terms', true, CONSENT_VERSION), ...BESTIE_PURPOSES.map((p) => row(p, given.bestie === true, CONSENT_VERSION))]
+    : [row('terms', true, shown), ...BESTIE_PURPOSES.map((p) => row(p, given.bestie === true, shown))]
 
   const created = await store.createMember(member, consents)
   if (!created) {
@@ -236,7 +248,8 @@ export async function setChoice(store: JoinStore, memberId: string, input: unkno
   const at = now.toISOString()
   const purposes: readonly ConsentPurpose[] = body.choice === 'bestie' ? CHOICE_PURPOSES : ['marketing']
   const granted = body.granted
-  await store.addConsents(purposes.map((purpose) => ({ member_id: memberId, purpose, version: CONSENT_VERSION, granted, recorded_at: at })))
+  const version = versionShown(body.consentVersion)
+  await store.addConsents(purposes.map((purpose) => ({ member_id: memberId, purpose, version, granted, recorded_at: at })))
   return { outcome: 'saved', choices: choicesFrom(await store.latestConsents(memberId)) }
 }
 

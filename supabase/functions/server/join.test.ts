@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DUBAI_AREAS } from '../../../src/app/wellness/content'
-import { BESTIE_PURPOSES, CHOICE_PURPOSES, CONSENT_PURPOSES, CONSENT_VERSION, HOME_AREAS, choicesOf, createMemoryJoinStore, join, memberOf, setChoice } from './join'
+import { BESTIE_PURPOSES, CHOICE_PURPOSES, CONSENT_PURPOSES, CONSENT_VERSION, HOME_AREAS, PREVIOUS_CONSENT_VERSION, choicesOf, createMemoryJoinStore, join, memberOf, setChoice } from './join'
 
 const NOW = new Date('2026-11-16T08:00:00.000Z')
 const ME = { id: 'u-1', email: 'Me@X.com' }
@@ -32,7 +32,7 @@ describe('join', () => {
     expect(store.members.get('u-1')).toMatchObject({ city: 'dubai', home_area: 'Dubai Marina', adult_confirmed_at: NOW.toISOString() })
     expect(store.consents.map((c) => c.purpose)).toEqual(['terms', ...BESTIE_PURPOSES])
     for (const c of store.consents) {
-      expect(c).toEqual({ member_id: 'u-1', purpose: c.purpose, version: CONSENT_VERSION, granted: true, recorded_at: NOW.toISOString() })
+      expect(c).toEqual({ member_id: 'u-1', purpose: c.purpose, version: PREVIOUS_CONSENT_VERSION, granted: true, recorded_at: NOW.toISOString() })
     }
     expect(store.consents.find((c) => c.purpose === 'marketing')).toBeUndefined()
   })
@@ -213,8 +213,8 @@ describe('her consent choices after Join (DEC-029)', () => {
     const later2 = new Date('2026-11-21T08:00:00.000Z')
     expect(await setChoice(store, 'u-1', { choice: 'marketing', granted: false }, later2)).toEqual({ outcome: 'saved', choices: { bestie: true, marketing: false } })
     expect(store.consents.filter((c) => c.purpose === 'marketing')).toEqual([
-      { member_id: 'u-1', purpose: 'marketing', version: CONSENT_VERSION, granted: true, recorded_at: LATER.toISOString() },
-      { member_id: 'u-1', purpose: 'marketing', version: CONSENT_VERSION, granted: false, recorded_at: later2.toISOString() },
+      { member_id: 'u-1', purpose: 'marketing', version: PREVIOUS_CONSENT_VERSION, granted: true, recorded_at: LATER.toISOString() },
+      { member_id: 'u-1', purpose: 'marketing', version: PREVIOUS_CONSENT_VERSION, granted: false, recorded_at: later2.toISOString() },
     ])
   })
 
@@ -261,4 +261,27 @@ describe('home areas', () => {
   it('are exactly the areas the Check-in offers', () => {
     expect([...HOME_AREAS]).toEqual([...DUBAI_AREAS])
   })
+})
+
+describe('a Consent is recorded under the words she was shown', () => {
+  const versions = async (sent: Record<string, unknown>) => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, { ...valid, ...sent }, NOW)
+    return [...new Set(store.consents.map((c) => c.version))]
+  }
+  const LATER = new Date('2026-11-20T08:00:00.000Z')
+  const switched = async (sent: Record<string, unknown>) => {
+    const store = createMemoryJoinStore()
+    await join(store, ME, valid, NOW)
+    await setChoice(store, 'u-1', { choice: 'bestie', granted: false, ...sent }, LATER)
+    return [...new Set(store.consents.filter((c) => c.recorded_at === LATER.toISOString()).map((c) => c.version))]
+  }
+  const CASES: [string, Record<string, unknown>, string][] = [
+    ['a page from before the new words, which sends none', {}, '2026-11-30'],
+    ['the new page', { consentVersion: '2026-12-25' }, '2026-12-25'],
+    ['a version the server does not know', { consentVersion: '2027-01-01' }, '2026-11-30'],
+    ['something that is not a version', { consentVersion: 20261225 }, '2026-11-30'],
+  ]
+  it.each(CASES)('at Join: %s', async (_, sent, version) => expect(await versions(sent)).toEqual([version]))
+  it.each(CASES)('at a Profile switch: %s', async (_, sent, version) => expect(await switched(sent)).toEqual([version]))
 })

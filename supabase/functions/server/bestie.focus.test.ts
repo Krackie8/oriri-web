@@ -308,14 +308,14 @@ describe('rest and passed-over choices', () => {
     }
   })
 
-  it('ranks 2 and 3 come after the rest for 3 days, and an unranked one does not', async () => {
+  it("ranks 2 and 3 come after the rest for a week, like Bestie's pick, and an unranked one does not", async () => {
     const lead = async (n: number, rank: number | null) => {
       const store = setup([item('dear', 'meal', { costAed: 50 }), item('plain', 'meal')])
       for (const slug of ['dear', 'plain']) await past(store, -40, slug, 'shown')
       await past(store, n, 'dear', 'not_picked', rank)
       return (await plan(store, { focus: ['meal'] })).suggestions[0].slug
     }
-    expect([await lead(-3, 2), await lead(-3, 3), await lead(-4, 2), await lead(-3, null)]).toEqual(['plain', 'plain', 'dear', 'dear'])
+    expect([await lead(-7, 2), await lead(-7, 3), await lead(-8, 2), await lead(-7, null)]).toEqual(['plain', 'plain', 'dear', 'dear'])
   })
 
   it('a choice she passed over was never shown to her; a swap option she passed on was', async () => {
@@ -334,7 +334,7 @@ describe('rest and passed-over choices', () => {
       for (const s of p.choices) {
         others++
         expect(n - (shown.get(s.slug) ?? -99), `day ${n}: ${s.slug} rests`).toBeGreaterThan(7)
-        expect(n - (left.get(s.slug) ?? -99), `day ${n}: ${s.slug} was passed over`).toBeGreaterThan(3)
+        expect(n - (left.get(s.slug) ?? -99), `day ${n}: ${s.slug} was passed over`).toBeGreaterThan(7)
       }
       const all = [...p.suggestions, ...p.choices]
       const did = all[n % all.length]

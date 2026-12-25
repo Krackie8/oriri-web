@@ -8,7 +8,7 @@
  * No Deno or network code here, so vitest drives it with the in-memory store.
  * The Postgres store lives in index.tsx (its SQL is replayed in supabase/tests/push_store.test.sql).
  */
-import { CONSENT_VERSION } from './join.ts'
+import { versionShown } from './join.ts'
 
 export interface SubscriptionRow {
   member_id: string
@@ -53,7 +53,7 @@ export async function startReminders(store: ReminderStore, memberId: string, inp
   if (!endpoint || !p256dh || !auth) return { outcome: 'invalid', message: 'This browser could not turn on reminders.' }
   if (!(await store.isMember(memberId))) return { outcome: 'notJoined' }
   await store.saveSubscription({ member_id: memberId, endpoint, p256dh, auth })
-  await store.addPushConsent(memberId, true, CONSENT_VERSION, now.toISOString())
+  await store.addPushConsent(memberId, true, versionShown(body.consentVersion), now.toISOString())
   return { outcome: 'on' }
 }
 
@@ -63,7 +63,7 @@ export async function stopReminders(store: ReminderStore, memberId: string, inpu
   const endpoint = body.endpoint === undefined || body.endpoint === null ? null : endpointOf(body.endpoint)
   if (body.endpoint !== undefined && body.endpoint !== null && !endpoint) return { outcome: 'invalid', message: 'That is not a reminder on this browser.' }
   const left = await store.removeSubscriptions(memberId, endpoint)
-  if (left === 0) await store.addPushConsent(memberId, false, CONSENT_VERSION, now.toISOString())
+  if (left === 0) await store.addPushConsent(memberId, false, versionShown(body.consentVersion), now.toISOString())
   return { outcome: 'off' }
 }
 
@@ -71,7 +71,7 @@ export async function stopReminders(store: ReminderStore, memberId: string, inpu
 export function createMemoryReminderStore(memberIds: string[]) {
   const members = new Set(memberIds)
   const subscriptions: SubscriptionRow[] = []
-  const consents: { member_id: string; purpose: 'push'; granted: boolean; recorded_at: string }[] = []
+  const consents: { member_id: string; purpose: 'push'; granted: boolean; recorded_at: string; version: string }[] = []
   const store: ReminderStore & { subscriptions: typeof subscriptions; consents: typeof consents } = {
     subscriptions,
     consents,
@@ -90,8 +90,8 @@ export function createMemoryReminderStore(memberIds: string[]) {
       }
       return subscriptions.filter((s) => s.member_id === memberId).length
     },
-    async addPushConsent(memberId, granted, _version, at) {
-      consents.push({ member_id: memberId, purpose: 'push', granted, recorded_at: at })
+    async addPushConsent(memberId, granted, version, at) {
+      consents.push({ member_id: memberId, purpose: 'push', granted, recorded_at: at, version })
     },
   }
   return store

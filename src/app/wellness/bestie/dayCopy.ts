@@ -1,3 +1,4 @@
+import { timeInSentence } from './engine'
 import { joinNames, type Focus } from './focus'
 
 /**
@@ -42,7 +43,8 @@ export const learnsStepOn = (day: number) => (day >= 7 ? 2 : day >= 3 ? 1 : 0)
  * "A planner that learns you": only what Bestie does today (#82). No weekly planning and no
  * bestie matching, which are not built. `focus` is empty for a plan made before she could pick one.
  */
-export function learnsSteps(energy: string, time: string, focus: Focus[]) {
+export function learnsSteps(energy: string, minutes: number, focus: Focus[]) {
+  const time = timeInSentence(minutes)
   const around = `Planned around your ${energy.toLowerCase()} energy`
   return [
     { day: 'Today', text: focus.length ? `${around}, ${time}, with ${joinNames(focus)} as your focus.` : `${around} and ${time}.` },

@@ -141,7 +141,7 @@ Or choose one of these
 11. **Choosing is its own action, not a swap.** The three choices are stored with the plan at Check-in, with their order and places.
     - Choosing carries no taste penalty. A real Swap still does.
     - The time gate counts from the Check-in for all three, so choosing late never makes her wait again.
-    - A top pick she passed over rests for 7 days. Other unchosen options are lowered for 3 days. Otherwise the same card would lead every day.
+    - A top pick she passed over rests for 7 days. Other unchosen options stay away for 7 days. Otherwise the same card would lead every day.
 12. ADR 0004 is unchanged: money never affects what is chosen, and venues stay nearest first with no prices or hours.
 
 Known limit: an activity she was shown rests for 7 days, and only six Meets stand alone, so someone who picks Meet every day sees each about once a week
@@ -295,6 +295,7 @@ This section wins wherever it differs from the text above.
 
 2. **Up to three, not always three.** Another recommendation is shown only when it is fresh: not resting and not lately passed over. Bestie never
    adds a repeat to reach three. Bestie's pick itself may repeat when nothing fresh fits.
+   What she was shown and did not do stays away for 7 days.
 3. **One tick completes the day.** The others stay, can be ticked later, and add their minutes to the ring's grade.
 4. **Every tick is accepted.** A second Meal at the same mealtime, or a second reach-out in a day, is saved but earns no points, and she is not told.
 5. **A tick earns the points for every Me Time activity.** The written thought is optional and is for her Journal. (Replaces that part of DEC-052.)

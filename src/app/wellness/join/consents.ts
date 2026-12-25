@@ -1,10 +1,13 @@
 /**
  * The two boxes a Member ticks when she Joins (DEC-029, approved by Khairul 2026-11-30).
  * The details (where her data is stored, what each box covers) live in the terms and privacy notice.
- * If either line changes, change CONSENT_VERSION in supabase/functions/server/join.ts too.
+ * If any consent wording changes, change CONSENT_VERSION here and in supabase/functions/server/join.ts.
  * Marketing is not asked here: it is asked once, later (MarketingAsk), so "not asked yet" stays trackable.
  */
 import type { ConsentPurpose } from '../functionClient'
+
+/** The version of the wording this app shows. It goes with every Consent she gives or refuses. */
+export const CONSENT_VERSION = '2026-12-25'
 
 export interface JoinBox {
   key: 'terms' | 'bestie'

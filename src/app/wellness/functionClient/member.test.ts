@@ -1,3 +1,4 @@
+import { CONSENT_VERSION } from '../join/consents'
 import { describe, expect, it } from 'vitest'
 import { createFunctionClient, type FunctionClientEnv } from './client'
 import { createFakeTransport, type FakeHandler } from './fakeTransport'
@@ -32,7 +33,7 @@ describe('member.join', () => {
   it('sends her answers to the edge function with her own token, never to the database', async () => {
     const { fc, fake } = client({ 'POST /bestie/join': reply(200, { success: true, outcome: 'joined', member }) })
     await fc.member.join(input)
-    expect(fake.calls).toEqual([{ method: 'POST', path: '/bestie/join', body: input, form: undefined, token: 'user-token' }])
+    expect(fake.calls).toEqual([{ method: 'POST', path: '/bestie/join', body: { ...input, consentVersion: CONSENT_VERSION }, form: undefined, token: 'user-token' }])
   })
 
   it('joined: returns her Member', async () => {
@@ -96,7 +97,7 @@ describe('member consent choices (DEC-029)', () => {
     const saved = { bestie: true, marketing: true }
     const { fc, fake } = client({ 'POST /bestie/consents': reply(200, { success: true, choices: saved }) })
     expect(await fc.member.setChoice('marketing', true)).toEqual({ ok: true, data: { outcome: 'choices', choices: saved } })
-    expect(fake.calls).toEqual([{ method: 'POST', path: '/bestie/consents', body: { choice: 'marketing', granted: true }, form: undefined, token: 'user-token' }])
+    expect(fake.calls).toEqual([{ method: 'POST', path: '/bestie/consents', body: { choice: 'marketing', granted: true, consentVersion: CONSENT_VERSION }, form: undefined, token: 'user-token' }])
   })
 
   it('a refused change is an error, not a saved choice', async () => {
@@ -118,7 +119,7 @@ describe('member reminders', () => {
   it('remindersOn sends the subscription with her token', async () => {
     const { fc, fake } = client({ 'POST /bestie/reminders': reply(200, { success: true, reminders: 'on' }) })
     expect(await fc.member.remindersOn(sub)).toEqual({ ok: true, data: { outcome: 'on' } })
-    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/reminders', body: { subscription: sub }, token: 'user-token' })
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/reminders', body: { subscription: sub, consentVersion: CONSENT_VERSION }, token: 'user-token' })
   })
   it('remindersOn for a non-Member says so', async () => {
     const { fc } = client({ 'POST /bestie/reminders': reply(404, { success: false, error: 'Join Oriri first.' }) })
@@ -128,7 +129,7 @@ describe('member reminders', () => {
     const { fc, fake } = client({ 'POST /bestie/reminders/off': reply(200, { success: true, reminders: 'off' }) })
     expect(await fc.member.remindersOff(sub.endpoint)).toEqual({ ok: true, data: { outcome: 'off' } })
     await fc.member.remindersOff()
-    expect(fake.calls.map((c) => c.body)).toEqual([{ endpoint: sub.endpoint }, {}])
+    expect(fake.calls.map((c) => c.body)).toEqual([{ endpoint: sub.endpoint, consentVersion: CONSENT_VERSION }, { consentVersion: CONSENT_VERSION }])
   })
 })
 
@@ -138,7 +139,7 @@ describe('member invite', () => {
   it('join sends ref in the body', async () => {
     const { fc, fake } = client({ 'POST /bestie/join': reply(200, { success: true, outcome: 'joined', member }) })
     await fc.member.join({ ...input, ref: 'abcdefgh23' })
-    expect(fake.calls[0].body).toEqual({ ...input, ref: 'abcdefgh23' })
+    expect(fake.calls[0].body).toEqual({ ...input, ref: 'abcdefgh23', consentVersion: CONSENT_VERSION })
   })
 
   it('invite() GETs /bestie/invite', async () => {

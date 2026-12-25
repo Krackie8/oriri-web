@@ -5,7 +5,7 @@
  */
 import { PLAN_PILLAR, money, presentOption, type Plan, type PlanInputs, type PlanItem } from './engine';
 import { FIRST_BREATH_ID } from './firstBreath';
-import { PILLAR_NAME } from './focus';
+import { PILLAR_NAME, joinNames } from './focus';
 import { isBreath } from './dayParts';
 import type { CheckInInput, ServerDayPlan, ServerSuggestion } from '../functionClient';
 
@@ -17,6 +17,19 @@ export function toServerCheckIn(i: PlanInputs): CheckInInput {
     focus: i.focus,
     ...(i.area ? { area: i.area } : {}),
   };
+}
+
+/**
+ * The server's note, unless it says which Pillars fill her time and the cards no longer do: she has skipped one, say.
+ * The server's note never changes with a skip.
+ */
+function noteFor(p: ServerDayPlan): string | null {
+  const { focus } = p.checkIn;
+  const note = p.note ?? null;
+  if (!focus || !note?.endsWith('Save the rest for a longer day.')) return note;
+  const cards = p.suggestions.filter((s) => s.slug !== FIRST_BREATH_ID);
+  const covered = focus.filter((f) => cards.some((s) => s.pillar === f || s.pillars.includes(f)));
+  return note.startsWith(`${joinNames(covered)} fill`) ? note : null;
 }
 
 export function fromServerPlan(p: ServerDayPlan): Plan {
@@ -52,5 +65,5 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
   // One Pillar: Bestie's pick, the other recommendations in rank order, then her minute with Bestie.
   const items = focus?.length === 1 ? [...own.filter((i) => !isBreath(i)), ...(p.choices ?? []).map(toItem), ...own.filter(isBreath)] : own;
   const total = items.reduce((t, x) => t + x.cost, 0);
-  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0), note: p.note ?? null };
+  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0), note: noteFor(p) };
 }

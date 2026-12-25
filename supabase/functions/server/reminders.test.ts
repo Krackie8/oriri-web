@@ -9,7 +9,7 @@ describe('startReminders', () => {
     const store = createMemoryReminderStore(['m1'])
     expect(await startReminders(store, 'm1', { subscription: SUB }, NOW)).toEqual({ outcome: 'on' })
     expect(store.subscriptions).toEqual([{ member_id: 'm1', endpoint: SUB.endpoint, p256dh: 'BPkey', auth: 'authkey' }])
-    expect(store.consents).toEqual([{ member_id: 'm1', purpose: 'push', granted: true, recorded_at: NOW.toISOString() }])
+    expect(store.consents).toEqual([{ member_id: 'm1', purpose: 'push', granted: true, recorded_at: NOW.toISOString(), version: '2026-11-30' }])
   })
   it('saving the same browser twice keeps one row', async () => {
     const store = createMemoryReminderStore(['m1'])
@@ -22,6 +22,14 @@ describe('startReminders', () => {
     await startReminders(store, 'm1', { subscription: SUB }, NOW)
     await startReminders(store, 'm2', { subscription: SUB }, NOW)
     expect(store.subscriptions.map((s) => s.member_id)).toEqual(['m2'])
+  })
+  it('records the words she was shown, on and off', async () => {
+    const store = createMemoryReminderStore(['m1'])
+    await startReminders(store, 'm1', { subscription: SUB, consentVersion: '2026-12-25' }, NOW)
+    await stopReminders(store, 'm1', { consentVersion: '2026-12-25' }, NOW)
+    await startReminders(store, 'm1', { subscription: SUB, consentVersion: 'made up' }, NOW)
+    await stopReminders(store, 'm1', {}, NOW)
+    expect(store.consents.map((c) => [c.granted, c.version])).toEqual([[true, '2026-12-25'], [false, '2026-12-25'], [true, '2026-11-30'], [false, '2026-11-30']])
   })
   it('refuses a non-Member', async () => {
     const store = createMemoryReminderStore([])
@@ -47,7 +55,7 @@ describe('stopReminders', () => {
     await startReminders(store, 'm1', { subscription: SUB }, NOW)
     expect(await stopReminders(store, 'm1', { endpoint: SUB.endpoint }, NOW)).toEqual({ outcome: 'off' })
     expect(store.subscriptions).toEqual([])
-    expect(store.consents.at(-1)).toEqual({ member_id: 'm1', purpose: 'push', granted: false, recorded_at: NOW.toISOString() })
+    expect(store.consents.at(-1)).toEqual({ member_id: 'm1', purpose: 'push', granted: false, recorded_at: NOW.toISOString(), version: '2026-11-30' })
   })
   it('keeps push = true while another of her browsers still has reminders on', async () => {
     const store = createMemoryReminderStore(['m1'])

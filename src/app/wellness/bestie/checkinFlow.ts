@@ -1,5 +1,5 @@
 /** The four-step Check-in: pure rules for each step (what it needs, what the footer says, where Back goes). */
-import { describeTime, type Energy, type PlanInputs } from './engine';
+import { describeTime, timeInSentence, type Energy, type PlanInputs } from './engine';
 import { joinNames, namesOf, type Focus } from './focus';
 import { money } from './config';
 
@@ -59,8 +59,9 @@ export function statusLine(step: CheckinStep, v: Draft): string {
   return parts.join(' · ');
 }
 
-/** The note under the time tiles, once she has picked one. */
-export const timeNote = (minutes: number, focus: Focus[]): string => `Bestie will find ${joinNames(focus)} ideas that fit ${describeTime(minutes)}.`;
+/** The note under the time tiles, once she has picked one. Under 10 minutes there is none: Move needs 10. */
+export const timeNote = (minutes: number, focus: Focus[]): string | null =>
+  minutes < 10 ? null : `Bestie will find ${joinNames(focus)} ideas that fit ${timeInSentence(minutes)}.`;
 
 /** Back on the first step leaves (null on a tab root, where there is no Back) the Check-in (to her day when she is checking in again); later steps go back one. */
 export function backTarget(step: CheckinStep, again: boolean, tabRoot = false): 'prev' | '/' | '/plan/day' | null {

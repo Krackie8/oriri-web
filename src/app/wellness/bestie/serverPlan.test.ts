@@ -107,6 +107,25 @@ describe('fromServerPlan, a plan for the Pillars she picked', () => {
     expect(fromServerPlan(focused(['move'], { suggestions: [], note: 'Move needs at least 10 minutes.' }))).toMatchObject({ items: [], note: 'Move needs at least 10 minutes.' })
   })
 
+  it('drops the note about where her time went once a card it names is gone', () => {
+    const pick = { ...brunch, pillar: 'meal' as Pillar }
+    const breath = { ...podcast, id: 'fb', slug: 'firstbreath', pillars: ['mindset'] as Pillar[], pillar: 'mindset' as Pillar, choiceRank: null }
+    const walk = { ...pick, id: 'w', pillars: ['move'] as Pillar[], pillar: 'move' as Pillar, choiceRank: null }
+    const toast = { ...pick, id: 't', choiceRank: null }
+    const both = { ...pick, id: 'd', pillars: ['meal', 'meet_up'] as Pillar[], choiceRank: null }
+    const note = (suggestions: typeof plan.suggestions, text: string) => fromServerPlan(focused(['move', 'meal', 'meet_up'], { suggestions, note: text })).note
+    const two = 'Move and Meal fill your 15 minutes. Save the rest for a longer day.'
+    expect(note([walk, toast], two)).toBe(two)
+    expect(note([toast], two)).toBeNull() // she skipped the walk
+    expect(note([walk], two)).toBeNull()
+    expect(note([], two)).toBeNull()
+    const shared = 'Meal and Meet fill your 15 minutes. Save the rest for a longer day.'
+    expect(note([both], shared)).toBe(shared) // one card, two Pillars
+    // Her minute with Bestie is not a Me Time she asked for.
+    expect(note([walk, breath], 'Move fills your 15 minutes. Save the rest for a longer day.')).toBe('Move fills your 15 minutes. Save the rest for a longer day.')
+    expect(note([], "Bestie couldn't find Move or Meal ideas that fit. Try adding time, or pick something else.")).toContain("couldn't find")
+  })
+
   it("asks for a thought when the server says so, and only an old server's plan goes by the Pillar", () => {
     const asks = (needsReflection?: boolean) =>
       fromServerPlan(focused(['mindset'], { suggestions: [{ ...podcast, pillar: 'mindset', ...(needsReflection === undefined ? {} : { needsReflection }) }] })).items[0].proof?.needsReflection

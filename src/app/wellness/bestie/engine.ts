@@ -465,4 +465,6 @@ export function swapItem(i: PlanInputs, plan: Plan, id: string, skipped: string[
 
 export const describeTime = (m: number) =>
   TIME_CHIPS.find((c) => c.minutes === m)?.label ?? (m >= 60 ? `${Math.floor(m / 60)} hr${m >= 120 ? 's' : ''}${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
+/** Her time inside a sentence, where the tile's "Half day" would not read. */
+export const timeInSentence = (m: number) => (m === 240 ? 'half a day' : describeTime(m));
 export { money };

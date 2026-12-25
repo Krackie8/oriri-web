@@ -624,12 +624,12 @@ export function notForHer(rows: HistoryRow[]): Set<string> {
 const REST_DONE_DAYS = 7
 const REST_SHOWN_DAYS = 7
 
-const PASSED_OVER_DAYS = 3
+const PASSED_OVER_DAYS = 7
 
 /**
  * The items resting today, with the last day she saw each. What she completed and what she was only shown
  * both rest for 7 days, today included: checking in again brings something else while something else fits.
- * What she did not pick never rests: `passedOverSince` keeps the other recommendations for one Pillar away for a while.
+ * What she did not pick never rests: `passedOverSince` keeps the other recommendations for one Pillar away for a week, like Bestie's pick.
  * This is not learning, so it needs no personalisation Consent.
  */
 export function restOf(rows: HistoryRow[], today: string): Map<string, string> {

@@ -268,7 +268,7 @@ export default function InputScreen({ withTabs = false }: { withTabs?: boolean }
                   </span>
                 </label>
               </div>
-              {v.minutes > 0 && (
+              {timeNote(v.minutes, v.focus) && (
                 <p className="wb-arrive mt-4 rounded-[18px] border border-wb-sand bg-wb-shell px-4 py-3 text-[14px] leading-snug text-wb-soft">
                   {timeNote(v.minutes, v.focus)}
                 </p>

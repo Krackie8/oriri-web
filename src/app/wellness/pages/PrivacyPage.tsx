@@ -60,7 +60,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           with who sent it. If you suggest a place, we use it only to add places to Oriri.
         </p>
         <p>
-          <strong className="font-medium text-wb-ink">Your checklist progress</strong> is saved only in your own browser, not on our servers.
+          <strong className="font-medium text-wb-ink">If you have not joined</strong>, your checklist progress is saved only in your own browser. When you
+          join, we keep what you tick, how it felt, and any thoughts and photos you add.
         </p>
         <p>
           <strong className="font-medium text-wb-ink">If you accept analytics cookies:</strong> Google Analytics 4 and Microsoft Clarity record

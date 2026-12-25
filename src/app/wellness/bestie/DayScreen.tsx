@@ -750,7 +750,7 @@ function LearnsYou({ inputs, isMember, day }: { inputs: { energy: string; focus:
   const intro = learnsIntro(isMember, day);
   if (!intro) return null;
   const on = isMember ? learnsStepOn(day ?? 1) : 0;
-  const steps = learnsSteps(inputs.energy, describeTime(inputs.minutes), inputs.focus);
+  const steps = learnsSteps(inputs.energy, inputs.minutes, inputs.focus);
   return (
     <section className="mt-4 rounded-[18px] bg-wb-sage-mist px-[18px] py-4 text-wb-mist-ink" aria-labelledby="learns-title">
       <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-[#5C6B52]">

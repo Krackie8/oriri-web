@@ -32,7 +32,7 @@ _Avoid_: "user" in product copy, "lead" once she has an account.
 
 **Check-in**: what a Member tells Bestie before it suggests: her energy (mood), her Focus, the time she has and her budget.
 
-**Focus**: the 1 to 4 Pillars she picks at Check-in. Bestie plans only those. One Pillar gives up to 3 choices, and she chooses one; two or more give one card for each Pillar that fits. A Check-in made before Focus existed holds a goal instead.
+**Focus**: the 1 to 4 Pillars she picks at Check-in. Bestie plans only those. One Pillar gives Bestie's pick and up to two other recommendations, and she may do any or all of them; two or more give one card for each Pillar that fits. A Check-in made before Focus existed holds a goal instead.
 _Avoid_: "goals" in product copy.
 
 **Pillar**: one of the four areas Bestie suggests in and a Member grows in, always in this order: **Move** (activity: a walk, a stretch, a class), **Meal** (a place to eat or something to eat or drink), **Me Time** (what she does mostly on her own, for herself: a podcast, a book, a journal, a massage, a spa visit; stored as `mindset`), **Meet** (time with anyone who matters to her, in person or on a call; stored as `meet_up`).

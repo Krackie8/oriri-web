@@ -126,6 +126,15 @@ describe('copy', () => {
     expect(timeNote(15, ['mindset'])).toBe('Bestie will find Me Time ideas that fit 15 min.')
     expect(timeNote(15, ['meet_up', 'meal', 'move'])).toBe('Bestie will find Move, Meal and Meet ideas that fit 15 min.')
   })
+  it('reads as a sentence for every time tile and a typed time', () => {
+    const said = [15, 30, 60, 120, 240, 45, 90].map((m) => timeNote(m, ['meal'])!.replace('Bestie will find Meal ideas that fit ', ''))
+    expect(said).toEqual(['15 min.', '30 min.', '1 hr.', '2 hrs.', 'half a day.', '45 min.', '1 hr 30 min.'])
+    expect(TIME_CHIPS[4].label).toBe('Half day') // the tile keeps its name
+  })
+  it('says nothing under 10 minutes, which Move needs', () => {
+    for (const m of [5, 9]) expect(timeNote(m, ['move'])).toBeNull()
+    expect(timeNote(10, ['move'])).toBe('Bestie will find Move ideas that fit 10 min.')
+  })
   it('has a line under each time tile, starting with a 15-minute pick-me-up', () => {
     expect(TIME_SUB).toEqual({ 15: 'A pick-me-up', 30: 'A quick reset', 60: 'A little room', 120: 'A proper window', 240: 'Plenty of time' })
     expect(TIME_CHIPS.map((c) => c.label)).toEqual(['15 min', '30 min', '1 hr', '2 hrs', 'Half day'])

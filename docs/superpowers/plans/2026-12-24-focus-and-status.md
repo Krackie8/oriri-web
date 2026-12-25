@@ -328,9 +328,9 @@ expect(nextTierLine(null)).toBeNull()
 - [ ] **Step 2: Free parks stay fresh.** Confirm that the daily run can refresh a `manual` place at price 0, and that its instructions list `coffeefriend`, `colleaguelunch` and the park activities. The door accepts it, but the run posts no price for a place without a website, so add a rule to `docs/sweep/README.md`: for a free public park, re-read its `priceSource`, and if it still says free, post 0 to 0. Without this they vanish from plans after 60 days (22 February 2027).
 - [ ] **Step 3: Whole-branch review**, then fix what it finds.
 - [ ] **Step 4: Copy** through ux-copy and humanizer. Khairul and Ren see the screens.
-- [ ] **Step 5: Release, asking Khairul before each step:** 1. the schema migration; 2. `make-server` from the branch, then check that a Check-in from the current www still works; 3. `admin`; 4. merge and push `main`, which deploys staging; 5. www; 6. the Catalogue migration, last, so the parks appear only once the OpenStreetMap credit is live and massage needs no thought.
-  Rollback, newest first: the rollback SQL; the previous www build; the previous `admin` and `make-server` (new columns are simply ignored). Going back after someone reached a tier by a new route would show her a lower Status, so fix forward once that has happened.
-- [ ] **Step 6: Check on live, read only:** the first `bestie-11` plan, the first choice made, any empty Pillar, and no errors in the function logs.
+- [ ] **Step 5: Release, asking Khairul before each step:** 1. the schema migration; 2. `make-server` from the branch, then check that a Check-in from the current www still works; 3. `admin`; 4. merge and push `main`, which deploys staging; 5. www; 6. the Catalogue migration, last, so the parks appear only once the OpenStreetMap credit is live.
+  Rollback, newest first: the rollback SQL; the previous www build; the previous `admin` and `make-server` (new columns are simply ignored). After going back to the old server, a thought on a Me Time ticked that day fails; its tick and points stay. Going back after someone reached a tier by a new route would show her a lower Status, so fix forward once that has happened.
+- [ ] **Step 6: Check on live, read only:** the first `bestie-11` plan, the first tick on another recommendation, any empty Pillar, and no errors in the function logs.
 
 ---
 

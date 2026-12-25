@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BESTIE_PURPOSES } from '../../../../supabase/functions/server/join'
-import { BESTIE_COVERS, JOIN_BOXES } from './consents'
+import { BESTIE_PURPOSES, CONSENT_VERSION as SERVER_VERSION } from '../../../../supabase/functions/server/join'
+import { BESTIE_COVERS, CONSENT_VERSION, JOIN_BOXES } from './consents'
 
 describe('the join screen consents (DEC-029)', () => {
   it('are two short boxes: terms, then Make Bestie mine', () => {
@@ -9,6 +9,10 @@ describe('the join screen consents (DEC-029)', () => {
       'I agree to Oriri’s terms and privacy notice.',
       'Make Bestie mine: learn what I love from my Check-ins.',
     ])
+  })
+
+  it('name the version of their wording, the one the server records', () => {
+    expect(CONSENT_VERSION).toBe(SERVER_VERSION)
   })
 
   it('require only terms', () => {
