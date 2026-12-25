@@ -25,7 +25,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <strong className="font-medium text-wb-ink">When you become a Member</strong>, you confirm you are 18 or older, pick your home area, and can
           add your Instagram handle. You agree to our terms and this notice. We record each choice you make, with the date. We keep your Check-ins
           (energy, time, budget, area and the Pillars you pick) and the plans Bestie makes from them, because that is the service itself. We keep
-          the area, never where exactly you are.
+          the area, never where exactly you are. If you tell Bestie where you went, we keep that too.
         </p>
         <p>
           <strong className="font-medium text-wb-ink">If you tick “Make Bestie mine”</strong>, you let Bestie:

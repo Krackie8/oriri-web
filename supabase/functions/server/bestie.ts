@@ -39,7 +39,7 @@ import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type
 import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { cheapestFitting, localise, mapsUrl, shortlistFor, venuesNear, type Localised, type PlaceOffer, type ShortlistEntry } from './placesNearby.ts'
 import { centreOf, distanceKm } from './areas.ts'
-import { allowedFor, askedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
+import { FITS_TIME, allowedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof.ts'
@@ -1003,13 +1003,13 @@ const lineOf = (lines: string[], i: CatalogueItem, date: string) =>
 
 export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false, noneNearby = false): string {
   const parts: string[] = []
-  if (noneNearby && !i.needsPlace && !i.outdoor) parts.push('Nothing nearby fits your time and budget, so here is one for home.')
+  if (noneNearby && !i.needsPlace && !i.outdoor) parts.push("Nothing nearby fits your time and budget, so here's something for home.")
   if (fresh) parts.push('New for you.')
   if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.`)
   else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : lineOf(LIGHT_LINES, i, date))
   else if (input.focus) {
     if (input.energy === 'low') parts.push(lineOf(LOW_LINES, i, date))
-    parts.push(askedFor(i, input.focus, input.minutes))
+    parts.push(FITS_TIME)
   }
   else if (i.pillars.length > 1) parts.push(`Counts for ${i.pillars.map((p) => PILLAR_NAME[p]).join(' + ')}, and it saves time.`)
   else if (input.energy === 'low') {

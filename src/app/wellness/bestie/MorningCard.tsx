@@ -82,7 +82,7 @@ export function WrapUpHeader({ summary, streak }: { summary: string; streak: Str
         {summary}
       </p>
       <p className="mt-2 text-[15px] leading-snug text-wb-soft">
-        Tick off what you did, one at a time. A Me Time pick may ask for one line about it.
+        Tick off what you did, one at a time.
       </p>
       {streak && (
         <p className="mt-2 flex gap-2 text-[15px] text-wb-soft">

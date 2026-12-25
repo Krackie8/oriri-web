@@ -14,7 +14,7 @@ export interface JoinBox {
 
 export const JOIN_BOXES: JoinBox[] = [
   { key: 'terms', required: true, label: 'I agree to Oriri’s terms and privacy notice.' },
-  { key: 'bestie', required: false, label: 'Make Bestie mine: keep my Check-ins and learn what I love.' },
+  { key: 'bestie', required: false, label: 'Make Bestie mine: learn what I love from my Check-ins.' },
 ]
 
 /** What "Make Bestie mine" records, on together or off together (BESTIE_PURPOSES in join.ts; a test holds them equal). */

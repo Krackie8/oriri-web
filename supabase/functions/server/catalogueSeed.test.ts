@@ -133,6 +133,13 @@ describe('focus, Me Time and Meet (bestie-11 Catalogue)', () => {
     expect(sql()).toContain(`set pillars = '{meet_up}'::bestie.pillar[], updated_at = now() where slug = 'listentogether';`)
   })
 
+  it("the Catalogue migration rewrites Ren's Meet line, and the rollback restores it", () => {
+    const [was, now] = ['join a Meet up', 'plan a coffee together'].map((x) => `$l$Connection counts. Message a friend, or ${x}. ✨$l$`)
+    expect(sql()).toContain(`set body = ${now}\n    where body = ${was};`)
+    const undo = readFileSync('docs/rollback/2026-12-24-focus-catalogue.sql', 'utf8').replace(/\r\n/g, '\n')
+    expect(undo).toContain(`set body = ${was}\n  where body = ${now};`)
+  })
+
   it('every two-Pillar item counts for Meet', () => {
     expect(CATALOGUE_SEED.filter((i) => i.pillars.length === 2 && !i.pillars.includes('meet_up')).map((i) => i.slug)).toEqual([])
   })
@@ -163,7 +170,8 @@ const PLACES_FINGERPRINTS: Record<string, string> = {
 const FOCUS_FINGERPRINTS: Record<string, string> = {
   // Not released yet, so the hash is replaced: the grid now also has a Member with resting and passed-over items, and one
   // Pillar's pick is the best fresh item. For a fresh Member nothing changed.
-  'bestie-11': '025de59d9eca063c',
+  // Moved again on 2026-12-25 by the owner's new wording: the why lines and notes are part of the hash. Picks unchanged.
+  'bestie-11': 'd11270747d56b4cd',
 }
 
 /**

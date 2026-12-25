@@ -15,6 +15,9 @@ update bestie.places set status = 'rejected', updated_at = now()
 update bestie.catalogue_items set pillars = '{move}'::bestie.pillar[], updated_at = now() where slug in ('massage', 'sauna', 'soundbath', 'spaday');
 update bestie.catalogue_items set pillars = '{mindset,meet_up}'::bestie.pillar[], updated_at = now() where slug = 'listentogether';
 
+update bestie.daily_lines set body = $l$Connection counts. Message a friend, or join a Meet up. ✨$l$
+  where body = $l$Connection counts. Message a friend, or plan a coffee together. ✨$l$;
+
 update bestie.daily_lines set goal = 'recharge' where body in (
   $l$What would refill your cup today? Make space for it.$l$,
   $l$Recharging is productive. Protect a quiet hour today.$l$);

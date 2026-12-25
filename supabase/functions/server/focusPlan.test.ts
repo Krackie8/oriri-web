@@ -407,14 +407,15 @@ describe('focusNote', () => {
     expect(note(['move'], [], 5)).toBe('Move needs at least 10 minutes. Add a little time, or pick something else.')
   })
   it('one Pillar, otherwise empty', () => {
-    expect(note(['meet_up'], [], 30)).toBe('Nothing new for Meet fits right now. Add a little time, or pick something else.')
-    expect(focusNote([], ['meet_up'], [], 'steady', 30)).toBe('Nothing new for Meet fits right now. Add a little time, or pick something else.')
+    expect(note(['meet_up'], [], 30)).toBe("Bestie couldn't find a Meet idea that fits. Try adding time, or pick something else.")
+    expect(focusNote([], ['meet_up'], [], 'steady', 30)).toBe("Bestie couldn't find a Meet idea that fits. Try adding time, or pick something else.")
   })
   it('several picked, none covered', () => {
-    expect(note(['move', 'meal'], [], 60)).toBe('Nothing new for Move and Meal fits right now. Add a little time, or pick something else.')
-    expect(note(['mindset', 'meal', 'move'], [], 60)).toBe('Nothing new for Move, Meal and Me Time fits right now. Add a little time, or pick something else.')
+    expect(note(['move', 'meal'], [], 60)).toBe("Bestie couldn't find Move or Meal ideas that fit. Try adding time, or pick something else.")
+    expect(note(['mindset', 'meal', 'move'], [], 60)).toBe("Bestie couldn't find Move, Meal or Me Time ideas that fit. Try adding time, or pick something else.")
   })
   it('some of several missing', () => {
-    expect(note(['mindset', 'move', 'meal'], ['mindset', 'move'], 15)).toBe('Your 15 minutes went to Move and Me Time. The rest can wait for a longer day.')
+    expect(note(['mindset', 'move', 'meal'], ['mindset', 'move'], 15)).toBe('Move and Me Time fill your 15 minutes. Save the rest for a longer day.')
+    expect(note(['mindset', 'move'], ['mindset'], 15)).toBe('Me Time fills your 15 minutes. Save the rest for a longer day.')
   })
 })

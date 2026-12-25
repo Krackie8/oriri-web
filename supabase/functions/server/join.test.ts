@@ -18,6 +18,12 @@ const legacy = {
   consents: { terms: true, location: false, wellness_signals: true, personalisation: false, push: false, marketing: true },
 }
 
+describe('the wording she agrees to', () => {
+  it('is the Join tick of 2026-12-25', () => {
+    expect(CONSENT_VERSION).toBe('2026-12-25')
+  })
+})
+
 describe('join', () => {
   it('creates a Member in Dubai with her home area and 18+ time; box 2 records its four purposes, and marketing is not asked', async () => {
     const store = createMemoryJoinStore()

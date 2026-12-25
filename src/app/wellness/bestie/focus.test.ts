@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogueItem } from '../../../../supabase/functions/server/bestie'
-import { askedFor as serverAskedFor, focusNote, timeWords as serverTimeWords } from '../../../../supabase/functions/server/focusPlan'
-import { FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, askedFor, emptyLine, fitNote, focusOf, ideasHeading, ideasLine, joinNames, namesOf, timeWords, type Focus } from './focus'
+import { FITS_TIME as SERVER_FITS_TIME, focusNote } from '../../../../supabase/functions/server/focusPlan'
+import { FITS_TIME, FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, emptyLine, fitNote, focusOf, ideasHeading, ideasLine, joinNames, namesOf, type Focus } from './focus'
 
 describe('focusOf: what she wants to focus on, from today\'s answers or older ones', () => {
   it('keeps her picks in the order she tapped them, whatever goals sit beside them', () => {
@@ -46,8 +46,9 @@ describe('what an empty day says', () => {
   })
   it('never says where her time went once every card is gone', () => {
     const partial = focusNote([], ['move', 'meal', 'meet_up'], ['move', 'meet_up'], 'steady', 15)
-    expect(partial).toContain('went to Move and Meet')
+    expect(partial).toBe('Move and Meet fill your 15 minutes. Save the rest for a longer day.')
     expect(emptyLine(partial)).toBe(NONE_LEFT)
+    expect(emptyLine(focusNote([], ['move', 'mindset'], ['mindset'], 'steady', 15))).toBe(NONE_LEFT)
     expect(emptyLine(null)).toBe(NONE_LEFT)
   })
 })
@@ -64,8 +65,7 @@ describe("a visitor's plan says what a Member's does", () => {
         }
   })
   it('about why a card is there', () => {
-    for (let minutes = 5; minutes <= 720; minutes += 5) expect(timeWords(minutes)).toBe(serverTimeWords(minutes))
-    for (const f of FOCUSES) expect(askedFor(f, 60)).toBe(serverAskedFor(item(f, 10), [f], 60))
+    expect([FITS_TIME, SERVER_FITS_TIME]).toEqual(['Fits the time you have.', 'Fits the time you have.'])
   })
 })
 
@@ -78,9 +78,9 @@ describe('a day for one Pillar', () => {
     expect(ideasLine('meal', 2, 2, false)).toBe('Do one or both. Each fits your time on its own.')
   })
   it('after it, says the Pillar is done and what is left, until nothing is', () => {
-    expect(ideasLine('meal', 3, 2, true)).toBe("That's your Meal done. The others are here if you want more.")
-    expect(ideasLine('mindset', 3, 1, true)).toBe("That's your Me Time done. The other is here if you want more.")
-    expect(ideasLine('meal', 2, 1, true)).toBe("That's your Meal done. The other is here if you want more.")
+    expect(ideasLine('meal', 3, 2, true)).toBe('Meal done for today. The others are here if you want more.')
+    expect(ideasLine('mindset', 3, 1, true)).toBe('Me Time done for today. The other is here if you want more.')
+    expect(ideasLine('meal', 2, 1, true)).toBe('Meal done for today. The other is here if you want more.')
     expect(ideasLine('meal', 3, 0, true)).toBe('')
   })
 })

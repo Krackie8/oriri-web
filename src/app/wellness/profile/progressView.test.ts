@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartPoints, levelBarPct, levelUpLine, profileScreen, shareMethod, shareText, toNextLine, withArticle, CHART_AXES, shareLink, nextTierLine } from './progressView'
+import { chartPoints, levelBarPct, levelUpLine, profileScreen, shareMethod, shareText, withArticle, CHART_AXES, shareLink, nextTierLine } from './progressView'
 
 const L = (move: number, meal: number, mindset: number, meet_up: number) => ({ move, meal, mindset, meet_up })
 
@@ -23,14 +23,6 @@ describe('levelUpLine', () => {
   it('names the Pillar and the Level', () => {
     expect(levelUpLine([{ pillar: 'move', level: 3 }])).toBe('Move is now Level 3.')
     expect(levelUpLine([{ pillar: 'meal', level: 2 }, { pillar: 'meet_up', level: 2 }])).toBe('Meal is now Level 2, and Meet Level 2.')
-  })
-})
-
-describe('toNextLine', () => {
-  it('counts the points to the next Level, or says it is the top', () => {
-    expect(toNextLine(40, 80, 2)).toBe('40 points to Level 3')
-    expect(toNextLine(79, 80, 2)).toBe('1 point to Level 3')
-    expect(toNextLine(2000, null, 10)).toBe('Top Level')
   })
 })
 
@@ -97,14 +89,14 @@ describe('levelBarPct: the thin meter under each Level', () => {
 
 describe('nextTierLine: what brings her next Status', () => {
   it('names one Pillar, its Level and how many Levels are left', () => {
-    expect(nextTierLine({ tier: 'radiant', pillars: ['meal'], level: 8, levelsToGo: 2 })).toBe('Next: Radiant. Reach Level 8 in Meal, 2 Levels to go.')
+    expect(nextTierLine({ tier: 'radiant', pillars: ['meal'], level: 8, levelsToGo: 2 })).toBe('Reach Level 8 in Meal to become Radiant. 2 Levels to go.')
   })
   it('names both Pillars of a pair, and says 1 Level', () => {
-    expect(nextTierLine({ tier: 'radiant', pillars: ['move', 'meal'], level: 6, levelsToGo: 1 })).toBe('Next: Radiant. Reach Level 6 in Move and Meal, 1 Level to go.')
+    expect(nextTierLine({ tier: 'radiant', pillars: ['move', 'meal'], level: 6, levelsToGo: 1 })).toBe('Reach Level 6 in Move and Meal to become Radiant. 1 Level to go.')
   })
   it('counts Levels in any Pillar on the all-round route', () => {
-    expect(nextTierLine({ tier: 'glowing', pillars: [], level: null, levelsToGo: 3 })).toBe('Next: Glowing. 3 more Levels in any Pillar.')
-    expect(nextTierLine({ tier: 'iconic', pillars: [], level: null, levelsToGo: 1 })).toBe('Next: Iconic. 1 more Level in any Pillar.')
+    expect(nextTierLine({ tier: 'glowing', pillars: [], level: null, levelsToGo: 3 })).toBe('3 more Levels in any Pillar to become Glowing.')
+    expect(nextTierLine({ tier: 'iconic', pillars: [], level: null, levelsToGo: 1 })).toBe('1 more Level in any Pillar to become Iconic.')
   })
   it('says nothing when there is no next tier', () => {
     expect(nextTierLine(null)).toBeNull()

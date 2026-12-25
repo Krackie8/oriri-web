@@ -36,21 +36,15 @@ const TIER_NAME: Record<NextTier['tier'], string> = { glowing: 'Glowing', radian
 export function nextTierLine(n: NextTier | null): string | null {
   if (!n) return null
   const levels = n.levelsToGo === 1 ? 'Level' : 'Levels'
-  const head = `Next: ${TIER_NAME[n.tier]}.`
-  if (n.level === null) return `${head} ${n.levelsToGo} more ${levels} in any Pillar.`
-  return `${head} Reach Level ${n.level} in ${joinNames(n.pillars)}, ${n.levelsToGo} ${levels} to go.`
+  const tier = TIER_NAME[n.tier]
+  if (n.level === null) return `${n.levelsToGo} more ${levels} in any Pillar to become ${tier}.`
+  return `Reach Level ${n.level} in ${joinNames(n.pillars)} to become ${tier}. ${n.levelsToGo} ${levels} to go.`
 }
 
 /** How far along the thin meter under a Level runs: the share of the way to the next Level, 0 to 100. */
 export function levelBarPct(points: number, nextAt: number | null): number {
   if (nextAt === null || nextAt <= 0) return 100
   return Math.min(100, Math.max(0, Math.round((100 * points) / nextAt)))
-}
-
-export function toNextLine(points: number, nextAt: number | null, level: number): string {
-  if (nextAt === null) return 'Top Level'
-  const left = Math.max(1, nextAt - points)
-  return `${left} point${left === 1 ? '' : 's'} to Level ${level + 1}`
 }
 
 /** Share the image through the phone's share sheet when it takes files; otherwise save it. */

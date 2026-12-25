@@ -4,7 +4,7 @@
  * Every item carries real links so they can follow through: book, cook, watch, listen.
  */
 import { links, money } from './config';
-import { NONE_NEARBY, PILLAR_NAME, askedFor, fitNote, type Focus } from './focus';
+import { FITS_TIME, NONE_NEARBY, PILLAR_NAME, fitNote, type Focus } from './focus';
 
 export type Energy = 'Low' | 'Steady' | 'High';
 export const ENERGIES: Energy[] = ['Low', 'Steady', 'High'];
@@ -244,11 +244,10 @@ function reasonFor(o: Option, i: PlanInputs, f: Focus): string {
     gentle: i.energy === 'Low' ? 'You said low energy, so no HIIT today. Gentle still counts.' : `You said ${i.energy.toLowerCase()} energy, so this keeps you moving without draining you.`,
     recovery: i.energy === 'Low' ? 'You said low energy, so your body gets to recover.' : 'Time to switch off and be looked after.',
     treat: 'Your day has room for something just for you.',
-    meal: i.minutes >= 120 ? 'You have time to sit down and enjoy it.' : undefined,
     snack: 'A little pick-me-up.',
     mindset: i.energy === 'Low' ? 'Easy on a tired brain.' : 'Something for your mind.',
   };
-  return [atHome && noneNearby(f, i) ? NONE_NEARBY : undefined, lines[o.kind], askedFor(f, i.minutes)].filter(Boolean).join(' ');
+  return [atHome && noneNearby(f, i) ? NONE_NEARBY : undefined, lines[o.kind], FITS_TIME].filter(Boolean).join(' ');
 }
 
 /**

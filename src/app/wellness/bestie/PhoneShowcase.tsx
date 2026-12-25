@@ -114,9 +114,9 @@ function Phone() {
 
 const CALLOUTS = [
   'Check in with your energy, time and budget. Bestie plans the rest.',
-  'Move, Meal, Me Time or Meet: pick one or more, each linked to book, cook or listen.',
+  'Get ideas for Move, Meal, Me Time and Meet, with links to book, cook or listen.',
   'Tick things off and watch your week build.',
-  'Meet picks make time for the people who matter.',
+  'Make time for the people who matter.',
 ];
 
 export default function PhoneShowcase() {

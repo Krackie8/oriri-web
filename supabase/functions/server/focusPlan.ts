@@ -205,32 +205,23 @@ export function pickFocus(catalogue: CatalogueItem[], focus: Pillar[], s: FocusS
   }
 }
 
-const listed = (pillars: Pillar[]): string => {
+const listed = (pillars: Pillar[], last = 'and'): string => {
   const names = SHOWN_ORDER.filter((p) => pillars.includes(p)).map((p) => FOCUS_PILLAR_NAME[p])
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}` : names[0]
 }
 
-/** Her time in words: "your 45 minutes", "your hour", "your 1 hour 30 minutes", "your day". */
-export function timeWords(minutes: number): string {
-  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
-  if (minutes >= 240) return 'your day'
-  if (minutes === 60) return 'your hour'
-  const hours = Math.floor(minutes / 60), rest = minutes % 60
-  return `your ${[hours && count(hours, 'hour'), rest && count(rest, 'minute')].filter(Boolean).join(' ')}`
-}
-
-/** The "why" sentence of a focus plan: the Pillars of hers this covers, and her time. */
-export const askedFor = (i: CatalogueItem, focus: Pillar[], minutes: number): string =>
-  `You asked for ${listed(i.pillars.filter((p) => focus.includes(p)))}, and this fits ${timeWords(minutes)}.`
+/** The "why" sentence of a focus plan. */
+export const FITS_TIME = 'Fits the time you have.'
 
 /** What she reads when a Pillar she picked has no card, or null when every one is covered. */
 export function focusNote(catalogue: CatalogueItem[], focus: Pillar[], covered: Pillar[], energy: Energy, minutes: number): string | null {
   const got = focus.filter((p) => covered.includes(p))
   if (got.length === focus.length) return null
-  if (got.length) return `Your ${minutes} minutes went to ${listed(got)}. The rest can wait for a longer day.`
+  if (got.length) return `${listed(got)} ${got.length > 1 ? 'fill' : 'fills'} your ${minutes} minutes. Save the rest for a longer day.`
   if (focus.length === 1) {
     const shortest = Math.min(...catalogue.filter((i) => allowedFor(i, focus) && i.energyFit.includes(energy)).map((i) => i.durationMin))
     if (Number.isFinite(shortest) && shortest > minutes) return `${listed(focus)} needs at least ${shortest} minutes. Add a little time, or pick something else.`
   }
-  return `Nothing new for ${listed(focus)} fits right now. Add a little time, or pick something else.`
+  const found = focus.length > 1 ? `${listed(focus, 'or')} ideas that fit` : `a ${listed(focus)} idea that fits`
+  return `Bestie couldn't find ${found}. Try adding time, or pick something else.`
 }

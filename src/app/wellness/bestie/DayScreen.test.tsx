@@ -105,7 +105,7 @@ describe('her day, one Pillar picked', () => {
 
   const ORDERS = [['s1', 's2', 's3'], ['s1', 's3', 's2'], ['s2', 's1', 's3'], ['s2', 's3', 's1'], ['s3', 's1', 's2'], ['s3', 's2', 's1']]
   it.each(ORDERS)('ticked in the order %s, %s, %s: the cards stay put, the line follows, and the first tick is the day', (...order) => {
-    const lines = ["That's your Meal done. The others are here if you want more.", "That's your Meal done. The other is here if you want more.", null]
+    const lines = ['Meal done for today. The others are here if you want more.', 'Meal done for today. The other is here if you want more.', null]
     const minutes: Record<string, number> = { s1: 30, s2: 15, s3: 20 }
     for (const n of [1, 2, 3]) {
       const done = order.slice(0, n)
@@ -127,7 +127,7 @@ describe('her day, one Pillar picked', () => {
   it('the line is a polite live region that is there before she ticks', () => {
     const live = /<p aria-live="polite"[^>]*>([^<]*)<\/p>/
     expect(show(mealDay([BOWL, JUICE])).match(live)?.[1]).toContain('Do one or both.')
-    expect(show(mealDay([BOWL, JUICE], ['s2'])).match(live)?.[1]).toContain("That's your Meal done.")
+    expect(show(mealDay([BOWL, JUICE], ['s2'])).match(live)?.[1]).toContain('Meal done for today.')
     expect(show(mealDay([BOWL, JUICE], ['s1', 's2'])).match(live)?.[1]).toBe('')
   })
   it('before a tick: no total, since she need not do them all, and nothing is finished', () => {
@@ -142,7 +142,7 @@ describe('her day, one Pillar picked', () => {
     const full = [BOWL, JUICE, MEZZE].map((s) => ({ ...s, places, placeScope: 'nearby' as const, needsReflection: true }))
     const count = (html: string, text: string) => words(html).split(text).length - 1
     const html = show(mealDay(full, ['s1', 's3']))
-    for (const text of ['How did it feel?', 'Add a photo', 'Add a thought', 'Where did you go?']) expect(count(html, text), text).toBe(2)
+    for (const text of ['How did it feel?', 'Add a photo', 'Add a thought (optional)', 'Where did you go?']) expect(count(html, text), text).toBe(2)
     expect(html.match(/Plan more like this"/g)!.length).toBeGreaterThanOrEqual(3)
     // Two thoughts on one screen: each label names its own box.
     const ids = [...html.matchAll(/<textarea id="([^"]+)"/g)].map((m) => m[1])
@@ -175,7 +175,7 @@ describe('her day, one Pillar picked', () => {
   })
   it('a card she ticked was retired since: the server still has her day as done, and so does all of it', () => {
     const html = words(show(mealDay([JUICE, MEZZE], [], { ring: DONE })))
-    expect(html).toContain("That's your Meal done. The others are here if you want more.")
+    expect(html).toContain('Meal done for today. The others are here if you want more.')
     expect(html).toContain('Light day')
     expect(html).toContain('1 of 1 done today.')
     expect(html).toContain('Done for today.')
@@ -220,12 +220,12 @@ describe('her day, two Pillars picked', () => {
     expect(html).toContain('with Move and Meal as your focus.')
   })
   it('once both are skipped, does not say where her time went', () => {
-    const html = show(day(['meal', 'move'], [], [], 'Your 15 minutes went to Move. The rest can wait for a longer day.'))
+    const html = show(day(['meal', 'move'], [], [], 'Move fills your 15 minutes. Save the rest for a longer day.'))
     expect(html).toContain("That's okay.")
-    expect(html).not.toContain('went to')
+    expect(html).not.toContain('Save the rest')
   })
   it('says when one of them did not fit', () => {
-    const note = 'Your 15 minutes went to Move. The rest can wait for a longer day.'
+    const note = 'Move fills your 15 minutes. Save the rest for a longer day.'
     expect(show(day(['meal', 'move'], [WALK], [], note))).toContain(note)
   })
 })
@@ -276,7 +276,7 @@ describe('a visitor', () => {
       answered({ focus: ['meet_up'], minutes: 30 }, { ticked: [ids[title]] })
       const html = show(null)
       expect(cardsOf(html)).toEqual(before.map((t) => [t, t === title]))
-      expect(html).toContain("That's your Meet done. The others are here if you want more.")
+      expect(html).toContain('Meet done for today. The others are here if you want more.')
       expect(words(html)).toContain('day · Join to keep your Full days')
       expect(words(html)).toMatch(/\d+ min in total/)
       expect(words(html)).toContain('1 of 1 done today.')
@@ -294,7 +294,7 @@ describe('a visitor', () => {
   })
   it('says when one of them did not fit', () => {
     answered({ focus: ['meal', 'move'], minutes: 15 })
-    expect(show(null)).toContain('Your 15 minutes went to Meal. The rest can wait for a longer day.')
+    expect(show(null)).toContain('Meal fills your 15 minutes. Save the rest for a longer day.')
   })
   it('nothing fits: says why, and the minute she took with Bestie does not finish her day', () => {
     answered({ focus: ['move'], minutes: 5 })

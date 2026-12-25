@@ -159,7 +159,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (next.items.every(isBreath)) setToTop((n) => n + 1);
     track('plan_item_skip', { item: id });
   };
-  // A Member completes with light Proof (#72): a tick. A Mindset's optional thought earns its points (DEC-052).
+  // A Member completes with light Proof (#72): a tick. Me Time takes an optional thought, for her Journal.
   // Bestie checks the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
   // Moments (#73 and the daily game): the ring closing, a Level, a Status, a badge. Played one at a time, from every server reply.
@@ -234,7 +234,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (item.proof?.done) return undoItem(item);
     return completeItem(item);
   };
-  // Her thought on a ticked Mindset, now or later today: it earns the points (DEC-052).
+  // Her thought on a ticked Me Time, now or later today, for her Journal.
   const reflectItem = async (item: PlanItem, text: string) => {
     const c = item.proof?.done;
     if (!c) return;
@@ -247,7 +247,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (d.outcome === 'planned') {
       showProgress(d.progress, undefined);
       showServerPlan(d.plan);
-      setSwapNote({ id: item.id, text: 'Saved. Points added to Me Time.' });
+      setSwapNote({ id: item.id, text: 'Saved to your Journal.' });
       track('plan_item_thought', { item: item.id });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
@@ -975,8 +975,8 @@ function IconAction({ label, onClick, disabled, pressed, className, children }: 
 }
 
 /**
- * A ticked Mindset's optional thought (DEC-052): the tick alone is done but earns no points; one line on
- * what stayed with her earns them. She can add it later the same day. Once saved, it shows here.
+ * A ticked Me Time's optional thought: one line on what stayed with her, for her Journal. The tick is all the
+ * day needs. She can add it later the same day. Once saved, it shows here.
  */
 function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean; onSave: (text: string) => void }) {
   const [value, setValue] = useState('');
@@ -992,7 +992,7 @@ function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean
   return (
     <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
       <label className="block text-[14px] text-wb-soft" htmlFor={id}>
-        Add a thought <span className="text-wb-taupe">(optional, earns points)</span>
+        Add a thought <span className="text-wb-taupe">(optional)</span>
       </label>
       <textarea
         id={id}

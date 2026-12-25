@@ -74,7 +74,7 @@ export const BESTIE_PURPOSES = ['location', 'wellness_signals', 'personalisation
 export const CHOICE_PURPOSES = ['location', 'wellness_signals', 'personalisation'] as const satisfies readonly ConsentPurpose[]
 
 /** One version for the whole consent set: change it whenever any consent wording changes. */
-export const CONSENT_VERSION = '2026-11-30'
+export const CONSENT_VERSION = '2026-12-25'
 /** The six-box wording, still accepted from a page loaded before the two-box release. */
 export const LEGACY_CONSENT_VERSION = '2026-11-16'
 

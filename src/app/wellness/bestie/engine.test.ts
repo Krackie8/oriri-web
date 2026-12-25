@@ -148,7 +148,7 @@ describe('buildPlan: a Pillar that had to wait', () => {
   it('says where her time went, and the one she tapped first goes first', () => {
     const p = plan({ focus: ['meal', 'move'], minutes: 15 })
     expect(p.items.map((x) => x.pillar)).toEqual(['meal'])
-    expect(p.note).toBe('Your 15 minutes went to Meal. The rest can wait for a longer day.')
+    expect(p.note).toBe('Meal fills your 15 minutes. Save the rest for a longer day.')
   })
 })
 
@@ -245,16 +245,18 @@ describe('why lines and prices (DEC-026)', () => {
   })
   it('says what she asked for and that it fits her time, after a word on her energy', () => {
     const why = (focus: Focus[], over: Partial<PlanInputs> = {}) => plan({ focus, minutes: 60, budget: 0, ...over }).items[0].reason
-    expect(why(['meal'])).toBe('You asked for Meal, and this fits your hour.')
-    expect(why(['meet_up'], { minutes: 15 })).toBe('You asked for Meet, and this fits your 15 minutes.')
-    expect(why(['move'], { energy: 'Low', minutes: 15 })).toBe('You said low energy, so no HIIT today. Gentle still counts. You asked for Move, and this fits your 15 minutes.')
+    expect(why(['meal'])).toBe('Fits the time you have.')
+    expect(why(['meet_up'], { minutes: 15 })).toBe('Fits the time you have.')
+    expect(why(['move'], { energy: 'Low', minutes: 15 })).toBe('You said low energy, so no HIIT today. Gentle still counts. Fits the time you have.')
+    // With two hours she once also read that she had time to sit down, which says the same twice.
+    expect(why(['meal'], { minutes: 120, budget: 0 })).toBe('Fits the time you have.')
   })
   it("says when it is for home because nothing nearby fits, as a Member's does", () => {
     const why = (over: Partial<PlanInputs>) => plan({ focus: ['meal'], minutes: 60, budget: 20, ...over }).items[0].reason
     const home = { slug: 'fridge', pillars: ['meal'], kind: 'meal', costAed: 0, light: false, outdoor: false, needsPlace: false } as unknown as Parameters<typeof serverWhy>[0]
     const input = { energy: 'steady', minutes: 60, budgetAed: 20, goal: null, focus: ['meal'], area: 'JLT' } as Parameters<typeof serverWhy>[1]
     expect(why({})).toBe(serverWhy(home, input, '2026-01-15', false, false, false, true))
-    expect(why({})).toBe('Nothing nearby fits your time and budget, so here is one for home. You asked for Meal, and this fits your hour.')
+    expect(why({})).toBe('Nothing nearby fits your time and budget, so here\'s something for home. Fits the time you have.')
     expect(why({ budget: 0 })).not.toContain('Nothing nearby') // she set no budget
     for (const x of plan({ focus: ['meal'], minutes: 60, budget: 100 }).items) expect(x.reason).not.toContain('Nothing nearby') // something does fit
     const walk = plan({ focus: ['move'], minutes: 60, budget: 20 })

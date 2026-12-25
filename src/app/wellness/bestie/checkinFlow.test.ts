@@ -111,20 +111,23 @@ describe('noAreaMatch: the "No areas match" line', () => {
 
 describe('copy', () => {
   it('has the energy lines', () => {
-    expect(ENERGY_SUB).toEqual({ Low: 'Slow and restorative', Steady: 'Balanced, an easy pace', High: 'Ready to build and push' })
+    expect(ENERGY_SUB).toEqual({ Low: 'Slow and restorative', Steady: 'Somewhere in the middle', High: 'Ready to build and push' })
   })
   it('asks for her focus', () => {
-    expect(STEP_TITLE[1]).toEqual({ title: 'What would you like to focus on today?', sub: 'Pick one for a few choices, or more for one of each.' })
+    expect(STEP_TITLE[1]).toEqual({ title: 'What would you like to focus on today?', sub: 'Pick as many as you like. Bestie plans around them.' })
+  })
+  it('says on step 3, her time, that only what fits is suggested', () => {
+    expect(STEP_TITLE[2].sub).toBe('Bestie only suggests what fits.')
   })
   it('names only the Pillars she picked beside her time', () => {
-    expect(timeNote(60, ['meal', 'move'])).toBe('Bestie fits your Move and Meal picks into 1 hr.')
-    expect(timeNote(120, ['mindset'])).toBe('Bestie finds a Me Time pick that fits 2 hrs.')
-    expect(timeNote(30, ['move'])).toBe('Bestie finds a Move pick that fits 30 min.')
-    expect(timeNote(15, ['mindset'])).toBe('Bestie finds something that fits 15 min.')
-    expect(timeNote(15, ['move', 'meal'])).toBe('Bestie finds something that fits 15 min.')
+    expect(timeNote(60, ['meal', 'move'])).toBe('Bestie will find Move and Meal ideas that fit 1 hr.')
+    expect(timeNote(120, ['mindset'])).toBe('Bestie will find Me Time ideas that fit 2 hrs.')
+    expect(timeNote(30, ['move'])).toBe('Bestie will find Move ideas that fit 30 min.')
+    expect(timeNote(15, ['mindset'])).toBe('Bestie will find Me Time ideas that fit 15 min.')
+    expect(timeNote(15, ['meet_up', 'meal', 'move'])).toBe('Bestie will find Move, Meal and Meet ideas that fit 15 min.')
   })
   it('has a line under each time tile, starting with a 15-minute pick-me-up', () => {
-    expect(TIME_SUB).toEqual({ 15: 'A pick-me-up', 30: 'A quick reset', 60: 'A little room', 120: 'A proper window', 240: 'Room to linger' })
+    expect(TIME_SUB).toEqual({ 15: 'A pick-me-up', 30: 'A quick reset', 60: 'A little room', 120: 'A proper window', 240: 'Plenty of time' })
     expect(TIME_CHIPS.map((c) => c.label)).toEqual(['15 min', '30 min', '1 hr', '2 hrs', 'Half day'])
     for (const c of TIME_CHIPS) expect(TIME_SUB[c.minutes], c.label).toBeTruthy()
   })

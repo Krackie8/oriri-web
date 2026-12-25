@@ -197,7 +197,7 @@ describe('the note', () => {
   it('names what her time went to, and a skip or a retired card never changes it', async () => {
     const store = setup(only('stretch', 'coffeebreak', 'reachout'))
     const p = await plan(store, { focus: ['move', 'meal', 'meet_up'], minutes: 15 })
-    const note = 'Your 15 minutes went to Move and Meet. The rest can wait for a longer day.'
+    const note = 'Move and Meet fill your 15 minutes. Save the rest for a longer day.'
     expect(p.note).toBe(note)
     await skipSuggestion(store, MEMBER, p.suggestions[0].id, NOW)
     expect((await reload(store)).note).toBe(note)
@@ -216,7 +216,7 @@ describe('the note', () => {
   it('the first breath fills no Pillar and never closes the ring alone', async () => {
     const store = setup(only('firstbreath'))
     const p = await plan(store, { focus: ['mindset'] })
-    expect(p.note).toBe('Nothing new for Me Time fits right now. Add a little time, or pick something else.')
+    expect(p.note).toBe("Bestie couldn't find a Me Time idea that fits. Try adding time, or pick something else.")
     await firstBreathStart(store, MEMBER, NOW)
     const r = await firstBreathDone(store, MEMBER, day(0, 2), () => 0.99)
     if (r.outcome !== 'planned') throw new Error(r.outcome)
@@ -254,29 +254,25 @@ describe('the why line', () => {
     return (await plan(store, input)).suggestions[0].why
   }
 
-  it('says what she asked for and that it fits her time', async () => {
+  it('says it fits the time she has, whatever she picked and however long', async () => {
     const glow = only('glowbowl')
-    for (const [minutes, words] of [[45, 'your 45 minutes'], [60, 'your hour'], [90, 'your 1 hour 30 minutes'], [120, 'your 2 hours'], [240, 'your day'], [300, 'your day']] as const)
-      expect(await seen(glow, { focus: ['meal'], minutes, budgetAed: 0 })).toBe(`You asked for Meal, and this fits ${words}.`)
-    expect(await whyOf(glow, { focus: ['meal'], budgetAed: 0 })).toBe('New for you. You asked for Meal, and this fits your hour.')
-  })
-
-  it('names both when an item covers two she picked, only what she picked, and the new names', async () => {
+    for (const minutes of [45, 60, 240])
+      expect(await seen(glow, { focus: ['meal'], minutes, budgetAed: 0 })).toBe('Fits the time you have.')
+    expect(await whyOf(glow, { focus: ['meal'], budgetAed: 0 })).toBe('New for you. Fits the time you have.')
     const [dinner] = only('lovedonesdinner')
-    expect(why(dinner, { energy: 'steady', minutes: 60, budgetAed: 0, goal: null, focus: ['meet_up', 'meal'], area: 'Deira' }, date(0), false)).toBe('You asked for Meal and Meet, and this fits your hour.')
-    expect(await seen([dinner], { focus: ['meet_up'] })).toBe('You asked for Meet, and this fits your hour.')
-    expect(await seen(only('bodyscan'), { focus: ['mindset'] })).toBe('You asked for Me Time, and this fits your hour.')
+    expect(why(dinner, { energy: 'steady', minutes: 60, budgetAed: 0, goal: null, focus: ['meet_up', 'meal'], area: 'Deira' }, date(0), false)).toBe('Fits the time you have.')
+    expect(await seen(only('bodyscan'), { focus: ['mindset'] })).toBe('Fits the time you have.')
   })
 
   it('keeps the low-energy line before it', async () => {
-    expect(await seen(only('bodyscan'), { focus: ['mindset'], energy: 'low' })).toMatch(/^(You said low energy|Nothing too demanding|Easy on a low).*\. You asked for Me Time, and this fits your hour\.$/)
+    expect(await seen(only('bodyscan'), { focus: ['mindset'], energy: 'low' })).toMatch(/^(You said low energy|Nothing too demanding|Easy on a low).*\. Fits the time you have\.$/)
   })
 
   it('with a budget, says when no place nearby fits and this one is for home', async () => {
-    const LINE = 'Nothing nearby fits your time and budget, so here is one for home. '
+    const LINE = 'Nothing nearby fits your time and budget, so here\'s something for home. '
     const items = only('glowbowl', 'bowl')
     const near = [offer('b', 'bowl', 0.004, 90)]
-    expect(await seen(items, { focus: ['meal'], minutes: 30 }, near)).toBe(`${LINE}You asked for Meal, and this fits your 30 minutes.`)
+    expect(await seen(items, { focus: ['meal'], minutes: 30 }, near)).toBe(`${LINE}Fits the time you have.`)
     expect(await seen(items, { focus: ['meal'], minutes: 30, budgetAed: 0 }, near)).not.toContain('nearby')
     expect(await seen(only('glowbowl'), { focus: ['meal'], minutes: 30 }, near)).not.toContain('nearby')
     // Near her, and it fits: resting, not missing.
@@ -284,7 +280,7 @@ describe('the why line', () => {
     await past(store, -1, 'bowl', 'shown')
     const p = await plan(store, { focus: ['meal'], minutes: 90 })
     expect([slugs(p.suggestions), p.suggestions[0].why.includes('nearby')]).toEqual([['glowbowl'], false])
-    expect(p.suggestions[0].why).toContain('You asked for Meal')
+    expect(p.suggestions[0].why).toContain('Fits the time you have.')
     // A walk outside is not one for home.
     expect(await seen(only('walk', 'reformer'), { focus: ['move'], minutes: 30 })).not.toContain('for home')
   })

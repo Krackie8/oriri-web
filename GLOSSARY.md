@@ -52,7 +52,7 @@ _Avoid_: "Mindset" and "Meet up" as Pillar names. An event people attend is stil
 
 **Proof**: what backs up a Completion. How strict it must be depends on what the Completion unlocks: a light check (tick, optional photo, sanity limits) for Levels; strong evidence (venue location, QR code at a meet-up, health data) where a real reward is at stake.
 
-**Reflection**: the one line a Member writes on a Me Time Suggestion done on her own, such as a podcast, a book or a journal. The tick marks it done; the Reflection is what earns the points. A massage or a spa visit counts with a tick.
+**Reflection**: the one line a Member may write on a Me Time Suggestion done on her own, such as a podcast, a book or a journal. It is optional and for her Journal. The tick marks it done and earns the points, as for any Me Time.
 
 **Journal**: a Member's private record of her Completions, photos and Reflections.
 
@@ -60,7 +60,7 @@ _Avoid_: "Mindset" and "Meet up" as Pillar names. An event people attend is stil
 
 **Morning with Bestie**: the daily card (a line from Ren, today's hints, this week's meet-up) with the Check-in underneath. The reason to open Oriri each morning.
 
-**Wrap-up**: the evening moment when a Member ticks off her Completions and writes her Reflection.
+**Wrap-up**: the evening moment when a Member ticks off her Completions.
 
 **Streak**: the run of days on which a Member checked in, with one free rest day per week. Ticking is not needed to keep it. It never affects Levels.
 

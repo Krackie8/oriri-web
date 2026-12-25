@@ -7,7 +7,7 @@ describe('the join screen consents (DEC-029)', () => {
     expect(JOIN_BOXES.map((b) => b.key)).toEqual(['terms', 'bestie'])
     expect(JOIN_BOXES.map((b) => b.label)).toEqual([
       'I agree to Oriri’s terms and privacy notice.',
-      'Make Bestie mine: keep my Check-ins and learn what I love.',
+      'Make Bestie mine: learn what I love from my Check-ins.',
     ])
   })
 

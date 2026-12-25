@@ -126,7 +126,7 @@ export const BADGES: BadgeDef[] = [
   { key: 'weekend_you', name: 'Weekend well spent', line: 'You kept some of your weekend for you.', kind: 'surprise', hidden: true },
   { key: 'fresh_air', name: 'Fresh air', line: 'You took your Move outside.', kind: 'surprise', hidden: true },
   { key: 'nourished', name: 'Nourished', line: 'You gave yourself a proper meal.', kind: 'surprise', hidden: true },
-  { key: 'quiet_mind', name: 'Quiet mind', line: 'You stopped, thought, and wrote it down.', kind: 'surprise', hidden: true },
+  { key: 'quiet_mind', name: 'Quiet mind', line: 'You took a quiet moment for yourself.', kind: 'surprise', hidden: true },
   { key: 'good_company', name: 'Good company', line: 'You made time for a friend.', kind: 'surprise', hidden: true },
   { key: 'new_to_you', name: 'New to you', line: 'You tried something for the first time.', kind: 'surprise', hidden: true },
 ]

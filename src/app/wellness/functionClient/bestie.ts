@@ -58,7 +58,7 @@ export interface Suggestion {
   searchUrl?: string | null
   /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
   readyAt?: string
-  /** It earns its points when she writes a thought, not with the tick. Optional, like `pillar`. */
+  /** Her card offers an optional thought, for her Journal. Optional, like `pillar`. */
   needsReflection?: boolean
   /** Her Completion of it, or null. */
   /** `reflection`: her thought, when she wrote one (DEC-052). A function from before DEC-052 does not send it. */
@@ -288,7 +288,7 @@ export function createBestie(core: Core) {
       return changeError(r)
     },
 
-    /** She ticks a Suggestion off (#72). A Mindset may carry her thought, which earns its points (DEC-052). */
+    /** She ticks a Suggestion off (#72). A Me Time may carry her thought, for her Journal. */
     async complete(suggestionId: string, reflection?: string): Promise<Result<CompleteOutcome>> {
       return completionResult(await core.request<CompletionReply>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/complete`,
         { body: reflection === undefined ? {} : { reflection } }))
@@ -308,7 +308,7 @@ export function createBestie(core: Core) {
       return completionResult(await core.request<CompletionReply>('POST', '/bestie/first-breath/done'))
     },
 
-    /** Her thought on a Mindset she ticked today without one (DEC-052). It earns that Mindset's points. */
+    /** Her thought on a Me Time she ticked today without one, for her Journal. */
     async reflect(completionId: string, reflection: string): Promise<Result<CompleteOutcome>> {
       const r = await core.request<CompletionReply>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/reflection`, { body: { reflection } })
       if (r.ok) return { ok: true, data: planned(r.data) }

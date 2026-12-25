@@ -15,7 +15,7 @@ export const SOMEWHERE_ELSE = 'Somewhere else';
 
 export const ENERGY_SUB: Record<Energy, string> = {
   Low: 'Slow and restorative',
-  Steady: 'Balanced, an easy pace',
+  Steady: 'Somewhere in the middle',
   High: 'Ready to build and push',
 };
 
@@ -25,13 +25,13 @@ export const TIME_SUB: Record<number, string> = {
   30: 'A quick reset',
   60: 'A little room',
   120: 'A proper window',
-  240: 'Room to linger',
+  240: 'Plenty of time',
 };
 
 export const STEP_TITLE: Record<CheckinStep, { title: string; sub: string }> = {
   0: { title: 'How’s your energy?', sub: 'This sets the tone of your plan.' },
-  1: { title: 'What would you like to focus on today?', sub: 'Pick one for a few choices, or more for one of each.' },
-  2: { title: 'How much time do you have?', sub: 'Bestie fits your picks inside it. Do them in any order.' },
+  1: { title: 'What would you like to focus on today?', sub: 'Pick as many as you like. Bestie plans around them.' },
+  2: { title: 'How much time do you have?', sub: 'Bestie only suggests what fits.' },
   3: { title: 'Budget and area', sub: 'Where will you be today?' },
 };
 
@@ -60,12 +60,7 @@ export function statusLine(step: CheckinStep, v: Draft): string {
 }
 
 /** The note under the time tiles, once she has picked one. */
-export const timeNote = (minutes: number, focus: Focus[]): string =>
-  minutes < 30
-    ? `Bestie finds something that fits ${describeTime(minutes)}.`
-    : focus.length === 1
-      ? `Bestie finds a ${joinNames(focus)} pick that fits ${describeTime(minutes)}.`
-      : `Bestie fits your ${joinNames(focus)} picks into ${describeTime(minutes)}.`;
+export const timeNote = (minutes: number, focus: Focus[]): string => `Bestie will find ${joinNames(focus)} ideas that fit ${describeTime(minutes)}.`;
 
 /** Back on the first step leaves (null on a tab root, where there is no Back) the Check-in (to her day when she is checking in again); later steps go back one. */
 export function backTarget(step: CheckinStep, again: boolean, tabRoot = false): 'prev' | '/' | '/plan/day' | null {

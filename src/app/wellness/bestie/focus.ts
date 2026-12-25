@@ -42,7 +42,7 @@ export const ideasHeading = (f: Focus): string => `${PILLAR_NAME[f]} ideas for t
 export function ideasLine(f: Focus, cards: number, left: number, done: boolean): string {
   if (!done) return `${cards > 2 ? 'Do one, two or all three.' : 'Do one or both.'} Each fits your time on its own.`;
   if (!left) return '';
-  return `That's your ${PILLAR_NAME[f]} done. ${left > 1 ? 'The others are' : 'The other is'} here if you want more.`;
+  return `${PILLAR_NAME[f]} done for today. ${left > 1 ? 'The others are' : 'The other is'} here if you want more.`;
 }
 
 /*
@@ -50,28 +50,20 @@ export function ideasLine(f: Focus, cards: number, left: number, done: boolean):
  * (supabase/functions/server/focusPlan.ts), and focus.test.ts keeps them equal.
  */
 
-/** Her time in words: "your 45 minutes", "your hour", "your 1 hour 30 minutes", "your day". */
-export function timeWords(minutes: number): string {
-  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-  if (minutes >= 240) return 'your day';
-  if (minutes === 60) return 'your hour';
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return `your ${[hours && count(hours, 'hour'), rest && count(rest, 'minute')].filter(Boolean).join(' ')}`;
-}
-
 /** Why a card is in her plan. */
-export const askedFor = (f: Focus, minutes: number): string => `You asked for ${PILLAR_NAME[f]}, and this fits ${timeWords(minutes)}.`;
+export const FITS_TIME = 'Fits the time you have.';
 
 /** What a card for home starts with when she set a budget and no place fits it and her time. */
-export const NONE_NEARBY = 'Nothing nearby fits your time and budget, so here is one for home.';
+export const NONE_NEARBY = "Nothing nearby fits your time and budget, so here's something for home.";
 
 /** What she reads when a Pillar she picked has no card, or null when every one has. `shortest` is the least time her one Pillar needs. */
 export function fitNote(focus: Focus[], covered: Focus[], minutes: number, shortest: number): string | null {
   if (covered.length === focus.length) return null;
-  if (covered.length) return `Your ${minutes} minutes went to ${joinNames(covered)}. The rest can wait for a longer day.`;
+  if (covered.length) return `${joinNames(covered)} ${covered.length > 1 ? 'fill' : 'fills'} your ${minutes} minutes. Save the rest for a longer day.`;
   if (focus.length === 1 && shortest > minutes) return `${joinNames(focus)} needs at least ${shortest} minutes. Add a little time, or pick something else.`;
-  return `Nothing new for ${joinNames(focus)} fits right now. Add a little time, or pick something else.`;
+  const names = namesOf(focus);
+  const found = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]} ideas that fit` : `a ${names[0]} idea that fits`;
+  return `Bestie couldn't find ${found}. Try adding time, or pick something else.`;
 }
 
 /** What an empty day says when she wanted none of it. */
@@ -79,6 +71,6 @@ export const NONE_LEFT = "That's okay. Check in again if you'd like something el
 
 /**
  * What a day with no cards says: the server's note when nothing ever fitted. Its other note says where her time went
- * ("Your 15 minutes went to..."), which is untrue once those cards are gone. focus.test.ts holds this to the server's words.
+ * ("Move fills your 15 minutes..."), which is untrue once those cards are gone. focus.test.ts holds this to the server's words.
  */
-export const emptyLine = (note: string | null | undefined): string => (note && !/^Your .+ went to /.test(note) ? note : NONE_LEFT);
+export const emptyLine = (note: string | null | undefined): string => (note && !note.endsWith('Save the rest for a longer day.') ? note : NONE_LEFT);
