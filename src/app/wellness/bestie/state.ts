@@ -21,7 +21,10 @@ export function localDay(d = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-type Unlock = { email: string; day: string; inputs?: PlanInputs };
+/** Her answers as this device keeps them: `staleOn` is the day `stale` is about. */
+type SavedInputs = PlanInputs & { staleOn?: string };
+
+type Unlock = { email: string; day: string; inputs?: SavedInputs };
 
 function readUnlock(): Unlock | null {
   try {
@@ -59,11 +62,11 @@ export function saveSkipped(v: string[]) {
 
 /**
  * Her answers, once she submits the Check-in. She gets a plan made again, even for the same answers. What she swapped out or
- * ticked before now is saved with them, so every reload makes this same plan, with the cards she ticks since still in it.
+ * ticked before now is saved with them for the day, so every reload makes this same plan, with the cards she ticks since still in it.
  */
 export function saveInputs({ stale: _before, ...answers }: PlanInputs) {
   const stale = [...new Set([...loadSkipped(), ...tickedIds()])];
-  const i: PlanInputs = stale.length ? { ...answers, stale } : answers;
+  const i: SavedInputs = stale.length ? { ...answers, stale, staleOn: localDay() } : answers;
   try {
     sessionStorage.setItem(INPUTS, JSON.stringify(i));
     sessionStorage.removeItem(CHANGED);
@@ -75,8 +78,16 @@ export function saveInputs({ stale: _before, ...answers }: PlanInputs) {
   if (u) writeUnlock({ ...u, inputs: i });
 }
 
-/** Saved answers made whole. Ones the old app saved (goals, no focus) are read as a focus, and the goals end here. */
-const complete = ({ goals, ...saved }: Partial<PlanInputs> & { goals?: string[] }): PlanInputs => ({ ...DEFAULT_INPUTS, ...saved, focus: focusOf({ focus: saved.focus, goals }) });
+/**
+ * Saved answers made whole. Ones the old app saved (goals, no focus) are read as a focus, and the goals end here. What was no
+ * longer fresh counts only on the day it was saved.
+ */
+const complete = ({ goals, stale, staleOn, ...saved }: Partial<SavedInputs> & { goals?: string[] }): PlanInputs => ({
+  ...DEFAULT_INPUTS,
+  ...saved,
+  focus: focusOf({ focus: saved.focus, goals }),
+  ...(stale && staleOn === localDay() ? { stale } : {}),
+});
 
 export function loadInputs(): PlanInputs | null {
   try {

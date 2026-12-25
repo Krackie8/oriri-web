@@ -10,7 +10,7 @@ import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, tickedToday } from './tracker';
 import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
-import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
+import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, aboveTabBar, btnClass, cx, useSettling } from './kit';
 import { pop, ripple, swipeStep } from '../design/motion';
 import { justPlanned, plannedState, withoutGame } from './justPlanned';
 import { isBreath, minutesInTotal } from './dayParts';
@@ -25,6 +25,7 @@ import { momentsFrom, type Moment } from './momentQueue';
 import { choiceOfSwap } from './swapView';
 import { ChoiceList } from './ChoiceList';
 import { IdeasToday } from './IdeasToday';
+import { TickButton } from './TickButton';
 import { emptyLine, namesOf, type Focus } from './focus';
 import { fromServerPlan } from './serverPlan';
 import { PlacesNearYou } from './PlacesNearYou';
@@ -822,26 +823,17 @@ function PlanRow({
   return (
     <Card as="li" className={cx('wb-arrive p-4', done && '!border-wb-sage')}>
       <div className="flex gap-3.5">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={done}
-          aria-label={done && item.proof ? `Undo ${item.title}` : `Mark ${item.title} as done`}
-          aria-busy={waiting}
-          onClick={() => {
+        <TickButton
+          label={done && item.proof ? `Undo ${item.title}` : `Mark ${item.title} as done`}
+          done={done}
+          busy={!!busy}
+          waiting={waiting}
+          onTap={() => {
             setTapped(true);
             onToggle();
           }}
-          disabled={busy}
-          className={cx(
-            "wb-press wb-press--icon relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] before:absolute before:-inset-[9px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2",
-            done ? 'border-wb-sage bg-wb-sage' : waiting ? 'border-wb-sage bg-wb-sage-mist' : 'border-[#8F806F] bg-wb-shell hover:border-wb-plum',
-            waiting && 'wb-waiting',
-          )}
-        >
-          <span ref={ring} aria-hidden className="pointer-events-none absolute -inset-[1.5px] rounded-full border-2 border-wb-sage opacity-0" />
-          <TickMark on={done} className="h-[18px] w-[18px] text-wb-shell" />
-        </button>
+          ringRef={ring}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-wb-taupe">

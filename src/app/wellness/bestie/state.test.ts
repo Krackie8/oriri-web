@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadChanged, loadInputs, localDay, saveChanged, saveInputs, saveSkipped, setUnlocked } from './state'
 import { buildPlan, swapItem, type PlanInputs } from './engine'
-import { saveToday, setDone } from './tracker'
+import { dayKey, doneOn, saveToday, setDone, stats, weekRecap } from './tracker'
 
 const memoryStorage = () => {
   const m = new Map<string, string>()
@@ -85,5 +85,27 @@ describe('what is no longer fresh when she checks in', () => {
     saveToday(buildPlan(loadInputs()!).items, i.focus)
     saveInputs(loadInputs()!)
     expect(cards()).toEqual(second)
+  })
+  it('a card ticked before she checked in again still counts in her streak, recap and Journal week', () => {
+    saveInputs(i)
+    const first = buildPlan(loadInputs()!).items
+    saveToday(first, i.focus)
+    setDone(first[0].id, true)
+    saveInputs({ ...i, budget: 190 })
+    const second = buildPlan(loadInputs()!).items
+    expect(second.map((x) => x.id)).not.toContain(first[0].id)
+    expect(saveToday(second, i.focus)).toEqual([]) // the new plan opens with nothing ticked
+    expect(doneOn(dayKey())).toEqual({ done: 1, total: 1 })
+    expect(stats()).toMatchObject({ streak: 1, weekDone: 1, daysThisWeek: 1 })
+    expect(weekRecap()).toMatchObject({ daysActive: 1, done: 1, favourite: first[0].title })
+  })
+  it('is forgotten on another day', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 24, 9, 0))
+    saveSkipped(['bowl'])
+    saveInputs(i)
+    expect(loadInputs()).toEqual({ ...i, stale: ['bowl'] })
+    vi.setSystemTime(new Date(2026, 11, 25, 9, 0))
+    expect(loadInputs()).toEqual(i)
   })
 })

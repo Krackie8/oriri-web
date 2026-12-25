@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanItem } from './engine';
 import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
-import { dayKey, doneOn, mirrorTick, saveToday, setDone, tickedIds, tickedToday, weekRecap } from './tracker';
+import { dayKey, doneOn, mirrorTick, saveToday, setDone, stats, tickedIds, tickedToday, weekRecap } from './tracker';
 
 const memoryStorage = () => {
   const m = new Map<string, string>();
@@ -78,6 +78,86 @@ describe('a tick whose card has left the plan', () => {
     expect(saveToday(items, ['move', 'meal'])).toEqual(['a']);
     setDone('a', false);
     expect(tickedIds()).toEqual([]);
+  });
+});
+
+describe('ticks on cards that left the plan still count', () => {
+  const move = (id: string, minutes = 30, slug?: string) => ({ ...item(id), minutes, slug }) as PlanItem;
+  const today = () => [doneOn(dayKey()), stats().streak, stats().weekDone, stats().weekMoveMinutes, stats().daysThisWeek];
+  const put = (day: object) => localStorage.setItem('wb_tracker_v1', JSON.stringify({ [dayKey()]: day }));
+
+  it('for one Pillar: her day stays done, with its streak, minutes and favourite', () => {
+    saveToday([move('a')], ['move']);
+    setDone('a', true);
+    saveToday([move('b'), move('c')], ['move']);
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 30, 1]);
+    expect(weekRecap()).toMatchObject({ daysActive: 1, done: 1, moveMinutes: 30, favourite: 'a', skipped: [] });
+    setDone('b', true);
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 2, 60, 1]);
+  });
+
+  it('for several Pillars: they join the count and the total', () => {
+    saveToday(items, ['move', 'meal']);
+    setDone('a', true);
+    saveToday([move('b'), move('c')], ['move', 'meal']);
+    setDone('b', true);
+    expect(doneOn(dayKey())).toEqual({ done: 2, total: 3 });
+  });
+
+  it('keeps them through a third plan', () => {
+    saveToday([move('a', 45)], ['move']);
+    setDone('a', true);
+    saveToday([move('b')], ['move']);
+    saveToday([move('c')], ['move']);
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 45, 1]);
+  });
+
+  it('counts a card that comes back once, and not at all once she undoes it', () => {
+    saveToday([move('a')], ['move']);
+    setDone('a', true);
+    saveToday([move('b')], ['move']);
+    saveToday([move('a'), move('b')], ['move']);
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 30, 1]);
+    setDone('a', false);
+    expect(today()).toEqual([{ done: 0, total: 1 }, 0, 0, 0, 0]);
+  });
+
+  it('knows the same activity in a Member\'s plan, where its id is another one', () => {
+    saveToday([move('walk')], ['move']);
+    setDone('walk', true);
+    const hers = [move('uuid-9', 30, 'walk')];
+    mirrorTick(hers, ['move'], 'uuid-9', true);
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 30, 1]);
+    mirrorTick(hers, ['move'], 'uuid-9', false);
+    expect(today()).toEqual([{ done: 0, total: 1 }, 0, 0, 0, 0]);
+  });
+
+  it('counts an activity once in the total when it is also a card in the new plan, not ticked there', () => {
+    saveToday([move('walk'), move('b')], ['move', 'meal']);
+    setDone('walk', true);
+    saveToday([move('uuid-9', 30, 'walk'), move('uuid-8', 30, 'c')], ['move', 'meal']);
+    expect(doneOn(dayKey())).toEqual({ done: 1, total: 2 });
+  });
+
+  it('the minute with Bestie does not finish a past one-Pillar day', () => {
+    put({ items: [{ id: 'a', pillar: 'move', title: 'a', minutes: 30 }], done: [], earlier: [{ id: 'uuid-1', slug: FIRST_BREATH_ID, pillar: 'mindset', title: 'x', minutes: 1 }], focus: ['move'] });
+    expect(doneOn(dayKey())).toEqual({ done: 0, total: 1 });
+  });
+
+  it('reads a log saved with plain ids, or with none', () => {
+    const card = { id: 'b', pillar: 'move', title: 'b', minutes: 30 };
+    put({ items: [card], done: [], earlier: ['a'], focus: ['move'] });
+    expect(tickedIds()).toEqual(['a']);
+    expect(doneOn(dayKey())).toEqual({ done: 1, total: 1 });
+    expect(stats()).toMatchObject({ streak: 1, daysThisWeek: 1 });
+    expect(weekRecap().favourite).toBeUndefined(); // its name was never kept
+    expect(saveToday([move('a'), move('b')], ['move'])).toEqual(['a']);
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 30, 1]);
+    put({ items: [card], done: ['b'], earlier: ['b'], focus: ['move'] });
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 30, 1]);
+    expect(tickedIds()).toEqual(['b']);
+    put({ items: [card], done: ['b'], focus: ['move'] });
+    expect(today()).toEqual([{ done: 1, total: 1 }, 1, 1, 30, 1]);
   });
 });
 
