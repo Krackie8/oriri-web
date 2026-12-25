@@ -113,13 +113,16 @@ end $$;
 select pg_temp.check(pg_temp.record_completion('00000000-0000-0000-0000-00000000e103', 'reflection', repeat('x', 280), false, '{}', '2026-11-20T05:40:00Z') is not null,
   'a 280-character Reflection is kept');
 
--- 3. dayCompletions, completion and journal share one select.
+-- 3. dayCompletions, completion and journal share one select. An item retired since still says what it was.
+update bestie.catalogue_items set retired_at = now() where slug = 'fridge';
 create temp table today as
   select c.id, c.member_id, c.suggestion_id, s.catalogue_item_id, to_json(s.created_at) #>> '{}' as shown_at, c.proof_kind,
+         i.pillars::text[] as item_pillars, i.kind as item_kind, i.duration_min as item_minutes,
          c.reflection, c.photo_path, c.flagged, c.flag_reason, to_json(c.completed_at) #>> '{}' as completed_at,
          to_json(c.undone_at) #>> '{}' as undone_at,
          exists (select 1 from bestie.points p where p.completion_id = c.id and p.reason = 'completion') as earned
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
+  left join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where c.member_id = '00000000-0000-0000-0000-0000000000c1' and c.completed_at >= '2026-11-19T20:00:00.000Z' and c.completed_at < '2026-11-20T20:00:00.000Z'
     and (c.undone_at is null or c.undone_at > '2026-11-20T05:45:00Z')
   order by c.completed_at desc;
@@ -127,6 +130,9 @@ grant select on today to service_role;
 select pg_temp.check((select count(*) from today) = 4, 'her live Completions today, across both plans');
 select pg_temp.check((select shown_at::timestamptz from today where suggestion_id = '00000000-0000-0000-0000-00000000e104') = '2026-11-20T04:00:00Z',
   'each carries when its Suggestion was shown');
+select pg_temp.check((select t.item_pillars = array['meal'] and t.item_kind = i.kind and t.item_minutes = i.duration_min and i.retired_at is not null
+  from today t join bestie.catalogue_items i on i.id = t.catalogue_item_id where i.slug = 'fridge'), 'and its item''s Pillars, kind and minutes, though the item is retired');
+update bestie.catalogue_items set retired_at = null where slug = 'fridge';
 
 -- 4. The plan view: live Completions of this plan's Suggestions.
 select pg_temp.check((select count(*) from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id

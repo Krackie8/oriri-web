@@ -168,11 +168,13 @@ export interface HistoryRow {
   /** How it felt to her, if she said, and when she last said so (DEC-068). */
   feel?: Feel | null
   felt_at?: string | null
+  /** Its Catalogue item's kind, retired or not. */
+  item_kind?: string | null
 }
 
 export type ProofKind = 'tick' | 'reflection' | 'reach_out'
 
-/** A Completion, with what the rules need from its Suggestion. */
+/** A Completion, with what the rules need from its Suggestion and from its Catalogue item, retired or not. */
 export interface CompletionRow {
   id: string
   member_id: string
@@ -180,6 +182,9 @@ export interface CompletionRow {
   catalogue_item_id: string
   /** When its Suggestion was shown. */
   shown_at: string
+  item_pillars: Pillar[] | null
+  item_kind: string | null
+  item_minutes: number | null
   proof_kind: ProofKind
   reflection: string | null
   photo_path: string | null
@@ -725,8 +730,8 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   const weights = new Map(catalogue.map((i) => [i.id, personalWeight(learnFrom ?? [], i.id, today)]))
   const doneToday = new Set(history.filter((r) => r.plan_date === today && r.outcome === 'completed').map((r) => r.catalogue_item_id))
   // One reach-out a day (a second earns nothing), so after one no other is offered.
-  const reachOuts = catalogue.filter((i) => i.kind === 'reach_out').map((i) => i.id)
-  if (reachOuts.some((id) => doneToday.has(id))) reachOuts.forEach((id) => doneToday.add(id))
+  if (history.some((r) => r.plan_date === today && r.outcome === 'completed' && r.item_kind === 'reach_out'))
+    for (const i of catalogue) if (i.kind === 'reach_out') doneToday.add(i.id)
   const kinds = new Map(full.map((i) => [i.id, i.kind]))
   const out = new Set([...doneToday, ...notForHer(learnFrom ?? [])])
   const ctx: Ctx = {
@@ -1392,18 +1397,14 @@ const takesThought = (i: CatalogueItem): boolean => i.pillars.includes('mindset'
  * nor does a Meal once another earned at that mealtime, or a reach-out once another earned that day. Those are saved
  * all the same, and she is not told (Khairul, 2026-12-25).
  */
-function awardFor(item: CatalogueItem, kind: ProofKind, at: Date, others: CompletionRow[], byId: Map<string, CatalogueItem>): Award[] {
-  const earned = others.flatMap((c) => {
-    const i = byId.get(c.catalogue_item_id)
-    return c.earned && i ? [{ i, at: new Date(c.completed_at) }] : []
-  })
-  const mealPaid = item.pillars.includes('meal') && earned.some((e) => e.i.pillars.includes('meal') && mealtimeOf(e.at) === mealtimeOf(at))
-  const reachOutPaid = item.kind === 'reach_out' && earned.some((e) => e.i.kind === 'reach_out')
+function awardFor(item: CatalogueItem, kind: ProofKind, at: Date, others: CompletionRow[]): Award[] {
+  const earned = others.filter((c) => c.earned)
+  const mealPaid = item.pillars.includes('meal')
+    && earned.some((c) => c.item_pillars?.includes('meal') && mealtimeOf(new Date(c.completed_at)) === mealtimeOf(at))
+  const reachOutPaid = item.kind === 'reach_out' && earned.some((c) => c.item_kind === 'reach_out')
   return item.slug === FIRST_BREATH_SLUG || mealPaid || reachOutPaid ? [] : pointsFor(item, kind)
 }
-const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveCompletion => ({
-  id: c.id, completedAt: c.completed_at, shownAt: c.shown_at, minutes: byId.get(c.catalogue_item_id)?.durationMin ?? 0,
-})
+const asLive = (c: CompletionRow): LiveCompletion => ({ id: c.id, completedAt: c.completed_at, shownAt: c.shown_at, minutes: c.item_minutes ?? 0 })
 
 /**
  * She marks one of today's Suggestions done: her own, still open, from today's active plan, or any of the recommendations
@@ -1421,9 +1422,7 @@ export async function complete(
   if (!member) return { outcome: 'notJoined' }
   const target = await store.suggestionToComplete(member.id, suggestionId)
   if (!target || !target.plan_active || target.plan_date !== dubaiDate(now) || !tickable(target.suggestion)) return { outcome: 'notFound' }
-  const catalogue = await store.catalogue('dubai')
-  const byId = new Map(catalogue.map((i) => [i.id, i]))
-  const item = byId.get(target.suggestion.catalogue_item_id)
+  const item = (await store.catalogue('dubai')).find((i) => i.id === target.suggestion.catalogue_item_id)
   if (!item) return { outcome: 'notFound' }
 
   // The activity's own minutes (its anchor venue's, when it has one), never travel.
@@ -1443,10 +1442,10 @@ export async function complete(
   const id = await store.recordCompletion({
     memberId: member.id, suggestionId, proofKind: kind, reflection, at: now.toISOString(), day: dubaiDayBounds(now),
   }, (today) => {
-    const points = awardFor(item, kind, now, today, byId)
+    const points = awardFor(item, kind, now, today)
     earnsPoints = points.length > 0
     const flags = burstFlags([
-      ...today.map((c) => asLive(c, byId)),
+      ...today.map(asLive),
       { id: NEW, completedAt: now.toISOString(), shownAt: target.suggestion.created_at, minutes },
     ])
     return { points, flagNew: flags.includes(NEW), flagIds: flags.filter((f) => f !== NEW) }
@@ -1650,13 +1649,12 @@ export async function reflect(store: BestieStore, user: { id: string }, completi
   if (reflection.length > MAX_REFLECTION) return { outcome: 'reflectionTooLong' }
   const c = await todaysCompletion(store, member.id, completionId, now)
   if (!c || c.reflection) return { outcome: 'notFound' }
-  const byId = new Map((await store.catalogue('dubai')).map((i) => [i.id, i]))
-  const item = byId.get(c.catalogue_item_id)
+  const item = (await store.catalogue('dubai')).find((i) => i.id === c.catalogue_item_id)
   if (!item || !takesThought(item)) return { outcome: 'notFound' }
   const saved = await store.addReflection({
     memberId: member.id, completionId: c.id, reflection, tickedAt: c.completed_at, day: dubaiDayBounds(now), at: now.toISOString(),
   }, (then) => (then.some((x) => x.id === c.id && x.earned) ? []
-    : awardFor(item, 'reflection', new Date(c.completed_at), then.filter((x) => x.id !== c.id), byId)))
+    : awardFor(item, 'reflection', new Date(c.completed_at), then.filter((x) => x.id !== c.id))))
   if (!saved) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
   const plan = await todayPlan(store, user, now)
@@ -1821,7 +1819,7 @@ export function createMemoryBestieStore(opts: {
   const checkIns: CheckInRow[] = []
   const plans: (DayPlanRow & { status: 'active' | 'replaced' })[] = []
   const suggestions: (SuggestionRow & { day_plan_id: string; member_id: string })[] = []
-  const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at' | 'earned'>)[] = []
+  const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at' | 'item_pillars' | 'item_kind' | 'item_minutes' | 'earned'>)[] = []
   const points: { id: number; member_id: string; pillar: Pillar; amount: number; reason: 'completion' | 'undo'; completion_id: string | null; created_at: string }[] = []
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
   const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
@@ -1852,7 +1850,12 @@ export function createMemoryBestieStore(opts: {
   }
   const withSuggestion = (c: (typeof completions)[number]): CompletionRow => {
     const s = suggestions.find((x) => x.id === c.suggestion_id)!
-    return { ...c, catalogue_item_id: s.catalogue_item_id, shown_at: s.created_at, earned: points.some((x) => x.completion_id === c.id && x.reason === 'completion') }
+    const item = items.find((i) => i.id === s.catalogue_item_id)
+    return {
+      ...c, catalogue_item_id: s.catalogue_item_id, shown_at: s.created_at,
+      item_pillars: item?.pillars ?? null, item_kind: item?.kind ?? null, item_minutes: item?.durationMin ?? null,
+      earned: points.some((x) => x.completion_id === c.id && x.reason === 'completion'),
+    }
   }
   /** Her Completions of a Dubai day that were live at `at`. */
   const dayCompletions = (memberId: string, day: DayBounds, at: string) => completions
@@ -1939,7 +1942,8 @@ export function createMemoryBestieStore(opts: {
         .filter((s) => s.member_id === memberId)
         .map((s) => ({ s, date: plans.find((p) => p.id === s.day_plan_id)!.plan_date }))
         .filter((x) => x.date >= sinceDate)
-        .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date, choice_rank: s.choice_rank, feel: s.feel ?? null, felt_at: s.felt_at ?? null }))
+        .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date, choice_rank: s.choice_rank, feel: s.feel ?? null, felt_at: s.felt_at ?? null,
+          item_kind: items.find((i) => i.id === s.catalogue_item_id)?.kind ?? null }))
     },
     async setFeel(memberId, suggestionId, feel, at) {
       const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId && (x.outcome !== 'not_picked' || x.choice_rank !== null))

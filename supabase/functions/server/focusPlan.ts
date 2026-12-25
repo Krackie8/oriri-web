@@ -63,17 +63,17 @@ const free = (p: Pick) => p.charge.cost === 0
 const gentle = (p: Pick) => p.item.intensity === 1
 
 /**
- * One Pillar: the best one, which may be a repeat, and up to two others, each rested and not lately passed over. Among
- * those, a free one when the rest cost something and, after two hard Move days, a gentle one.
+ * One Pillar: the best three that are rested and not lately passed over, with a free one when the rest cost something
+ * and, after two hard Move days, a gentle one. When nothing fresh fits, the best of the others alone: a repeat.
  */
 function pickOne(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
-  const [first, ...rest] = ranked.flatMap((item) => {
+  const fitting = ranked.flatMap((item) => {
     const charge = s.fitIn(item, s.budgetAed, s.minutes)
     return charge ? [{ item, charge }] : []
   })
-  if (!first) return []
-  const fresh = rest.filter((p) => isFresh(p.item, s))
-  const top = [first, ...fresh.slice(0, MOST - 1)]
+  const fresh = fitting.filter((p) => isFresh(p.item, s))
+  if (!fresh.length) return fitting.slice(0, 1)
+  const top = fresh.slice(0, MOST)
   if (!top.some(free)) {
     const pick = fresh.find(free)
     if (pick) top[top.length - 1] = pick
@@ -82,7 +82,7 @@ function pickOne(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
     const pick = fresh.find(gentle)
     const last = top.length - 1
     const onlyFreeIsLast = top.filter(free).length === 1 && free(top[last])
-    // One not in `top` yet means `top` is full, so this never touches the first.
+    // One not in `top` yet means `top` is full, so this never touches the pick.
     if (pick) top[onlyFreeIsLast ? last - 1 : last] = pick
   }
   return top

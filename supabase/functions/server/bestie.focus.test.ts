@@ -350,6 +350,15 @@ describe('rest and passed-over choices', () => {
   })
 })
 
+describe("Bestie's pick for one Pillar", () => {
+  it('is the best fresh one, though something she passed over would suit better', async () => {
+    const store = setup(only('juice', 'smoothiehome', 'waterfruit'))
+    await past(store, -1, 'juice', 'not_picked', 2)
+    const p = await plan(store, { focus: ['meal'], minutes: 30, budgetAed: 200 })
+    expect([slugs(p.suggestions), slugs(p.choices)]).toEqual([['smoothiehome'], ['waterfruit']])
+  })
+})
+
 describe('new for you, inside what she picked', () => {
   const eligible = async (store: Store, ...slugs: string[]) => { for (const s of slugs) await past(store, -40, s, 'shown') }
 
@@ -483,6 +492,15 @@ describe('a second Check-in', () => {
     expect(store.completions).toEqual([])
   })
 
+  it('never offers a second reach-out once the first is retired', async () => {
+    const calls = ['a', 'b'].map((s) => item(s, 'meet_up', { kind: 'reach_out' }))
+    const store = setup([...calls, item('meet', 'meet_up')])
+    await past(store, 0, 'a', 'completed')
+    retire(store, 'a')
+    const p = await plan(store, { focus: ['meet_up'] }, day(0, 5))
+    expect(slugs([...p.suggestions, ...p.choices])).toEqual(['meet'])
+  })
+
   it('never offers a second reach-out', async () => {
     const store = setup()
     const p = await plan(setup(only('reachout', 'callfriend', 'photomemory')), { focus: ['meet_up'] })
@@ -603,6 +621,15 @@ describe('she may do any or all of them', () => {
       expect([await flagged(same, ['move'], at), await flagged(PER_PILLAR, ['move', 'meal', 'mindset'], at)]).toEqual([expected, expected])
   })
 
+  it('a retired one still counts its minutes when a burst is judged', async () => {
+    const { store, a, b, c } = await three(['a', 'b', 'c'].map((s) => item(s, 'move')))
+    await tick(store, a.id, day(0, 60))
+    retire(store, 'a')
+    await tick(store, b.id, day(0, 61))
+    await tick(store, c.id, day(0, 62)) // 60 minutes of activity, and 15 of margin
+    expect(store.completions.map((x) => x.flagged)).toEqual([true, true, true])
+  })
+
   describe('several Meals or reach-outs', () => {
     const meals = () => ['a', 'b', 'c'].map((s, k) => item(s, 'meal', { costAed: 3 - k }))
     const earned = (store: Store, s: { id: string }) => {
@@ -648,13 +675,28 @@ describe('she may do any or all of them', () => {
       expect(store.completions.map((x) => x.proof_kind)).toEqual(['reach_out', 'reach_out', 'reach_out'])
     })
 
-    it.each([[false], [true]])('a thought never pays for a second Meal that is Me Time too (the first undone: %s)', async (undone) => {
+    it('a Meal or reach-out that earned still counts once its item is retired', async () => {
+      const lunch = await three(meals(), 'meal')
+      await tick(lunch.store, lunch.a.id, day(0, 180))
+      retire(lunch.store, 'a')
+      await tick(lunch.store, lunch.b.id, day(0, 181))
+      expect([earned(lunch.store, lunch.a), earned(lunch.store, lunch.b)]).toEqual([[10], []])
+
+      const calls = await three(['a', 'b', 'c'].map((s, k) => item(s, 'meet_up', { kind: 'reach_out', costAed: 3 - k })), 'meet_up')
+      await tick(calls.store, calls.a.id, day(0, 60))
+      retire(calls.store, 'a')
+      await tick(calls.store, calls.b.id, day(0, 600))
+      expect([earned(calls.store, calls.a), earned(calls.store, calls.b)]).toEqual([[5], []])
+    })
+
+    it.each([[false, false], [true, false], [false, true]])('a thought never pays for a second Meal that is Me Time too (the first undone: %s, retired: %s)', async (undone, retired) => {
       const store = setup([item('a', 'meal', { costAed: 3 }), item('b', 'meal', { pillars: ['meal', 'mindset'] })])
       const p = await plan(store, { focus: ['meal'] })
       const stored = await store.appendSuggestion('m1', p.id, { catalogue_item_id: 'cat-b', pillar: 'meal', is_light: false, is_new_for_you: false, reason: 'r', engine_version: 'x' }, NOW.toISOString())
       await tick(store, p.suggestions[0].id, day(0, 180))
       await tick(store, stored!.id, day(0, 181))
       if (undone) await undo(store, p.suggestions[0], day(0, 182))
+      if (retired) retire(store, 'a')
       const second = store.completions[1]
       expect((await reflect(store, MEMBER, second.id, 'So good', day(0, 183))).outcome).toBe('planned')
       expect(second.reflection).toBe('So good')

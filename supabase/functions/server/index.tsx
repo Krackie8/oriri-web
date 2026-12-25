@@ -8233,13 +8233,15 @@ const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
   return { plan, checkIn, suggestions, completions } as StoredPlan;
 };
 
-/** A Completion with what the rules need from its Suggestion (replayed in completion_store.test.sql). */
+/** A Completion with what the rules need from its Suggestion and its Catalogue item, retired or not (replayed in completion_store.test.sql). */
 const completionRows = (tx: any, where: any) => tx`
   select c.id, c.member_id, c.suggestion_id, s.catalogue_item_id, to_json(s.created_at) #>> '{}' as shown_at, c.proof_kind,
+         i.pillars::text[] as item_pillars, i.kind as item_kind, i.duration_min as item_minutes,
          c.reflection, c.photo_path, c.flagged, c.flag_reason, to_json(c.completed_at) #>> '{}' as completed_at,
          to_json(c.undone_at) #>> '{}' as undone_at,
          exists (select 1 from bestie.points p where p.completion_id = c.id and p.reason = 'completion') as earned
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
+  left join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where ${where}
   order by c.completed_at desc`;
 
@@ -8365,8 +8367,10 @@ const postgresBestieStore: BestieStore = {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.choice_rank, s.feel, to_json(s.felt_at) #>> '{}' as felt_at
+        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.choice_rank, s.feel, to_json(s.felt_at) #>> '{}' as felt_at,
+               i.kind as item_kind
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+        left join bestie.catalogue_items i on i.id = s.catalogue_item_id
         where s.member_id = ${memberId} and d.plan_date >= ${sinceDate} and s.catalogue_item_id is not null`;
     });
   },
@@ -8858,7 +8862,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const changeReply = (c: any, r: ChangeOutcome) => {
   if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, game: r.game });
   if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
-  if (r.outcome === 'notOffered') return c.json({ success: false, error: 'That one is not among your choices any more.' }, 400);
+  if (r.outcome === 'notOffered') return c.json({ success: false, error: 'That one has changed. Reload to see your latest plan.' }, 400);
   return c.json({ success: false, error: 'That Suggestion is no longer in your plan.' }, 404);
 };
 

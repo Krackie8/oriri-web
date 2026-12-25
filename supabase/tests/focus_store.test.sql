@@ -108,6 +108,13 @@ select pg_temp.check((select count(distinct s.created_at) = 1 from bestie.sugges
 select pg_temp.check((select array_agg(s.choice_rank order by s.choice_rank) from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
   where s.member_id = '00000000-0000-0000-0000-000000000fa2' and d.plan_date >= '2026-12-01' and s.catalogue_item_id is not null) = array[1,2,3]::smallint[],
   'history gives each rank');
+savepoint live;
+update bestie.catalogue_items set retired_at = now() where slug = 'oats';
+select pg_temp.check((select count(*) = 3 and count(i.kind) = 3 from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+  left join bestie.catalogue_items i on i.id = s.catalogue_item_id
+  where s.member_id = '00000000-0000-0000-0000-000000000fa2' and d.plan_date >= '2026-12-01' and s.catalogue_item_id is not null),
+  'and each item''s kind, a retired one''s too');
+rollback to live;
 create or replace function pg_temp.ever() returns text[] language sql as $$
   select array_agg(c.slug order by c.slug) from (
     select distinct catalogue_item_id from bestie.suggestions

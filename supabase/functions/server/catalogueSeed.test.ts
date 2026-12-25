@@ -161,7 +161,9 @@ const PLACES_FINGERPRINTS: Record<string, string> = {
 
 /** Plans for the Pillars she picks, over the whole Catalogue, with venues near her. */
 const FOCUS_FINGERPRINTS: Record<string, string> = {
-  'bestie-11': '9be49cb1bb877c56',
+  // Not released yet, so the hash is replaced: the grid now also has a Member with resting and passed-over items, and one
+  // Pillar's pick is the best fresh item. For a fresh Member nothing changed.
+  'bestie-11': '025de59d9eca063c',
 }
 
 /**
@@ -185,6 +187,19 @@ function placesGrid(now: Date, seed = CATALOGUE_SEED_10): PlaceOffer[] {
     })
   }
   return offers
+}
+
+/** Two days ago she was shown one item in three, which rests, and left another unticked, which is passed over. */
+async function seenBefore(store: ReturnType<typeof createMemoryBestieStore>, now: Date) {
+  const then = new Date(now.getTime() - 2 * 86_400_000).toISOString()
+  await store.recordPlan({
+    memberId: 'm', planDate: then.slice(0, 10), at: then,
+    checkIn: { energy: 'steady', time_min: 60, budget_aed: 0, goal: null, focus: null, city: 'dubai', area: 'Deira' },
+    suggestions: CATALOGUE_SEED.flatMap((i, n) => (n % 3 === 2 ? [] : [{
+      catalogue_item_id: `cat-${i.slug}`, pillar: i.pillars[0], is_light: i.light, is_new_for_you: false, reason: 'r', engine_version: 'x',
+      ...(n % 3 === 0 ? { choice_rank: 1 } : { choice_rank: 2, outcome: 'not_picked' as const }),
+    }])),
+  })
 }
 
 describe('the engine version', () => {
@@ -241,11 +256,13 @@ describe('the engine version', () => {
     const wrong: string[] = []
     for (const now of [new Date('2026-11-16T05:00:00Z'), new Date('2026-07-10T05:00:00Z')]) {
       const offers = placesGrid(now, CATALOGUE_SEED)
-      for (const focus of taps)
+      for (const seen of [false, true]) for (const focus of taps)
         for (const energy of ['low', 'steady', 'high'])
           for (const minutes of [5, 15, 60, 120])
             for (const budgetAed of [0, 100, 500]) {
               const store = createMemoryBestieStore({ members: [{ id: 'm', home_area: 'Deira' }], offers })
+              if (seen) await seenBefore(store, now)
+              const before = store.suggestions.length
               const r = await checkIn(store, { id: 'm' }, { energy, minutes, budgetAed, focus }, now)
               if (r.outcome !== 'planned') throw new Error('no plan')
               const { suggestions, choices, note } = r.plan
@@ -254,7 +271,7 @@ describe('the engine version', () => {
                   || together.some((s) => !focus.includes(s.pillar) || !allowedFor({ pillars: s.pillars } as Parameters<typeof allowedFor>[0], focus))) wrong.push(`${focus} ${energy} ${minutes} ${budgetAed}`)
               }
               if ((note === null) !== focus.every((p) => suggestions.some((s) => s.pillars.includes(p)))) wrong.push(`note: ${focus} ${energy} ${minutes} ${budgetAed}`)
-              const shown = store.suggestions.map((s) => `${s.catalogue_item_id}:${s.pillar}:${s.choice_rank}:${s.outcome}:${s.reason}:${s.cost_aed}:${s.activity_min}:${s.travel_min}:${(s.places_shown ?? []).join(',')}`)
+              const shown = store.suggestions.slice(before).map((s) => `${s.catalogue_item_id}:${s.pillar}:${s.choice_rank}:${s.outcome}:${s.reason}:${s.cost_aed}:${s.activity_min}:${s.travel_min}:${(s.places_shown ?? []).join(',')}`)
               lines.push(`${shown.join('|')}#${note}`)
             }
     }

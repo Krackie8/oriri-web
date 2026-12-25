@@ -295,7 +295,7 @@ describe('one Pillar gives a pick and up to two others', () => {
     expect(all(pickFocus(catalogue, ['move'], signals({ ...at, hardMoveStreak: true }))).some((p) => p.item.intensity === 1)).toBe(true)
   })
 
-  it('another joins only when it is rested and not lately passed over; the first may repeat', () => {
+  it('another joins only when it is rested and not lately passed over; the first repeats when nothing is fresh', () => {
     const from = only('bowl', 'oats', 'toast', 'glowbowl')
     const resting = (...gone: string[]) => ({ restingSince: (i: CatalogueItem) => (gone.includes(i.slug) ? '2026-12-20' : null) })
     const passed = (...gone: string[]) => ({ passedOverRecently: (i: CatalogueItem) => gone.includes(i.slug) })
@@ -308,6 +308,40 @@ describe('one Pillar gives a pick and up to two others', () => {
     expect(slugs(all(picked(passed(second, third, fourth))))).toEqual([first])
     const repeat = picked(resting(first, second, third, fourth))
     expect([repeat.items.length, repeat.choices]).toEqual([1, []])
+  })
+
+  it('the pick is the best fresh one, even a light one; two Pillars keep the usual order', () => {
+    const from = only('juice', 'smoothiehome', 'waterfruit', 'stretch')
+    const passed = { minutes: 30, passedOverRecently: (i: CatalogueItem) => i.slug === 'juice' }
+    const r = pickFocus(from, ['meal'], signals(passed))
+    expect(slugs(r.items)).toEqual(['smoothiehome'])
+    expect(slugs(r.choices)).toEqual(['waterfruit'])
+    expect(slugs(pickFocus(from, ['meal', 'move'], signals({ ...passed, minutes: 60 })).items)).toEqual(['juice', 'stretch'])
+  })
+
+  it('no pick or other is resting or passed over while something fresh fits', () => {
+    const stale: string[] = []
+    let repeats = 0
+    // Each item is resting, passed over or fresh by its place in the Catalogue, in several mixes.
+    for (const mix of [2, 3, 5, 7]) for (const only of ['resting', 'passed', 'both']) {
+      const place = (i: CatalogueItem) => catalogue.findIndex((c) => c.id === i.id) % mix
+      const resting = (i: CatalogueItem) => only !== 'passed' && place(i) === 0
+      const passed = (i: CatalogueItem) => only !== 'resting' && place(i) === (only === 'both' ? 1 : 0)
+      for (const pillar of ALL_PILLARS) for (const energy of ENERGIES) for (const minutes of MINUTES) for (const budgetAed of BUDGETS) {
+        const s = signals({ energy, minutes, budgetAed, restingSince: (i) => (resting(i) ? '2026-12-20' : null), passedOverRecently: passed })
+        const { items, choices } = pickFocus(catalogue, [pillar], s)
+        const fits = catalogue.filter((i) => allowedFor(i, [pillar]) && i.energyFit.includes(energy) && s.fitIn(i, budgetAed, minutes))
+        const fresh = (i: CatalogueItem) => !resting(i) && !passed(i)
+        const at = `${mix} ${only} ${pillar} ${energy} ${minutes} min AED ${budgetAed}`
+        if (fits.length > 0 !== items.length > 0 || choices.some((c) => !fresh(c.item))) stale.push(at)
+        if (items.some((p) => !fresh(p.item))) {
+          repeats++
+          if (fits.some(fresh) || choices.length) stale.push(at)
+        }
+      }
+    }
+    expect(stale).toEqual([])
+    expect(repeats).toBeGreaterThan(0)
   })
 
   it('no free or gentle one is brought in when it is a repeat', () => {
