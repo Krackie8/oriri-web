@@ -35,20 +35,15 @@ export function joinNames(f: Focus[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
 }
 
-/** Whose the card for her one Pillar is: Bestie's first choice, one she chose instead, or none (it was retired during the day). */
-export type Whose = 'bestie' | 'hers' | 'none';
-
 /** The heading over her day when she picked one Pillar. */
-export const pickHeading = (f: Focus, whose: Whose): string =>
-  `${{ bestie: "Bestie's pick", hers: 'Your pick', none: 'Choose one' }[whose]} for ${PILLAR_NAME[f]}`;
+export const ideasHeading = (f: Focus): string => `${PILLAR_NAME[f]} ideas for today`;
 
-/** The line under Bestie's pick, or null when there is nothing else to choose. */
-export const moreLine = (choices: number): string | null =>
-  choices > 0 ? `Bestie's pick is first. ${choices === 1 ? 'One' : 'Two'} more below if you'd rather.` : null;
-
-/** Whose her card is. A card swapped in has a null rank; the rank is missing only from an older server, whose card is Bestie's. */
-export const whoseCard = (card: { choiceRank?: number | null } | undefined): Whose =>
-  !card ? 'none' : card.choiceRank === undefined || card.choiceRank === 1 ? 'bestie' : 'hers';
+/** The line under it, for two or three cards with `left` of them unticked. Empty once she has done them all. */
+export function ideasLine(f: Focus, cards: number, left: number, done: boolean): string {
+  if (!done) return `${cards > 2 ? 'Do one, two or all three.' : 'Do one or both.'} Each fits your time on its own.`;
+  if (!left) return '';
+  return `That's your ${PILLAR_NAME[f]} done. ${left > 1 ? 'The others are' : 'The other is'} here if you want more.`;
+}
 
 /*
  * A visitor's plan is made in the browser and says what a Member's does: these are the server's words

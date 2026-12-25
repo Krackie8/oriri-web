@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogueItem } from '../../../../supabase/functions/server/bestie'
 import { askedFor as serverAskedFor, focusNote, timeWords as serverTimeWords } from '../../../../supabase/functions/server/focusPlan'
-import { FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, askedFor, emptyLine, fitNote, focusOf, joinNames, moreLine, namesOf, timeWords, whoseCard, type Focus } from './focus'
+import { FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, askedFor, emptyLine, fitNote, focusOf, ideasHeading, ideasLine, joinNames, namesOf, timeWords, type Focus } from './focus'
 
 describe('focusOf: what she wants to focus on, from today\'s answers or older ones', () => {
   it('keeps her picks in the order she tapped them, whatever goals sit beside them', () => {
@@ -69,16 +69,18 @@ describe("a visitor's plan says what a Member's does", () => {
   })
 })
 
-it('whose the card is: a card swapped in has no rank, and only an old server leaves the rank out', () => {
-  expect(whoseCard(undefined)).toBe('none')
-  expect(whoseCard({ choiceRank: 1 })).toBe('bestie')
-  expect(whoseCard({})).toBe('bestie')
-  expect(whoseCard({ choiceRank: 2 })).toBe('hers')
-  expect(whoseCard({ choiceRank: null })).toBe('hers')
-})
-
-it('the line under "Bestie\'s pick" matches how many more there are', () => {
-  expect(moreLine(2)).toBe("Bestie's pick is first. Two more below if you'd rather.")
-  expect(moreLine(1)).toBe("Bestie's pick is first. One more below if you'd rather.")
-  expect(moreLine(0)).toBeNull()
+describe('a day for one Pillar', () => {
+  it('is headed by its name', () => {
+    expect(FOCUSES.map(ideasHeading)).toEqual(['Move ideas for today', 'Meal ideas for today', 'Me Time ideas for today', 'Meet ideas for today'])
+  })
+  it('before a tick, says how many she may do', () => {
+    expect(ideasLine('meal', 3, 3, false)).toBe('Do one, two or all three. Each fits your time on its own.')
+    expect(ideasLine('meal', 2, 2, false)).toBe('Do one or both. Each fits your time on its own.')
+  })
+  it('after it, says the Pillar is done and what is left, until nothing is', () => {
+    expect(ideasLine('meal', 3, 2, true)).toBe("That's your Meal done. The others are here if you want more.")
+    expect(ideasLine('mindset', 3, 1, true)).toBe("That's your Me Time done. The other is here if you want more.")
+    expect(ideasLine('meal', 2, 1, true)).toBe("That's your Meal done. The other is here if you want more.")
+    expect(ideasLine('meal', 3, 0, true)).toBe('')
+  })
 })

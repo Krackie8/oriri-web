@@ -25,6 +25,12 @@ describe('dayFooterStatus', () => {
     expect(dayFooterStatus(4, 4, false, false)).toBe('All 4 done. Bestie learns from your ticks.');
   });
 
+  it('in the Wrap-up of a one-Pillar day, whose cards stay put, says only whether she is done', () => {
+    expect(dayFooterStatus(0, 1, true, true, true)).toBe('Tick what you did. Bestie learns from your ticks.');
+    expect(dayFooterStatus(1, 1, true, true, true)).toBe('Done for today. Bestie learns from your ticks.');
+    expect(dayFooterStatus(1, 1, false, true, true)).toBe('Done for today. Wrap up your day when you’re ready.');
+  });
+
   it('puts what is still open first during the Wrap-up', () => {
     expect(dayFooterStatus(0, 4, true, true)).toBe('What’s still open comes first.');
     expect(dayFooterStatus(2, 4, true, true)).toBe('What’s still open comes first.');

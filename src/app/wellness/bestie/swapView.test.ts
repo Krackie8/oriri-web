@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choiceOf, choiceOfSwap, itemMeta } from './swapView'
-import type { PlanItem } from './engine'
+import { choiceOfSwap, itemMeta } from './swapView'
 import type { SwapOption } from '../functionClient'
 
 const base: SwapOption = {
@@ -18,12 +17,6 @@ describe('itemMeta', () => {
   })
 })
 
-describe('a row of the choice list', () => {
-  it('gives a swap its reason, one of her choices only its time and whether it is new, and never a price', () => {
-    expect(choiceOfSwap(base)).toEqual({ id: 'c1', title: 'Yoga', meta: '1 hr', why: 'Fits your budget.' })
-    const item = { id: 's2', title: 'Juice', minutes: 15, light: false, travelMin: 20, reason: 'You asked for Meal.', cost: 35, priceLabel: 'AED 25–40' } as PlanItem
-    expect(choiceOf(item)).toEqual({ id: 's2', title: 'Juice', meta: '15 min + about 20 min travel' })
-    expect(choiceOf({ ...item, newForYou: true, travelMin: 0 }).meta).toBe('15 min · New for you')
-    expect(choiceOf({ ...item, light: true, travelMin: 0 }).meta).toBe('15 min · light')
-  })
+it('a row of the Swap panel gives its reason, and never a price', () => {
+  expect(choiceOfSwap(base)).toEqual({ id: 'c1', title: 'Yoga', meta: '1 hr', why: 'Fits your budget.' })
 })

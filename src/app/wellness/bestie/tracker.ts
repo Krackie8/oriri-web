@@ -5,16 +5,21 @@
  */
 import type { PlanItem } from './engine';
 import type { Focus } from './focus';
+import { dayParts } from './dayParts';
 
 const KEY = 'wb_tracker_v1';
 
 interface DayLog {
-  items: { id: string; pillar: string; title: string; minutes: number }[];
+  items: { id: string; /** A Member's. */ slug?: string; pillar: string; title: string; minutes: number }[];
   done: string[];
+  /** Ticked earlier that day, on cards that have left the plan. */
+  earlier?: string[];
   /** Missing in days logged by the old app. */
   focus?: Focus[];
 }
 type Log = Record<string, DayLog>;
+
+const isOnePillar = (day: DayLog) => day.focus?.length === 1;
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -25,14 +30,23 @@ function read(): Log {
     return {};
   }
 }
-/** How many items were ticked on that day ('YYYY-MM-DD') out of that day's own plan, or null if the device has no log for it. */
+/** How much of that day ('YYYY-MM-DD') was done out of its own plan, or null if the device has no log for it. One tick is a whole one-Pillar day. */
 export function doneOn(key: string): { done: number; total: number } | null {
   const day = read()[key];
-  return day ? { done: day.done.length, total: day.items.length } : null;
+  if (!day) return null;
+  if (!isOnePillar(day)) return { done: day.done.length, total: day.items.length };
+  const parts = dayParts(day.items, (id) => day.done.includes(id), true);
+  return { done: parts.filter((p) => p.done).length, total: parts.length };
+}
+
+/** Everything ticked on this device today, on cards that have since left the plan too. */
+export function tickedIds(now = new Date()): string[] {
+  const day = read()[dayKey(now)];
+  return day ? [...day.done, ...(day.earlier ?? [])] : [];
 }
 
 /** Whether this device has that item ticked today (the log's day, not a later one). */
-export const tickedToday = (id: string, now = new Date()): boolean => !!read()[dayKey(now)]?.done.includes(id);
+export const tickedToday = (id: string, now = new Date()): boolean => tickedIds(now).includes(id);
 
 function write(log: Log) {
   try {
@@ -42,13 +56,15 @@ function write(log: Log) {
   }
 }
 
-/** Record today's plan (keeps ticks for items that are still in the plan). */
+/** Record today's plan and returns the ticked items in it. Ticks on cards that left it are set aside, and return if the card does. */
 export function saveToday(items: PlanItem[], focus: Focus[]): string[] {
   const log = read();
   const k = dayKey();
   const ids = new Set(items.map((i) => i.id));
-  const done = (log[k]?.done || []).filter((id) => ids.has(id));
-  log[k] = { items: items.map(({ id, pillar, title, minutes }) => ({ id, pillar, title, minutes })), done, focus };
+  const ticked = tickedIds();
+  const done = ticked.filter((id) => ids.has(id));
+  const earlier = ticked.filter((id) => !ids.has(id));
+  log[k] = { items: items.map(({ id, slug, pillar, title, minutes }) => ({ id, slug, pillar, title, minutes })), done, ...(earlier.length ? { earlier } : {}), focus };
   write(log);
   return done;
 }
@@ -141,11 +157,13 @@ export function weekRecap(): WeekRecap {
     x.setDate(x.getDate() - i);
     const day = log[dayKey(x)];
     if (!day) continue;
-    for (const it of day.items) {
+    day.items.forEach((it, n) => {
       titles[it.id] = it.title;
+      // For one Pillar she need not do them all: the others were never skipped, nor was the pick once she did any.
+      if (isOnePillar(day) && (n > 0 || doneOn(dayKey(x))?.done)) return;
       // 'rest' is only in days the old app logged.
       if (it.id !== 'rest') planned.add(it.id);
-    }
+    });
     for (const id of day.done) {
       count[id] = (count[id] || 0) + 1;
       ticked.add(id);

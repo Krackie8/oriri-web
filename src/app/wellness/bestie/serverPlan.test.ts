@@ -94,20 +94,13 @@ describe('fromServerPlan, a plan for the Pillars she picked', () => {
     expect(fromServerPlan(focused(['move', 'meet_up'], { suggestions: [{ ...run, pillar: 'move' }] })).items[0]).toMatchObject({ pillar: 'move', label: 'Move + Meet' })
   })
 
-  it('keeps her choices beside the plan, in rank order, out of its time and spend', () => {
-    const p = fromServerPlan(focused(['meal'], {
-      suggestions: [{ ...brunch, pillar: 'meal' }],
-      choices: [{ ...brunch, id: 'c2', pillar: 'meal', title: 'Juice', minutes: 15 }, { ...brunch, id: 'c3', pillar: 'meal', title: 'Mezze', light: true }],
-    }))
-    expect(p.items.map((i) => i.id)).toEqual(['s2'])
-    expect(p.choices?.map((i) => [i.id, i.title, i.light])).toEqual([['c2', 'Juice', false], ['c3', 'Mezze', true]])
-    expect([p.minutes, p.total]).toEqual([60, 140])
-  })
-
-  it('carries where Bestie ranked it and whether it is new for her; an old server sends no rank', () => {
-    expect(fromServerPlan(focused(['meal'], { suggestions: [{ ...brunch, choiceRank: 2 }] })).items[0]).toMatchObject({ choiceRank: 2, newForYou: true })
-    expect(fromServerPlan(focused(['meal'], { suggestions: [{ ...brunch, choiceRank: null }] })).items[0].choiceRank).toBeNull()
-    expect(fromServerPlan(plan).items[0].choiceRank).toBeUndefined()
+  it("one Pillar: Bestie's pick, the other recommendations, then the minute she took", () => {
+    const breath = { ...podcast, id: 'fb', slug: 'firstbreath', choiceRank: null }
+    const pick = { ...brunch, pillar: 'meal' as const, choiceRank: 1 }
+    const others = [{ ...pick, id: 'c2', choiceRank: 2 }, { ...pick, id: 'c3', choiceRank: 3 }]
+    const at = (suggestions: typeof plan.suggestions) => fromServerPlan(focused(['meal'], { suggestions, choices: others })).items.map((i) => [i.id, i.choiceRank])
+    expect(at([breath, pick])).toEqual([['s2', 1], ['c2', 2], ['c3', 3], ['fb', null]])
+    expect(at([breath])).toEqual([['c2', 2], ['c3', 3], ['fb', null]]) // the pick was retired
   })
 
   it('carries the note', () => {
@@ -124,7 +117,6 @@ describe('fromServerPlan, a plan for the Pillars she picked', () => {
 
   it('still reads a plan from the old server', () => {
     const p = fromServerPlan(plan)
-    expect(p.choices).toEqual([])
     expect(p.note).toBeNull()
     expect(p.items.map((i) => i.pillar)).toEqual(['move', 'meal', 'meetup', 'mindset'])
   })

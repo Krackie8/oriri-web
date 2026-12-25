@@ -1,6 +1,7 @@
 /** Today's plan as a ring: what the Day screen draws, and the one line under it. */
 import type { Grade, RingState } from '../functionClient'
 import type { PlanItem, PlanPillar } from './engine'
+import { dayParts } from './dayParts'
 import { FIRST_BREATH_ID } from './firstBreath'
 
 /** A copy of the server's grade rules (supabase/functions/server/game.ts), for the visitor's browser-only ring. A test keeps them equal. */
@@ -14,15 +15,16 @@ const NAME: Record<Grade, string> = { light: 'Light', full: 'Full', big: 'Big' }
 
 /**
  * A Member's `closed` and `grade` come only from `ring` (the server's). A visitor's are worked out here.
- * A visitor's minute with Bestie is a slice, but it does not close her ring alone.
+ * A visitor's minute with Bestie is a slice, but it does not close her ring alone. A day for one Pillar is a single slice.
  */
 export function ringView(
   items: PlanItem[],
   done: (id: string) => boolean,
   ring: RingState | null,
   isMember: boolean,
+  onePillar = false,
 ): { slices: RingSlice[]; doneCount: number; line: string; grade: Grade | null } {
-  const slices = items.map((i) => ({ id: i.id, pillar: i.pillar, done: done(i.id) }))
+  const slices = dayParts(items, done, onePillar, isMember && !!ring?.closed)
   const doneCount = slices.filter((s) => s.done).length
   const progress = `${doneCount} of ${slices.length} done today`
 

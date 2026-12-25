@@ -6,6 +6,7 @@
 import { PLAN_PILLAR, money, presentOption, type Plan, type PlanInputs, type PlanItem } from './engine';
 import { FIRST_BREATH_ID } from './firstBreath';
 import { PILLAR_NAME } from './focus';
+import { isBreath } from './dayParts';
 import type { CheckInInput, ServerDayPlan, ServerSuggestion } from '../functionClient';
 
 export function toServerCheckIn(i: PlanInputs): CheckInInput {
@@ -30,8 +31,6 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
     return {
       id: s.id,
       slug: s.slug,
-      light: s.light,
-      newForYou: s.newForYou,
       choiceRank: s.choiceRank,
       pillar: PLAN_PILLAR[pillar],
       label,
@@ -49,7 +48,9 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
       proof: { readyAt: s.readyAt, needsReflection: s.needsReflection ?? (s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID), done: s.done ?? null },
     };
   };
-  const items = p.suggestions.map(toItem);
+  const own = p.suggestions.map(toItem);
+  // One Pillar: Bestie's pick, the other recommendations in rank order, then her minute with Bestie.
+  const items = focus?.length === 1 ? [...own.filter((i) => !isBreath(i)), ...(p.choices ?? []).map(toItem), ...own.filter(isBreath)] : own;
   const total = items.reduce((t, x) => t + x.cost, 0);
-  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0), choices: (p.choices ?? []).map(toItem), note: p.note ?? null };
+  return { items, total, totalLabel: money(total), minutes: items.reduce((t, x) => t + x.minutes + (x.travelMin ?? 0), 0), note: p.note ?? null };
 }

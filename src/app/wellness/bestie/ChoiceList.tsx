@@ -1,4 +1,4 @@
-/** What she could do instead: the choices for her one Pillar, and the Swap panel on a card. Never a price (DEC-026). */
+/** The Swap panel on a card: what she could do instead. Never a price (DEC-026). */
 import type { Choice } from './swapView';
 
 export function ChoiceList({
@@ -6,17 +6,17 @@ export function ChoiceList({
   onPick,
   onNone,
   busy = false,
-  title = 'Or choose one of these',
-  none = 'None of these today',
+  title,
+  none,
 }: {
   options: Choice[];
   onPick: (id: string) => void;
-  /** The last row. Left out when there is no card to turn down. */
-  onNone?: () => void;
+  /** The last row: she keeps the card she has. */
+  onNone: () => void;
   /** While Bestie saves: taps wait, and the button she tapped keeps the focus (`disabled` would drop it). */
   busy?: boolean;
-  title?: string;
-  none?: string;
+  title: string;
+  none: string;
 }) {
   return (
     <div role="group" aria-label={title} aria-busy={busy}>
@@ -37,24 +37,22 @@ export function ChoiceList({
                 <span className="shrink-0 text-[14px] font-medium text-wb-plum">Choose</span>
               </span>
               <span className="mt-1 block text-[14px] text-wb-soft">
-                {o.why ? `${o.meta} · ${o.why}` : o.meta}
+                {`${o.meta} · ${o.why}`}
               </span>
             </button>
           </li>
         ))}
       </ul>
-      {onNone && (
-        <button
-          type="button"
-          aria-disabled={busy}
-          onClick={() => {
-            if (!busy) onNone();
-          }}
-          className="mt-2 h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum aria-disabled:opacity-50"
-        >
-          {none}
-        </button>
-      )}
+      <button
+        type="button"
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) onNone();
+        }}
+        className="mt-2 h-11 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum aria-disabled:opacity-50"
+      >
+        {none}
+      </button>
     </div>
   );
 }

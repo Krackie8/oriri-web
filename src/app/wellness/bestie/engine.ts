@@ -23,6 +23,8 @@ export interface PlanInputs {
   minutes: number;
   budget: number;
   area: string;
+  /** What she had swapped out or ticked today when she checked in: for one Pillar, no longer fresh. */
+  stale?: string[];
 }
 
 export type PlanPillar = 'move' | 'meal' | 'mindset' | 'meetup';
@@ -42,11 +44,7 @@ export interface PlanItem {
   id: string;
   /** A Member's: the Catalogue item it comes from (a visitor's `id` is that already). */
   slug?: string;
-  /** A Member's light version. */
-  light?: boolean;
-  /** A Member's: Bestie has never suggested it to her before. */
-  newForYou?: boolean;
-  /** For her one Pillar, where Bestie ranked it: 1 is Bestie's pick, null a card swapped in. Missing from an older server. */
+  /** For her one Pillar, where Bestie ranked it: 1 is Bestie's pick. Null or missing for any other card. */
   choiceRank?: number | null;
   pillar: PlanPillar;
   label: string; // Move / Meal / Me Time / Meet
@@ -344,12 +342,11 @@ function toItem(o: Option, dur: number, i: PlanInputs, f: Focus): PlanItem {
 }
 
 export interface Plan {
+  /** For one Pillar: Bestie's pick, then the other recommendations. She need not do them all, so its totals are only a sum. */
   items: PlanItem[];
   total: number;
   totalLabel: string;
   minutes: number;
-  /** What else she may choose for her one Pillar, best first. Not part of the totals. */
-  choices?: PlanItem[];
   /** Why a Pillar she picked has no card. */
   note?: string | null;
 }
@@ -374,16 +371,18 @@ const fitting = (f: Focus, i: PlanInputs, room: number, cap: number) =>
     .filter((o) => o.needs <= i.minutes && o.min <= room && maxOf(o) <= cap)
     .sort((a, b) => score(b, i, cap) - score(a, i, cap));
 
-const CHOICES = 3;
+const MOST = 3;
 
 /**
- * One Pillar: the best three, with a free one among them when one fits. A gentle one after two hard Move days is for
- * Members only: it needs her past days, and a visitor's are not recorded.
+ * One Pillar: Bestie's pick and up to two others, each fitting on its own, as the server's `pickOne` has it. Only fresh ones,
+ * with a free one among them when one fits; when nothing fresh is left, the best of the rest alone. Resting, and a gentle one
+ * after two hard Move days, are for Members only: they need her past days, and a visitor's are not recorded.
  */
-function threeFor(f: Focus, i: PlanInputs): PlanItem[] {
+function ideasFor(f: Focus, i: PlanInputs): PlanItem[] {
   const all = fitting(f, i, i.minutes, Math.max(0, i.budget));
-  const top = all.slice(0, CHOICES);
-  const free = all.find((o) => !o.range);
+  const fresh = all.filter((o) => !i.stale?.includes(o.key));
+  const top = fresh.length ? fresh.slice(0, MOST) : all.slice(0, 1);
+  const free = fresh.find((o) => !o.range);
   if (free && !top.includes(free)) top[top.length - 1] = free;
   return top.map((o, n) => ({ ...toItem(o, Math.min(o.max, i.minutes), i, f), choiceRank: n + 1 }));
 }
@@ -427,14 +426,13 @@ function oneEach(i: PlanInputs): PlanItem[] {
   return chosen.map(({ o, f, dur }) => toItem(o, dur, i, f));
 }
 
-/** Her day for the Pillars she picked: one card each, or for a single Pillar a pick and up to two more to choose from. */
+/** Her day for the Pillars she picked: one card each, or for a single Pillar a pick and up to two others. */
 export function buildPlan(i: PlanInputs, now = new Date()): Plan {
   NOW = now;
   const one = i.focus.length === 1;
-  const picked = one ? threeFor(i.focus[0], i) : oneEach(i);
-  const items = one ? picked.slice(0, 1) : picked;
+  const items = one ? ideasFor(i.focus[0], i) : oneEach(i);
   const covered = i.focus.filter((f) => items.some((x) => x.pillar === PLAN_PILLAR[f]));
-  return { ...summarise(items), choices: one ? picked.slice(1) : [], note: fitNote(i.focus, covered, i.minutes, one ? quickest(i.focus[0], i) : 0) };
+  return { ...summarise(items), note: fitNote(i.focus, covered, i.minutes, one ? quickest(i.focus[0], i) : 0) };
 }
 
 function summarise(items: PlanItem[]): Pick<Plan, 'items' | 'total' | 'totalLabel' | 'minutes'> {
@@ -443,18 +441,6 @@ function summarise(items: PlanItem[]): Pick<Plan, 'items' | 'total' | 'totalLabe
   const hi = ranges.reduce((s, r) => s + r[1], 0);
   return { items, total: items.reduce((s, x) => s + x.cost, 0), totalLabel: hi ? rangeLabel([lo, hi]) : 'Free', minutes: items.reduce((s, x) => s + x.minutes, 0) };
 }
-
-/** Makes one of the choices for her one Pillar her plan; the card it replaces joins the choices. */
-export function chooseItem(plan: Plan, id: string): Plan {
-  const next = plan.choices?.find((x) => x.id === id);
-  if (!next) return plan;
-  const old = plan.items.find((x) => x.choiceRank);
-  const choices = [...plan.choices!.filter((x) => x !== next), ...(old ? [old] : [])].sort((a, b) => a.choiceRank! - b.choiceRank!);
-  return { ...plan, ...summarise(plan.items.map((x) => (x === old ? next : x))), choices };
-}
-
-/** "None of these today": her one Pillar is over for the day. */
-export const dropPick = (plan: Plan): Plan => ({ ...plan, ...summarise(plan.items.filter((x) => !x.choiceRank)), choices: [] });
 
 /**
  * "Not feeling it?": replace one pick with the next best option of the same Pillar (the same kind first) that

@@ -6,33 +6,25 @@ import type { ServerDayPlan } from '../functionClient'
 
 const h = vi.hoisted(() => ({
   plan: null as unknown,
-  lists: [] as { options: { id: string }[]; onPick: (id: string) => unknown; onNone?: () => unknown; title?: string; busy?: boolean }[],
-  choose: vi.fn(),
-  skip: vi.fn(),
-  track: vi.fn(),
+  marketing: [] as { done: boolean }[],
 }))
 
-// The day needs the network and a browser; a server render shows what each plan looks like, and her taps are called by hand.
+// The day needs the network and a browser; a server render shows what each plan looks like.
 vi.mock('./viewer', () => ({ useViewer: () => (h.plan ? { kind: 'member', plan: h.plan } : { kind: 'visitor' }) }))
-vi.mock('../functionClient', () => ({ functionClient: { bestie: { choose: h.choose, skip: h.skip }, member: {} } }))
+vi.mock('../functionClient', () => ({ functionClient: { bestie: {}, member: {} } }))
 vi.mock('../../utils/wellnessApi', () => ({}))
 vi.mock('../../hooks/useAdmin', () => ({ useAdmin: () => ({ isAdmin: false }) }))
-vi.mock('./MorningCard', () => ({ useMorning: () => ({ day: 1, streak: null }), MorningCard: () => null, WrapUpHeader: () => <p>wrap-up header</p> }))
+vi.mock('./MorningCard', () => ({ useMorning: () => ({ day: 1, streak: null }), MorningCard: () => null, WrapUpHeader: ({ summary }: { summary: string }) => <p>wrap-up header: {summary}</p> }))
 vi.mock('../reminders/Reminders', () => ({ ReminderAsk: () => null }))
-vi.mock('../profile/Choices', () => ({ MarketingAsk: () => null }))
+vi.mock('../profile/Choices', () => ({
+  MarketingAsk: ({ items }: { items: { done: boolean }[] }) => {
+    h.marketing = items
+    return null
+  },
+}))
 vi.mock('./SuggestSheet', () => ({ SuggestSpot: () => null }))
 vi.mock('../analytics/utm', () => ({ withUtm: (to: string) => to }))
-vi.mock('../analytics/track', () => ({ track: h.track, ctaClick: vi.fn() }))
-vi.mock('./ChoiceList', async (orig) => {
-  const mod = await orig<typeof import('./ChoiceList')>()
-  return {
-    ...mod,
-    ChoiceList: (p: Parameters<typeof mod.ChoiceList>[0]) => {
-      h.lists.push(p)
-      return <mod.ChoiceList {...p} />
-    },
-  }
-})
+vi.mock('../analytics/track', () => ({ track: vi.fn(), ctaClick: vi.fn() }))
 
 import DayScreen from './DayScreen'
 
@@ -40,7 +32,7 @@ const meal = (id: string, title: string, over: Partial<Suggestion> = {}): Sugges
   id, slug: 'not-in-code', title, pillars: ['meal'], pillar: 'meal', minutes: 30, costAed: 77, light: false, outdoor: false,
   energyFit: ['steady'], why: `Why ${title}.`, newForYou: false, needsReflection: false, done: null, ...over,
 })
-const BOWL = meal('s1', 'Poke bowl'), JUICE = meal('s2', 'Fresh juice'), MEZZE = meal('s3', 'Mezze plate')
+const BOWL = meal('s1', 'Poke bowl', { choiceRank: 1 }), JUICE = meal('s2', 'Fresh juice', { choiceRank: 2, minutes: 15 }), MEZZE = meal('s3', 'Mezze plate', { choiceRank: 3, minutes: 20 })
 const BREATH = meal('s0', 'One minute with Bestie', { slug: 'firstbreath', pillars: ['mindset'], pillar: 'mindset', done: { completionId: 'c0', at: '2026-12-24T05:00:00Z' } })
 
 const day = (focus: Pillar[] | null, suggestions: Suggestion[], choices: Suggestion[] = [], note: string | null = null): ServerDayPlan => ({
@@ -49,7 +41,6 @@ const day = (focus: Pillar[] | null, suggestions: Suggestion[], choices: Suggest
 })
 const show = (plan: ServerDayPlan | null) => {
   h.plan = plan
-  h.lists.length = 0
   return renderToStaticMarkup(<StaticRouter location="/plan/day"><DayScreen /></StaticRouter>).replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
 }
 
@@ -63,116 +54,132 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+/** The same card, ticked. */
+const ticked = (s: Suggestion): Suggestion => ({ ...s, done: { completionId: `c-${s.id}`, at: '2026-12-24T05:50:00Z' } })
+const DONE = { closed: true, grade: 'light' as const }
+/** A one-Pillar day with these of its cards ticked. */
+const mealDay = (cards: Suggestion[], done: string[] = [], over: Partial<ServerDayPlan> = {}) => {
+  const seen = cards.map((s) => (done.includes(s.id) ? ticked(s) : s))
+  return { ...day(['meal'], seen.filter((s) => s.choiceRank === 1), seen.filter((s) => s.choiceRank !== 1)), ring: done.length ? DONE : { closed: false, grade: null }, ...over }
+}
+/** What she reads, without the tags. */
+const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+/** Every card, in the order shown, with whether it is ticked. */
+const cardsOf = (html: string) => [...html.matchAll(/aria-checked="(true|false)" aria-label="(?:Mark|Undo) ([^"]+?)(?: as done)?"/g)].map((m) => [m[2], m[1] === 'true'])
+const inOrder = (html: string, ...texts: string[]) => {
+  const text = words(html)
+  const at = texts.map((t) => text.indexOf(t))
+  expect(at, texts.join(' | ')).not.toContain(-1)
+  expect([...at].sort((a, b) => a - b)).toEqual(at)
+}
+const NO_CHOOSING = /Choose|None of these|Swap for something else|Skip today|Your pick/
+
 describe('her day, one Pillar picked', () => {
-  it('three options: the pick first, then two she may choose instead, with no Swap, Skip or price', () => {
-    const html = show(day(['meal'], [BOWL], [JUICE, MEZZE]))
-    expect(html).toContain("Bestie's pick for Meal")
-    expect(html).toContain("Bestie's pick is first. Two more below if you'd rather.")
-    const at = ['Poke bowl', 'Or choose one of these', 'Fresh juice', 'Mezze plate', 'None of these today'].map((t) => html.lastIndexOf(t))
-    expect(at.every((x) => x > 0)).toBe(true)
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
-    expect(html).not.toContain('Swap for something else')
-    expect(html).not.toContain('Skip today')
-    expect(html.replace(/<[^>]*>/g, ' ')).not.toContain('77')
-    expect(html).toContain('0 of 1 done today')
+  it("three cards: Bestie's pick, then the others, all in full, with nothing to choose, swap or skip", () => {
+    const html = show(mealDay([BOWL, JUICE, MEZZE]))
+    inOrder(html, 'Meal ideas for today', 'Do one, two or all three. Each fits your time on its own.', "Bestie's pick", 'Poke bowl', 'Why Poke bowl.', 'Other recommendations', 'Fresh juice', 'Why Fresh juice.', 'Mezze plate', 'Why Mezze plate.')
+    expect(cardsOf(html)).toEqual([['Poke bowl', false], ['Fresh juice', false], ['Mezze plate', false]])
+    expect(html).not.toMatch(NO_CHOOSING)
+    expect(words(html)).not.toContain('77') // never a price
     expect(html).toContain('with Meal as your focus.')
   })
-  it('two options: one more', () => {
-    expect(show(day(['meal'], [BOWL], [JUICE]))).toContain("Bestie's pick is first. One more below if you'd rather.")
+  it('two cards: one other', () => {
+    const html = show(mealDay([BOWL, JUICE]))
+    inOrder(html, 'Do one or both. Each fits your time on its own.', "Bestie's pick", 'Poke bowl', 'Other recommendations', 'Fresh juice')
   })
-  it('one option: no line and no list, and Swap and Skip as on any card', () => {
-    const html = show(day(['meal'], [BOWL]))
-    expect(html).toContain("Bestie's pick for Meal")
-    expect(html).not.toContain("Bestie's pick is first.")
-    expect(html).not.toContain('Or choose one of these')
-    expect(html).toContain('Swap for something else')
-    expect(html).toContain('Skip today')
-  })
-  it('one option, swapped for another: her pick, with no line', () => {
-    const html = show(day(['meal'], [{ ...BOWL, choiceRank: null }]))
-    expect(html).toContain('Your pick for Meal')
-    expect(html).not.toContain("Bestie's pick")
-  })
-  it('after she chooses another it is her pick, reload or not, until she goes back', () => {
-    const [bowl, juice] = [{ ...BOWL, choiceRank: 1 }, { ...JUICE, choiceRank: 2 }]
-    const hers = show(day(['meal'], [juice], [bowl]))
-    expect(hers).toContain('Your pick for Meal')
-    expect(hers).toContain('Or choose one of these')
-    expect(hers).not.toContain("Bestie's pick")
-    const back = show(day(['meal'], [bowl], [juice]))
-    expect(back).toContain("Bestie's pick for Meal")
-    expect(back).toContain("Bestie's pick is first. One more below if you'd rather.")
-  })
-  it('the choices leave out the reason they all share', () => {
-    const html = show(day(['meal'], [BOWL], [{ ...JUICE, newForYou: true }]))
-    expect(html).toContain('30 min · New for you')
-    expect(html).not.toContain('Why Fresh juice.')
-    expect(html).toContain('Why Poke bowl.')
-  })
-  it('her pick comes before the minute she took with Bestie', () => {
-    const html = show(day(['meal'], [BREATH, BOWL], [JUICE]))
-    expect(html.indexOf('Mark Poke bowl')).toBeLessThan(html.indexOf('Undo One minute'))
-    expect(html.indexOf('Fresh juice')).toBeLessThan(html.indexOf('Undo One minute'))
-  })
-  it('looks the same in the evening, when the day turns into the Wrap-up', () => {
-    vi.setSystemTime(new Date('2026-12-24T15:00:00Z'))
-    const html = show(day(['meal'], [BOWL], [JUICE]))
-    expect(html).toContain('wrap-up header')
-    expect(html).toContain("Bestie's pick for Meal")
-    expect(html).toContain('Or choose one of these')
-  })
-  it('once ticked, says she is done for today', () => {
-    expect(show(day(['meal'], [{ ...BOWL, done: { completionId: 'c1', at: '2026-12-24T05:50:00Z' } }]))).toContain('Done for today. Wrap up your day')
-  })
-})
-
-describe('her one Pillar, when the pick was retired during the day', () => {
-  it('shows the choices alone, with nothing to turn down', () => {
-    for (const at of ['2026-12-24T06:00:00Z', '2026-12-24T15:00:00Z']) {
-      vi.setSystemTime(new Date(at))
-      const html = show(day(['meal'], [], [JUICE, MEZZE]))
-      expect(html).toContain('Choose one for Meal')
-      expect(html).toContain('These still fit your day')
-      expect(html).toContain('Fresh juice')
-      expect(html).toContain('Mezze plate')
-      expect(html).not.toMatch(/None of these today|That's okay|pick is first|0 of 0|in total|Wrap up|wrap-up/)
-      expect(html.match(/Check in again</g)).toHaveLength(1)
+  it('one card: no line and no other recommendations, ticked or not', () => {
+    for (const done of [[], ['s1']]) {
+      const html = show(mealDay([BOWL], done))
+      inOrder(html, 'Meal ideas for today', "Bestie's pick", 'Poke bowl')
+      expect(html).not.toMatch(/Other recommendations|on its own|if you want more/)
+      expect(html).not.toMatch(NO_CHOOSING)
     }
   })
-  it('keeps the minute she took with Bestie below them', () => {
-    const html = show(day(['meal'], [BREATH], [JUICE]))
-    expect(html.indexOf('Fresh juice')).toBeLessThan(html.indexOf('Undo One minute'))
-    expect(html).not.toContain("That's okay")
-    expect(html).not.toContain('Done for today')
+  it('the pick was retired: the others show under Other recommendations', () => {
+    const html = show(mealDay([JUICE, MEZZE]))
+    inOrder(html, 'Meal ideas for today', 'Do one or both. Each fits your time on its own.', 'Other recommendations', 'Fresh juice', 'Mezze plate')
+    expect(html).not.toContain("Bestie's pick")
+    // One card left has nothing to be other than.
+    expect(show(mealDay([MEZZE]))).not.toMatch(/Other recommendations|Bestie's pick|on its own/)
   })
-  it('Choose works without a pick', async () => {
-    show(day(['meal'], [], [JUICE, MEZZE]))
-    h.choose.mockResolvedValue({ ok: true, data: { outcome: 'planned', plan: day(['meal'], [MEZZE], [JUICE]) } })
-    await h.lists[0].onPick('s3')
-    expect(h.choose.mock.calls).toEqual([['s3']])
-    expect(h.track).toHaveBeenCalledWith('plan_item_choose', { from: '', to: 's3' })
-  })
-})
 
-describe('choosing', () => {
-  it('Choose asks Bestie for that one, once, and tracks it', async () => {
-    show(day(['meal'], [BOWL], [JUICE, MEZZE]))
-    h.choose.mockResolvedValue({ ok: true, data: { outcome: 'planned', plan: day(['meal'], [MEZZE], [BOWL, JUICE]) } })
-    await h.lists[0].onPick('s3')
-    expect(h.choose.mock.calls).toEqual([['s3']])
-    expect(h.track).toHaveBeenCalledWith('plan_item_choose', { from: 's1', to: 's3' })
+  const ORDERS = [['s1', 's2', 's3'], ['s1', 's3', 's2'], ['s2', 's1', 's3'], ['s2', 's3', 's1'], ['s3', 's1', 's2'], ['s3', 's2', 's1']]
+  it.each(ORDERS)('ticked in the order %s, %s, %s: the cards stay put, the line follows, and the first tick is the day', (...order) => {
+    const lines = ["That's your Meal done. The others are here if you want more.", "That's your Meal done. The other is here if you want more.", null]
+    const minutes: Record<string, number> = { s1: 30, s2: 15, s3: 20 }
+    for (const n of [1, 2, 3]) {
+      const done = order.slice(0, n)
+      const html = show(mealDay([BOWL, JUICE, MEZZE], done))
+      expect(cardsOf(html)).toEqual([['Poke bowl', done.includes('s1')], ['Fresh juice', done.includes('s2')], ['Mezze plate', done.includes('s3')]])
+      const line = lines[n - 1]
+      if (line) expect(html).toContain(line)
+      else expect(html).not.toContain('if you want more')
+      expect(html).not.toContain('on its own')
+      expect(words(html)).toContain('Light day')
+      const sum = done.reduce((t, id) => t + minutes[id], 0)
+      expect(words(html)).toContain(sum === 65 ? '1 hr 5 min in total' : `${sum} min in total`)
+      expect(words(html)).toContain('1 of 1 done today.') // the date card
+      expect(words(html)).toContain('Done for today. Wrap up your day when you’re ready.')
+      expect(words(html)).not.toMatch(/\d of [23]/)
+      expect(h.marketing).toEqual([{ id: 'day', pillar: 'meal', done: true }])
+    }
   })
-  it('a choice that is no longer offered is not tracked as made', async () => {
-    show(day(['meal'], [BOWL], [JUICE]))
-    h.choose.mockResolvedValue({ ok: true, data: { outcome: 'notOffered' } })
-    await h.lists[0].onPick('s2')
-    expect(h.track).not.toHaveBeenCalledWith('plan_item_choose', expect.anything())
+  it('the line is a polite live region that is there before she ticks', () => {
+    const live = /<p aria-live="polite"[^>]*>([^<]*)<\/p>/
+    expect(show(mealDay([BOWL, JUICE])).match(live)?.[1]).toContain('Do one or both.')
+    expect(show(mealDay([BOWL, JUICE], ['s2'])).match(live)?.[1]).toContain("That's your Meal done.")
+    expect(show(mealDay([BOWL, JUICE], ['s1', 's2'])).match(live)?.[1]).toBe('')
   })
-  it('None of these today skips the pick', async () => {
-    show(day(['meal'], [BOWL], [JUICE]))
-    h.skip.mockResolvedValue({ ok: true, data: { outcome: 'planned', plan: day(['meal'], []) } })
-    await h.lists[0].onNone!()
-    expect(h.skip.mock.calls).toEqual([['s1']])
+  it('before a tick: no total, since she need not do them all, and nothing is finished', () => {
+    const html = words(show(mealDay([BOWL, JUICE, MEZZE])))
+    expect(html).toContain('0 of 1 done today')
+    expect(html).not.toMatch(/in total|Done for today|\d of [23]/)
+    expect(html).toContain('Tick what you did.')
+    expect(h.marketing).toEqual([{ id: 'day', pillar: 'meal', done: false }])
+  })
+  it('each ticked card has its feeling, photo, thought and "Where did you go?"', () => {
+    const places = [{ id: 'v1', name: 'Reform Club', area: 'JLT', km: 1, mapsUrl: 'https://maps.example/v1' }]
+    const full = [BOWL, JUICE, MEZZE].map((s) => ({ ...s, places, placeScope: 'nearby' as const, needsReflection: true }))
+    const count = (html: string, text: string) => words(html).split(text).length - 1
+    const html = show(mealDay(full, ['s1', 's3']))
+    for (const text of ['How did it feel?', 'Add a photo', 'Add a thought', 'Where did you go?']) expect(count(html, text), text).toBe(2)
+    expect(html.match(/Plan more like this"/g)!.length).toBeGreaterThanOrEqual(3)
+    // Two thoughts on one screen: each label names its own box.
+    const ids = [...html.matchAll(/<textarea id="([^"]+)"/g)].map((m) => m[1])
+    expect(new Set(ids).size).toBe(2)
+    for (const id of ids) expect(html).toContain(`for="${id}"`)
+  })
+  it('the minute she took with Bestie comes last, and neither finishes the day nor counts beside it', () => {
+    const plan = (done: string[]) => {
+      const p = mealDay([BOWL, JUICE], done)
+      return { ...p, suggestions: [BREATH, ...p.suggestions] }
+    }
+    const before = show(plan([]))
+    expect(cardsOf(before).map((c) => c[0])).toEqual(['Poke bowl', 'Fresh juice', 'One minute with Bestie'])
+    expect(words(before)).toContain('0 of 1 done today')
+    expect(before).toContain('Do one or both.')
+    expect(h.marketing.every((i) => i.done)).toBe(false)
+    expect(words(show(plan(['s2'])))).toContain('1 of 1 done today.')
+    expect(h.marketing.every((i) => i.done)).toBe(true)
+  })
+  it('keeps this layout in the evening Wrap-up, and says nothing about what is still open', () => {
+    vi.setSystemTime(new Date('2026-12-24T15:00:00Z'))
+    const open = show(mealDay([BOWL, JUICE, MEZZE]))
+    expect(open).toContain('wrap-up header: 0 of 1 done')
+    expect(open).toContain('Meal ideas for today')
+    const html = show(mealDay([BOWL, JUICE, MEZZE], ['s1']))
+    expect(html).toContain('wrap-up header: 1 of 1 done')
+    expect(cardsOf(html).map((c) => c[0])).toEqual(['Poke bowl', 'Fresh juice', 'Mezze plate'])
+    expect(words(html)).toContain('Done for today.')
+    expect(html).not.toMatch(/still open|Wrap up your day/)
+  })
+  it('a card she ticked was retired since: the server still has her day as done, and so does all of it', () => {
+    const html = words(show(mealDay([JUICE, MEZZE], [], { ring: DONE })))
+    expect(html).toContain("That's your Meal done. The others are here if you want more.")
+    expect(html).toContain('Light day')
+    expect(html).toContain('1 of 1 done today.')
+    expect(html).toContain('Done for today.')
+    expect(html).not.toContain('in total') // its minutes are not known here
   })
 })
 
@@ -184,10 +191,10 @@ describe('an empty plan', () => {
       const html = show(day(['move'], [], [], NOTE))
       expect(html).toContain(NOTE)
       expect(html.match(/Check in again</g)).toHaveLength(1)
-      expect(html).not.toMatch(/0 of 0|in total|Today’s plan|pick for|Wrap up|wrap-up/)
+      expect(html).not.toMatch(/0 of 0|in total|Today’s plan|ideas for today|Wrap up|wrap-up/)
     }
   })
-  it('after None of these today, says that is okay', () => {
+  it('once every card is gone, says that is okay', () => {
     const html = show(day(['meal'], []))
     expect(html).toContain("That's okay. Check in again if you'd like something else.")
     expect(html).toContain('/plan/inputs?again=1')
@@ -197,17 +204,19 @@ describe('an empty plan', () => {
     expect(html).toContain(NOTE)
     expect(html).toContain('1 of 1 done today')
     expect(html).toContain('Undo One minute')
-    expect(html).not.toContain("Bestie's pick for")
+    expect(html).not.toContain('ideas for today')
   })
 })
 
 describe('her day, two Pillars picked', () => {
   const WALK = meal('s4', 'Sunset walk', { pillars: ['move'], pillar: 'move' })
-  it('a card for each with Swap and Skip, and no choices', () => {
+  it('a card for each with Swap and Skip, a total, and no ideas list', () => {
     const html = show(day(['meal', 'move'], [WALK, BOWL]))
     expect(html).toContain('Today’s plan')
     expect(html.match(/Swap for something else"/g)?.length).toBeGreaterThanOrEqual(2)
-    expect(html).not.toContain('Or choose one of these')
+    expect(html).toContain('1 hr in total')
+    expect(html).toContain('0 of 2 done today')
+    expect(html).not.toMatch(/ideas for today|Other recommendations/)
     expect(html).toContain('with Move and Meal as your focus.')
   })
   it('once both are skipped, does not say where her time went', () => {
@@ -227,6 +236,10 @@ it('a plan from the old server still shows, with no focus named', () => {
   const html = show({ ...old, checkIn })
   expect(html).toContain('Today’s plan')
   expect(html).toContain('Planned around your steady energy and 1 hr.')
+  expect(cardsOf(html)).toEqual([['Poke bowl', false]])
+  expect(html).toContain('30 min in total')
+  expect(html).toContain('Swap for something else')
+  expect(html).toContain('Skip today')
 })
 
 describe('a visitor', () => {
@@ -242,62 +255,41 @@ describe('a visitor', () => {
     ]))
     vi.stubGlobal('localStorage', memory(ticked.length ? [['wb_tracker_v1', JSON.stringify({ '2026-12-24': { items: [], done: ticked } })]] : []))
   }
-  const cards = (html: string) => [...html.matchAll(/(?:Mark|Undo) ([^"]+?)(?: as done)?"/g)].map((m) => m[1])
+  const cards = (html: string) => cardsOf(html).map((c) => String(c[0]))
 
-  it('one Pillar: a pick and two more, with no Swap', () => {
+  it('one Pillar: the same day as a Member', () => {
     answered({ focus: ['meal'] })
     const html = show(null)
-    expect(html).toContain("Bestie's pick for Meal")
-    expect(html).toContain("Bestie's pick is first. Two more below if you'd rather.")
-    expect(html).toContain('Or choose one of these')
-    expect(cards(html)).toHaveLength(1)
-    expect(h.lists[0].options).toHaveLength(2)
-    expect(html).toContain('0 of 1 done today')
-    expect(html).not.toContain('Swap for something else')
-    expect(html).not.toContain('Skip today')
+    inOrder(html, 'Meal ideas for today', 'Do one, two or all three. Each fits your time on its own.', "Bestie's pick", 'Other recommendations')
+    expect(cards(html)).toHaveLength(3)
+    expect(words(html)).toContain('0 of 1 done today')
+    expect(html).not.toMatch(NO_CHOOSING)
+    expect(html).not.toContain('in total')
   })
-  it('chooses another, still hers after a reload, and can go back; nothing is sent', async () => {
-    answered({ focus: ['meal'] })
-    const [first] = cards(show(null))
-    const { id, title } = h.lists[0].options[1] as { id: string; title: string }
-    await h.lists[0].onPick(id)
-    const hers = show(null)
-    expect(cards(hers)).toEqual([title])
-    expect(hers).toContain('Your pick for Meal')
-    expect(hers).not.toContain("Bestie's pick")
-    const back = (h.lists[0].options as { id: string; title: string }[]).find((o) => o.title === first)!
-    await h.lists[0].onPick(back.id)
-    expect(show(null)).toContain("Bestie's pick for Meal")
-    expect(h.track).toHaveBeenCalledWith('plan_item_choose', { from: back.id, to: id })
-    expect(h.choose).not.toHaveBeenCalled()
-  })
-  it('None of these today ends the Pillar, reload or not', async () => {
-    answered({ focus: ['meal'] })
-    show(null)
-    await h.lists[0].onNone!()
-    const html = show(null)
-    expect(html).toContain("That's okay. Check in again if you'd like something else.")
-    expect(html.match(/Check in again</g)).toHaveLength(1)
-    expect(html).not.toMatch(/0 of 0|in total|Today’s plan|pick for|Or choose/)
-    expect(h.skip).not.toHaveBeenCalled()
-  })
-  it('the choices go once she ticks', () => {
+  it('a tick on any card is there after a reload, finishes her day, and moves nothing', () => {
     answered({ focus: ['meet_up'], minutes: 30 })
-    expect(show(null)).toContain('Or choose one of these')
-    answered({ focus: ['meet_up'], minutes: 30 }, { ticked: ['friendwalk'] })
-    const html = show(null)
-    expect(cards(html)).toEqual(['Walk-and-talk with a friend'])
-    expect(html).toContain("Bestie's pick for Meet")
-    expect(html).not.toMatch(/Or choose one of these|pick is first/)
-    expect(html).toContain('Done for today.')
+    const before = cards(show(null))
+    expect(before).toHaveLength(3)
+    const ids: Record<string, string> = { 'Walk-and-talk with a friend': 'friendwalk', 'Tea with a friend, at home or on a call': 'teafriend', "Message a friend you haven't seen in a while": 'reachout' }
+    expect(before.every((t) => ids[t])).toBe(true)
+    for (const title of before) {
+      answered({ focus: ['meet_up'], minutes: 30 }, { ticked: [ids[title]] })
+      const html = show(null)
+      expect(cardsOf(html)).toEqual(before.map((t) => [t, t === title]))
+      expect(html).toContain("That's your Meet done. The others are here if you want more.")
+      expect(words(html)).toContain('day · Join to keep your Full days')
+      expect(words(html)).toMatch(/\d+ min in total/)
+      expect(words(html)).toContain('1 of 1 done today.')
+      expect(words(html)).toContain('Done for today. Bestie learns from your ticks.')
+    }
   })
-  it('two Pillars: a card for each with Swap, in tap order, and no choices', () => {
+  it('two Pillars: a card for each with Swap, in tap order', () => {
     answered({ focus: ['meal', 'move'] })
     const html = show(null)
     expect(html).toContain('Today’s plan')
     expect(cards(html)).toHaveLength(2)
     expect(html).toContain('Swap for something else')
-    expect(html).not.toContain('Or choose one of these')
+    expect(html).not.toContain('Other recommendations')
     expect(html).not.toContain('Rest')
   })
   it('says when one of them did not fit', () => {
@@ -308,7 +300,7 @@ describe('a visitor', () => {
     answered({ focus: ['move'], minutes: 5 })
     const html = show(null)
     expect(html).toContain('Move needs at least 10 minutes. Add a little time, or pick something else.')
-    expect(html).not.toMatch(/0 of 0|in total|Today’s plan|pick for/)
+    expect(html).not.toMatch(/0 of 0|in total|Today’s plan|ideas for today/)
     answered({ focus: ['move'], minutes: 5 }, { ticked: ['firstbreath'] })
     const breath = show(null)
     expect(breath).toContain('1 of 1 done today')
@@ -317,7 +309,8 @@ describe('a visitor', () => {
   it('before she Joins: counts her picks, and never says an empty day is ready', () => {
     answered({ focus: ['meal'] }, { open: false, ticked: ['firstbreath'] })
     const html = show(null)
-    expect(html).toContain('1 pick · ')
+    expect(html).toContain('3 picks')
+    expect(html).not.toMatch(/3 picks ·/) // she need not do them all
     expect(html).toContain('Your day is ready')
     answered({ focus: ['move'], minutes: 5 }, { open: false })
     const none = show(null)

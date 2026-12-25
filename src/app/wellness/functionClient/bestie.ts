@@ -92,7 +92,7 @@ export interface DayPlan {
   engineVersion: string
   checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; /** Null, or missing from an older function, for a Check-in without one. */ focus?: Pillar[] | null; area: string }
   suggestions: Suggestion[]
-  /** What else she may choose for her one Pillar, best first. Optional, like `note`: an older function sends neither. */
+  /** The other recommendations for her one Pillar, best first: hers to do as well. Optional, like `note`: an older function sends neither. */
   choices?: Suggestion[]
   /** Why a Pillar she picked has no card, or null. */
   note?: string | null
@@ -107,7 +107,7 @@ export type CheckInOutcome =
   | { outcome: 'signedOut' }
 
 export type OptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
-/** `gone`: the Suggestion is no longer open in today's plan. `notOffered`: the pick is not among her choices any more. */
+/** `gone`: the Suggestion is no longer open in today's plan. `notOffered`: what she would swap to is not offered any more. */
 export type ChangeOutcome =
   | { outcome: 'planned'; plan: DayPlan; game?: GameProgress }
   | { outcome: 'gone' }
@@ -257,14 +257,6 @@ export function createBestie(core: Core) {
     /** She picked one: the old Suggestion is swapped, the ones she passed on are recorded too. */
     async swap(suggestionId: string, catalogueItemId: string): Promise<Result<ChangeOutcome>> {
       const r = await core.request<{ plan: DayPlan }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/swap`, { body: { catalogueItemId } })
-      if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
-      if (r.error.status === 400) return { ok: true, data: { outcome: 'notOffered' } }
-      return changeError(r)
-    },
-
-    /** She would rather have another of the choices for her one Pillar. It costs nothing, and she can go back and forth. */
-    async choose(suggestionId: string): Promise<Result<ChangeOutcome>> {
-      const r = await core.request<{ plan: DayPlan }>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/choose`)
       if (r.ok) return { ok: true, data: { outcome: 'planned', plan: r.data.plan } }
       if (r.error.status === 400) return { ok: true, data: { outcome: 'notOffered' } }
       return changeError(r)

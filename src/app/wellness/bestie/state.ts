@@ -5,11 +5,13 @@
  */
 import type { Plan, PlanInputs } from './engine';
 import { focusOf } from './focus';
+import { tickedIds } from './tracker';
 
 const INPUTS = 'wb_plan_inputs';
 const USED = 'wb_free_day_emails';
 const UNLOCKED = 'wb_free_day_unlocked';
 const CHANGED = 'wb_plan_swapped_v1';
+const SKIPPED = 'wb_plan_skipped_v1';
 
 export const DEFAULT_INPUTS: PlanInputs = { energy: 'Steady', focus: [], minutes: 60, budget: 100, area: '' };
 
@@ -39,8 +41,29 @@ function writeUnlock(u: Unlock) {
   }
 }
 
-/** Her answers, once she submits the Check-in. She gets a plan made again, even for the same answers. */
-export function saveInputs(i: PlanInputs) {
+/** What she passed on, kept for this visit only. */
+export function loadSkipped(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(SKIPPED) || '[]');
+  } catch {
+    return [];
+  }
+}
+export function saveSkipped(v: string[]) {
+  try {
+    sessionStorage.setItem(SKIPPED, JSON.stringify(v));
+  } catch {
+    /* private mode */
+  }
+}
+
+/**
+ * Her answers, once she submits the Check-in. She gets a plan made again, even for the same answers. What she swapped out or
+ * ticked before now is saved with them, so every reload makes this same plan, with the cards she ticks since still in it.
+ */
+export function saveInputs({ stale: _before, ...answers }: PlanInputs) {
+  const stale = [...new Set([...loadSkipped(), ...tickedIds()])];
+  const i: PlanInputs = stale.length ? { ...answers, stale } : answers;
   try {
     sessionStorage.setItem(INPUTS, JSON.stringify(i));
     sessionStorage.removeItem(CHANGED);
@@ -67,7 +90,7 @@ export function loadInputs(): PlanInputs | null {
   return u?.inputs ? complete(u.inputs) : null;
 }
 
-/** What a visitor swapped or chose: kept for this visit and this day, tied to the answers it was made for. */
+/** What a visitor swapped: kept for this visit and this day, tied to the answers it was made for. */
 export function loadChanged(i: PlanInputs): Plan | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(CHANGED) || 'null');

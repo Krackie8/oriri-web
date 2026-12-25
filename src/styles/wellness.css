@@ -154,6 +154,9 @@ html.wb-site body {
 .wb-fresh > li:nth-child(2) { animation-delay: 70ms; }
 .wb-fresh > li:nth-child(3) { animation-delay: 125ms; }
 .wb-fresh > li:nth-child(n + 4) { animation-delay: 165ms; }
+/* A second list, which goes on from the first card. */
+.wb-fresh--next > li:nth-child(1) { animation-delay: 70ms; }
+.wb-fresh--next > li:nth-child(n + 2) { animation-delay: 125ms; }
 
 /* A row or panel that shows up while she is on the page. */
 .wb-arrive {

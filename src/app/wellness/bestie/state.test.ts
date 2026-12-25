@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadChanged, loadInputs, localDay, saveChanged, saveInputs, setUnlocked } from './state'
-import { buildPlan, dropPick, type PlanInputs } from './engine'
+import { loadChanged, loadInputs, localDay, saveChanged, saveInputs, saveSkipped, setUnlocked } from './state'
+import { buildPlan, swapItem, type PlanInputs } from './engine'
+import { saveToday, setDone } from './tracker'
 
 const memoryStorage = () => {
   const m = new Map<string, string>()
@@ -42,23 +43,47 @@ describe('loadInputs', () => {
 })
 
 describe('what a visitor changed in her plan', () => {
-  const i: PlanInputs = { energy: 'Steady', focus: ['meal'], minutes: 60, budget: 200, area: 'JLT' }
-  const none = dropPick(buildPlan(i))
+  const i: PlanInputs = { energy: 'Steady', focus: ['meal', 'move'], minutes: 60, budget: 200, area: 'JLT' }
+  const before = buildPlan(i)
+  const swapped = swapItem(i, before, before.items[0].id)!
   it('is kept for the answers it was made for', () => {
-    saveChanged(i, none)
-    expect(loadChanged(i)).toEqual(none)
+    saveChanged(i, swapped)
+    expect(loadChanged(i)).toEqual(swapped)
     expect(loadChanged({ ...i, minutes: 30 })).toBeNull()
   })
   it('goes when she checks in again, even with the same answers', () => {
-    saveChanged(i, none)
+    saveChanged(i, swapped)
     saveInputs(i)
     expect(loadChanged(i)).toBeNull()
   })
   it('does not outlast its day', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 11, 24, 23, 0))
-    saveChanged(i, none)
+    saveChanged(i, swapped)
     vi.setSystemTime(new Date(2026, 11, 25, 7, 0))
     expect(loadChanged(i)).toBeNull()
+  })
+})
+
+describe('what is no longer fresh when she checks in', () => {
+  const i: PlanInputs = { energy: 'Steady', focus: ['meal'], minutes: 60, budget: 200, area: 'JLT' }
+  const cards = () => buildPlan(loadInputs()!).items.map((x) => x.id)
+  it('is what she swapped out or ticked today, and it stays the same for every reload of that plan', () => {
+    saveInputs(i)
+    const first = cards()
+    expect(first).toHaveLength(3)
+    saveToday(buildPlan(loadInputs()!).items, i.focus)
+    setDone(first[1], true)
+    expect(cards()).toEqual(first) // a reload keeps the card she ticked
+    saveSkipped([first[2]])
+    saveInputs({ ...loadInputs()!, budget: 190 })
+    const second = cards()
+    expect(second).toContain(first[0])
+    expect(second).not.toContain(first[1])
+    expect(second).not.toContain(first[2])
+    // Checking in once more, with her tick's card gone from the plan, does not bring it back.
+    saveToday(buildPlan(loadInputs()!).items, i.focus)
+    saveInputs(loadInputs()!)
+    expect(cards()).toEqual(second)
   })
 })

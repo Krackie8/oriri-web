@@ -80,21 +80,6 @@ describe('bestie.options, swap and skip (#71)', () => {
   })
 })
 
-describe('bestie.choose: another of the choices for her one Pillar', () => {
-  it('sends which one, and returns the plan', async () => {
-    const { fc, fake } = client({ 'POST /bestie/suggestions/s2/choose': reply(200, { success: true, plan }) })
-    expect(await fc.bestie.choose('s2')).toEqual({ ok: true, data: { outcome: 'planned', plan } })
-    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: '/bestie/suggestions/s2/choose', token: 'user-token' })
-  })
-  it('a stale screen is notOffered or gone; a 500 stays an error', async () => {
-    const at = (status: number) => client({ 'POST /bestie/suggestions/s2/choose': reply(status, {}) }).fc.bestie.choose('s2')
-    expect(await at(400)).toEqual({ ok: true, data: { outcome: 'notOffered' } })
-    expect(await at(404)).toEqual({ ok: true, data: { outcome: 'gone' } })
-    expect(await at(401)).toEqual({ ok: true, data: { outcome: 'signedOut' } })
-    expect((await at(500)).ok).toBe(false)
-  })
-})
-
 describe('bestie.feel (DEC-068)', () => {
   it('sends the feeling, or null to take it back, and says whether Bestie learns from it', async () => {
     const { fc, fake } = client({ 'POST /bestie/suggestions/s1/feel': reply(200, { success: true, learns: true }) })
