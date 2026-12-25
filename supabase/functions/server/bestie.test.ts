@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, tapPlace, wentTo, undoCompletion, createMemoryPhotoStore, createMemoryBestieStore, LEGACY_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
+import { checkIn, todayPlan, swapOptions, swapSuggestion, complete, tapPlace, wentTo, undoCompletion, createMemoryPhotoStore, createMemoryBestieStore, EARNS_NOTHING, LEGACY_ENGINE_VERSION, why, type DayPlan, type PlaceCard } from './bestie'
 import { mapsUrl, type PlaceOffer } from './placesNearby'
 import { travelMin } from './areas'
 import { smallCatalogue } from './testCatalogue'
 import { sunsetAt } from './morning'
+import { dubaiDayBounds } from './proof'
 import { FIRST_SEED, QUICK_SEED } from './catalogueSeed'
 
 const MEMBER = { id: 'm1' }
@@ -513,7 +514,7 @@ describe('taps and "Where did you go?"', () => {
     return p.suggestions[0].id
   }
   const tick = async (store: ReturnType<typeof seeded>, memberId: string, suggestionId: string, at = NOV.toISOString()) =>
-    (await store.recordCompletion({ memberId, suggestionId, proofKind: 'tick', reflection: null, at, flagNew: false, flagIds: [], flagReason: '', points: [] }))!
+    (await store.recordCompletion({ memberId, suggestionId, proofKind: 'tick', reflection: null, at, day: dubaiDayBounds(new Date(at)) }, () => EARNS_NOTHING))!
   const taps = (store: ReturnType<typeof seeded>) => store.placeTaps
 
   it('a tap on a shortlisted venue is saved', async () => {

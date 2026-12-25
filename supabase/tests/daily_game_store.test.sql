@@ -127,7 +127,8 @@ begin
   returning suggestion_id into sid;
   if sid is null then return false; end if;
   update bestie.suggestions s
-  set outcome = case when d.status = 'active' then 'shown' else 'replaced' end::bestie.suggestion_outcome, outcome_at = at
+  set outcome = case when d.status <> 'active' then 'replaced' when s.choice_rank > 1 then 'not_picked' else 'shown' end::bestie.suggestion_outcome,
+      outcome_at = at
   from bestie.day_plans d
   where s.id = sid and d.id = s.day_plan_id and s.outcome = 'completed';
   update bestie.member_badges set undone_at = at

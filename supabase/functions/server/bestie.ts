@@ -23,13 +23,13 @@
  * - Feelings (DEC-068), with her Consent: what she loved comes up more, and a little of its kind with it; what is
  *   "Not for me" stays out for 30 days.
  * - Focus (bestie-11): when she picks her Pillars, only those are planned, by focusPlan.ts. One Pillar gives a pick
- *   and up to two more choices, two or more a card each, and the plan may be empty, with a note. A Check-in without focus
- *   (the old app) is planned by the rules above and keeps the bestie-10 label.
+ *   and up to two others she may do as well, two or more a card each, and the plan may be empty, with a note. A Check-in
+ *   without focus (the old app) is planned by the rules above and keeps the bestie-10 label.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
  *   recorded swapped; her pick and the ones she passed on point back to it. In a focus plan the new one covers every
  *   Pillar she picked that the old one filled, and none that another card fills.
- * - Choosing between the three of a one-Pillar plan is not a swap: outcomes move between the rows, so it costs nothing
- *   in taste, and the time gate still counts from the Check-in.
+ * - The recommendations for one Pillar are ranked: 1 is Bestie's pick, shown; 2 and 3 are `not_picked` until she ticks
+ *   them. She may do any or all, the first tick closes her day, and none of them is swapped or skipped.
  *
  * No Deno or network code here, so vitest drives it with the in-memory store.
  * The Postgres store lives in index.tsx (its SQL is replayed in supabase/tests/day_plan_store.test.sql).
@@ -42,7 +42,7 @@ import { centreOf, distanceKm } from './areas.ts'
 import { allowedFor, askedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
-import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion, type Mealtime } from './proof.ts'
+import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof.ts'
 import {
   emptySums, levelsFrom, nextAt, nextTier, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
   type Levels, type NextTier, type ProgressChanges, type RecordedRow, type Status, type Sums, type Tier,
@@ -116,7 +116,7 @@ export interface SuggestionRow {
   travel_min?: number | null
   place_scope?: 'nearby' | 'none' | null
   places_shown?: string[] | null
-  /** Set on what she may choose between for a single Pillar: 1 is Bestie's pick. */
+  /** Set on the recommendations for a single Pillar: 1 is Bestie's pick. */
   choice_rank: number | null
   /** Its Catalogue item's slug and Pillars, retired or not. Read with a plan, never written. */
   item_slug?: string | null
@@ -144,7 +144,7 @@ export interface NewPlan {
   planDate: string
   at: string
   checkIn: Omit<CheckInRow, 'id' | 'member_id' | 'created_at'>
-  /** Shown unless it says otherwise: the choices beside the pick are `not_picked`. */
+  /** Shown unless it says otherwise: the others beside Bestie's pick are `not_picked`. */
   suggestions: (NewSuggestion & { outcome?: 'shown' | 'not_picked' })[]
 }
 
@@ -190,6 +190,8 @@ export interface CompletionRow {
   /** "Where did you go?": a venue from the shortlist, or somewhere else. Never both. */
   went_place_id?: string | null
   went_elsewhere?: boolean
+  /** Whether it was ever paid: it has award rows in the ledger, reversed since or not. */
+  earned: boolean
 }
 
 /** A Suggestion she wants to complete, with its plan. */
@@ -199,19 +201,40 @@ export interface CompletionTarget {
   plan_active: boolean
 }
 
+/** A Dubai day as UTC instants [from, to). */
+export interface DayBounds { from: string; to: string }
+export interface Award { pillar: Pillar; amount: number }
+
 export interface NewCompletion {
   memberId: string
   suggestionId: string
   proofKind: ProofKind
   reflection: string | null
   at: string
+  day: DayBounds
+}
+
+/** What a new Completion earns and flags, decided from her other Completions that day. */
+export interface CompletionDecision {
+  /** The ledger rows it earns, written in the same transaction (#73). */
+  points: Award[]
   /** Flag the new Completion too. */
   flagNew: boolean
   /** Her earlier live Completions today that join the flagged burst. */
   flagIds: string[]
-  flagReason: string
-  /** The ledger rows this Completion earns, written in the same transaction (#73). */
-  points: { pillar: Pillar; amount: number }[]
+}
+export const EARNS_NOTHING: CompletionDecision = { points: [], flagNew: false, flagIds: [] }
+/** The one reason a Completion is flagged. */
+export const FLAG_REASON = 'too_fast'
+
+/** Her thought on a Completion she ticked at `tickedAt`, on `day`. */
+export interface NewReflection {
+  memberId: string
+  completionId: string
+  reflection: string
+  tickedAt: string
+  day: DayBounds
+  at: string
 }
 
 /** How a Dubai day ended: by minutes completed that day (game rules decide the cut-offs). Order matters: light < full < big. */
@@ -254,13 +277,13 @@ export interface BestieStore {
   recordPlan(p: NewPlan): Promise<StoredPlan>
   /** Her Suggestions on plans dated from `sinceDate` on, any outcome. */
   history(memberId: string, sinceDate: string): Promise<HistoryRow[]>
-  /** Every Catalogue item she has ever been shown; a choice she passed over (ranked, not picked) does not count. */
+  /** Every Catalogue item she has ever been shown; a recommendation she did not tick (ranked, not picked) does not count. */
   everShown(memberId: string): Promise<string[]>
   /** Moves her Suggestion from one of `from` to `to`, under her member-row lock; false when it is not hers or not in `from`. */
   setOutcome(memberId: string, suggestionId: string, from: Outcome[], to: Outcome, at: string): Promise<boolean>
   /**
    * Saves (or, with null, clears) how her Suggestion felt; false when it is not hers. One from a plan she has
-   * since replaced counts too: what she thought of the activity is still true.
+   * since replaced counts too: what she thought of the activity is still true. A swap option she passed on does not.
    */
   setFeel(memberId: string, suggestionId: string, feel: Feel | null, at: string): Promise<boolean>
   /**
@@ -278,34 +301,28 @@ export interface BestieStore {
    * her pick as shown and the ones she passed on as not_picked, all pointing to it. Null if it was no longer open.
    */
   recordSwap(s: NewSwap): Promise<StoredPlan | null>
-  /**
-   * In one transaction under her member-row lock: makes this ranked choice the shown one, and the one shown until now
-   * not_picked. The plan comes back unchanged when it is shown already. Null, and nothing written, unless the plan is hers
-   * and active, the choice is one of its ranked ones, none of those is completed, skipped or swapped, and exactly one was shown.
-   */
-  choose(memberId: string, planId: string, suggestionId: string, at: string): Promise<StoredPlan | null>
   /** Her Suggestion with its plan, any outcome; null when it is not hers. */
   suggestionToComplete(memberId: string, suggestionId: string): Promise<CompletionTarget | null>
-  /** Her live (not undone) Completions with completed_at in [from, to). */
-  liveCompletionsBetween(memberId: string, from: string, to: string): Promise<CompletionRow[]>
   /**
-   * In one transaction: move the Suggestion from shown or accepted to completed, record the Completion
-   * and set the flags. Null (and nothing written) if the Suggestion was no longer open.
+   * In one transaction under her member-row lock: move the Suggestion from shown or accepted (or, for one Pillar's other
+   * recommendations, from not_picked while its plan is active) to completed, ask `decide` with her Completions of that day
+   * live at `at`, then record the Completion, its points and the flags. Null (and nothing written) if it was not open.
    */
-  recordCompletion(c: NewCompletion): Promise<string | null>
+  recordCompletion(c: NewCompletion, decide: (today: CompletionRow[]) => CompletionDecision): Promise<string | null>
   /** Her Completion, live or undone; null when it is not hers. */
   completion(memberId: string, completionId: string): Promise<CompletionRow | null>
   /**
    * In one transaction: set undone_at (only if still live) and move its Suggestion from completed back
-   * to shown, or to replaced when its plan has been replaced since, write one negative ledger row
-   * per award (reason 'undo') and take back the surprise badge that Completion dropped. False if it was not live.
+   * to what it was (not_picked at rank 2 or 3, else shown), or to replaced when its plan has been replaced since,
+   * write one negative ledger row per award (reason 'undo') and take back the surprise badge that Completion dropped. False if it was not live.
    */
   undoCompletion(memberId: string, completionId: string, at: string): Promise<boolean>
   /**
-   * In one transaction: set the Reflection of her live Completion that has none yet, mark its Proof a
-   * Reflection, and write the ledger rows it now earns (DEC-052). False if it was not live or already had one.
+   * In one transaction under her member-row lock: set the Reflection of her live Completion that has none yet, mark its
+   * Proof a Reflection, ask `decide` with her Completions of that day live when she ticked it (itself included), and
+   * write the ledger rows it returns. False if it was not live or already had one.
    */
-  addReflection(memberId: string, completionId: string, reflection: string, points: { pillar: Pillar; amount: number }[], at: string): Promise<boolean>
+  addReflection(r: NewReflection, decide: (then: CompletionRow[]) => Award[]): Promise<boolean>
   /** Her per-Pillar sums from ledger rows created before `before`, and her member_levels rows reached before it (all, when null). */
   progressInputs(memberId: string, before: string | null): Promise<ProgressInputs>
   /**
@@ -398,7 +415,7 @@ export interface SuggestionView {
   feel: Feel | null
   /** When the time gate opens: she can complete it from then on. */
   readyAt: string
-  /** It earns its points when she writes a thought, not with the tick. */
+  /** Whether her card offers a thought, for her Journal: Me Time at home. Optional, and it earns nothing. */
   needsReflection: boolean
   /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
   done: { completionId: string; at: string; reflection: string | null; went: string | null } | null
@@ -417,8 +434,9 @@ export interface DayPlan {
   date: string
   engineVersion: string
   checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; focus: Pillar[] | null; area: string }
+  /** Her cards. For one Pillar only Bestie's pick (and the first breath, once done), ticked or not. */
   suggestions: SuggestionView[]
-  /** What else she may choose for her one Pillar, best first; none once she has ticked, skipped or swapped. */
+  /** For one Pillar, up to two other recommendations, best first, ticked or not. She may do them all. */
   choices: SuggestionView[]
   /** Why a Pillar she picked has no card, or null. */
   note: string | null
@@ -444,7 +462,7 @@ export type CheckInOutcome =
   | { outcome: 'notJoined' }
   | { outcome: 'invalid'; message: string }
 
-export type SwapOptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'notJoined' } | { outcome: 'notFound' }
+export type SwapOptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notOffered' }
 /** `game` comes with a skip, which can close the ring; a swap never does. */
 export type ChangeOutcome = { outcome: 'planned'; plan: DayPlan; game?: GameProgress } | { outcome: 'notJoined' } | { outcome: 'notFound' } | { outcome: 'notOffered' }
 /** What a Completion or undo did to her Levels and Status. */
@@ -498,8 +516,6 @@ export type CompleteOutcome =
   | { outcome: 'tooSoon'; readyAt: string }
   | { outcome: 'reflectionNeeded' }
   | { outcome: 'reflectionTooLong' }
-  | { outcome: 'mealCapped'; mealtime: Mealtime }
-  | { outcome: 'reachOutCapped' }
 export type UndoOutcome = { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress } | { outcome: 'notJoined' } | { outcome: 'notFound' }
 export type ReflectOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress }
@@ -608,14 +624,14 @@ const PASSED_OVER_DAYS = 3
 /**
  * The items resting today, with the last day she saw each. What she completed and what she was only shown
  * both rest for 7 days, today included: checking in again brings something else while something else fits.
- * So does a top pick she passed over for another choice; other things she did not pick never rest.
+ * What she did not pick never rests: `passedOverSince` keeps the other recommendations for one Pillar away for a while.
  * This is not learning, so it needs no personalisation Consent.
  */
 export function restOf(rows: HistoryRow[], today: string): Map<string, string> {
   const resting = new Set<string>()
   const lastSeen = new Map<string, string>()
   for (const r of rows) {
-    if (r.outcome === 'not_picked' && r.choice_rank !== 1) continue
+    if (r.outcome === 'not_picked') continue
     const age = dayNumber(today) - dayNumber(r.plan_date)
     if (age <= (r.outcome === 'completed' ? REST_DONE_DAYS : REST_SHOWN_DAYS)) resting.add(r.catalogue_item_id)
     if (r.plan_date > (lastSeen.get(r.catalogue_item_id) ?? '')) lastSeen.set(r.catalogue_item_id, r.plan_date)
@@ -708,7 +724,7 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
   const weights = new Map(catalogue.map((i) => [i.id, personalWeight(learnFrom ?? [], i.id, today)]))
   const doneToday = new Set(history.filter((r) => r.plan_date === today && r.outcome === 'completed').map((r) => r.catalogue_item_id))
-  // One reach-out a day (`complete` refuses a second), so after one no other is offered.
+  // One reach-out a day (a second earns nothing), so after one no other is offered.
   const reachOuts = catalogue.filter((i) => i.kind === 'reach_out').map((i) => i.id)
   if (reachOuts.some((id) => doneToday.has(id))) reachOuts.forEach((id) => doneToday.add(id))
   const kinds = new Map(full.map((i) => [i.id, i.kind]))
@@ -1007,6 +1023,8 @@ export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: b
 const IN_PLAN: Outcome[] = ['shown', 'accepted', 'completed']
 /** What she can still swap or skip. */
 const OPEN: Outcome[] = ['shown', 'accepted']
+/** What she can tick: what is open, and what she has not ticked of one Pillar's other recommendations. */
+const tickable = (s: Pick<SuggestionRow, 'outcome' | 'choice_rank'>) => OPEN.includes(s.outcome) || (s.outcome === 'not_picked' && s.choice_rank !== null)
 
 /* ── Places near her (bestie-10) ────────────────────────────────────────── */
 type Snapshot = Pick<NewSuggestion, 'cost_aed' | 'activity_min' | 'travel_min' | 'place_scope' | 'places_shown'>
@@ -1083,8 +1101,8 @@ function noteOf(stored: StoredPlan, byId: Map<string, CatalogueItem>): string | 
   return focusNote([...byId.values()].filter((i) => i.slug !== FIRST_BREATH_SLUG), c.focus, covered, c.energy, c.time_min)
 }
 
-/** What ends her choosing: she did one, or wants none of them. Undoing the tick opens it again. */
-const CHOSEN: Outcome[] = ['completed', 'skipped', 'swapped']
+/** One Pillar's recommendations beside Bestie's pick: hers to do as well, and `not_picked` until she ticks them. */
+const isOther = (s: { choice_rank: number | null }) => (s.choice_rank ?? 0) > 1
 
 function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingState, cards: Map<string, PlaceCard>): DayPlan {
   const c = stored.checkIn
@@ -1096,10 +1114,8 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
     console.log(`bestie: suggestion ${s.id} points at a retired or missing catalogue item; left out of the plan`)
     return false
   }
-  const live = stored.suggestions.filter((s) => IN_PLAN.includes(s.outcome) && inCatalogue(s))
-  const ranked = stored.suggestions.filter((s) => s.choice_rank != null)
-  const choices = ranked.some((s) => CHOSEN.includes(s.outcome)) ? []
-    : ranked.filter((s) => s.outcome === 'not_picked' && inCatalogue(s)).sort((a, b) => a.choice_rank! - b.choice_rank!)
+  const live = stored.suggestions.filter((s) => !isOther(s) && IN_PLAN.includes(s.outcome) && inCatalogue(s))
+  const choices = stored.suggestions.filter((s) => isOther(s) && inCatalogue(s)).sort((a, b) => a.choice_rank! - b.choice_rank!)
   const doneBy = new Map(stored.completions.map((x) => [x.suggestion_id, x]))
   const viewOf = (s: SuggestionRow): SuggestionView => {
     const i = byId.get(s.catalogue_item_id)!
@@ -1172,7 +1188,7 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
     checkIn: { energy: input.energy, time_min: input.minutes, budget_aed: input.budgetAed, goal: input.goal, focus, city: 'dubai', area: input.area },
     suggestions: [
       ...items.map((i) => row(i, snaps.get(i.id), focus?.length === 1 ? 1 : null)),
-      // Only one of them will be her plan, so each is cut alone.
+      // Each fits her time and budget on its own, so each is cut alone.
       ...(focused?.choices ?? []).map((i, k) => ({ ...row(i, cut([i]).get(i.id), k + 2), outcome: 'not_picked' as const })),
     ],
   })
@@ -1196,16 +1212,21 @@ export async function todayPlan(store: BestieStore, user: { id: string }, now: D
 type OpenSuggestion =
   | { outcome: 'notJoined' }
   | { outcome: 'notFound' }
+  | { outcome: 'notOffered' }
   | { outcome: 'open'; memberId: string; stored: StoredPlan; target: SuggestionRow; today: string }
 
-/** Her Suggestion in today's active plan, still open to swap or skip. */
+/**
+ * Her Suggestion in today's active plan, still open to swap or skip. One Pillar's recommendations are never swapped or
+ * skipped: she does what she likes of them.
+ */
 async function openSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<OpenSuggestion> {
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const today = dubaiDate(now)
   const stored = await store.activePlan(member.id, today)
-  const target = stored?.suggestions.find((s) => s.id === suggestionId && OPEN.includes(s.outcome))
-  if (!stored || !target) return { outcome: 'notFound' }
+  const target = stored?.suggestions.find((s) => s.id === suggestionId)
+  if (target && target.choice_rank !== null) return { outcome: 'notOffered' }
+  if (!stored || !target || !OPEN.includes(target.outcome)) return { outcome: 'notFound' }
   return { outcome: 'open', memberId: member.id, stored, target, today }
 }
 
@@ -1295,21 +1316,6 @@ export async function swapSuggestion(store: BestieStore, user: { id: string }, s
   return { outcome: 'planned', plan: view(stored, byId, ring, cards) }
 }
 
-/** She would rather have another of the choices for her one Pillar: it becomes her plan, and the one shown until now a choice. */
-export async function chooseSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<ChangeOutcome> {
-  const member = await store.getMember(user.id)
-  if (!member) return { outcome: 'notJoined' }
-  const current = await store.activePlan(member.id, dubaiDate(now))
-  const target = current?.suggestions.find((s) => s.id === suggestionId)
-  if (!current || !target) return { outcome: 'notFound' }
-  const byId = new Map((await store.catalogue('dubai')).map((i) => [i.id, i]))
-  // One retired since is no longer on her screen's list.
-  const stored = byId.has(target.catalogue_item_id) ? await store.choose(member.id, current.plan.id, target.id, now.toISOString()) : null
-  if (!stored) return { outcome: 'notOffered' }
-  const [ring, cards] = await Promise.all([ringFrom(store, member.id, stored, now), cardsFor(store, stored)])
-  return { outcome: 'planned', plan: view(stored, byId, ring, cards) }
-}
-
 /** She doesn't want this one today. */
 export async function skipSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<ChangeOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
@@ -1376,24 +1382,37 @@ const JOURNAL_DAYS = 30
 const JOURNAL_PAGE = 30
 const PHOTO_URL_SECONDS = 600
 
-/** Whether it earns its points with a thought (DEC-052): Me Time at home. At a place the tick is enough, and the first breath earns none. */
-export const needsReflection = (i: CatalogueItem): boolean => i.pillars.includes('mindset') && !i.needsPlace && i.slug !== FIRST_BREATH_SLUG
-const proofKindOf = (i: CatalogueItem): ProofKind =>
-  needsReflection(i) ? 'reflection' : i.kind === 'reach_out' ? 'reach_out' : 'tick'
+/** Whether her card offers a thought, for her Journal: Me Time at home. */
+export const needsReflection = (i: CatalogueItem): boolean => takesThought(i) && !i.needsPlace
+/** Whether a thought is saved with it. The old app also asks for one at a place, so any Me Time but the first breath. */
+const takesThought = (i: CatalogueItem): boolean => i.pillars.includes('mindset') && i.slug !== FIRST_BREATH_SLUG
+
+/**
+ * What a tick of `item` at `at` earns, given her other Completions of that day live then. The first breath earns nothing;
+ * nor does a Meal once another earned at that mealtime, or a reach-out once another earned that day. Those are saved
+ * all the same, and she is not told (Khairul, 2026-12-25).
+ */
+function awardFor(item: CatalogueItem, kind: ProofKind, at: Date, others: CompletionRow[], byId: Map<string, CatalogueItem>): Award[] {
+  const earned = others.flatMap((c) => {
+    const i = byId.get(c.catalogue_item_id)
+    return c.earned && i ? [{ i, at: new Date(c.completed_at) }] : []
+  })
+  const mealPaid = item.pillars.includes('meal') && earned.some((e) => e.i.pillars.includes('meal') && mealtimeOf(e.at) === mealtimeOf(at))
+  const reachOutPaid = item.kind === 'reach_out' && earned.some((e) => e.i.kind === 'reach_out')
+  return item.slug === FIRST_BREATH_SLUG || mealPaid || reachOutPaid ? [] : pointsFor(item, kind)
+}
 const asLive = (c: CompletionRow, byId: Map<string, CatalogueItem>): LiveCompletion => ({
   id: c.id, completedAt: c.completed_at, shownAt: c.shown_at, minutes: byId.get(c.catalogue_item_id)?.durationMin ?? 0,
 })
 
 /**
- * She marks one of today's Suggestions done. Only her own, open Suggestions from today's active plan;
- * only once its duration could have passed since she was shown it; one Meal per mealtime and one
- * reach-out a day. A Mindset at home needs no Reflection (DEC-052): a plain tick is done but earns no points, and her
- * thought, now or later the same day (`reflect`), earns them. A burst she could not have kept up is flagged
- * quietly: it changes nothing she sees.
+ * She marks one of today's Suggestions done: her own, still open, from today's active plan, or any of the recommendations
+ * for her one Pillar; only once its duration could have passed since she was shown it. The tick earns the points,
+ * Me Time included; a Meal or reach-out too many is saved without any (`awardFor`). A thought may come with it, or later the
+ * same day (`reflect`). A burst she could not have kept up is flagged quietly: it changes nothing she sees.
  *
- * The caps are read before the write. Two Meal (or reach-out) Suggestions are never open at once,
- * because checking in again replaces the open ones, so two taps cannot race past a cap; two taps
- * on the same Suggestion are stopped by the one-live-Completion index.
+ * What it earns is decided in the store's transaction, under her member-row lock, so two Meals ticked at once earn once.
+ * Two taps on the same Suggestion are stopped by the one-live-Completion index.
  */
 export async function complete(
   store: BestieStore, user: { id: string }, suggestionId: string, proof: { reflection?: unknown }, now: Date, rand: () => number = Math.random,
@@ -1401,7 +1420,7 @@ export async function complete(
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const target = await store.suggestionToComplete(member.id, suggestionId)
-  if (!target || !target.plan_active || target.plan_date !== dubaiDate(now) || !OPEN.includes(target.suggestion.outcome)) return { outcome: 'notFound' }
+  if (!target || !target.plan_active || target.plan_date !== dubaiDate(now) || !tickable(target.suggestion)) return { outcome: 'notFound' }
   const catalogue = await store.catalogue('dubai')
   const byId = new Map(catalogue.map((i) => [i.id, i]))
   const item = byId.get(target.suggestion.catalogue_item_id)
@@ -1412,36 +1431,25 @@ export async function complete(
   const readyAt = gateOpensAt(target.suggestion.created_at, minutes)
   if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
 
-  // The first breath never takes a Reflection or earns points, even re-completed by hand after an undo.
-  const firstBreath = item.slug === FIRST_BREATH_SLUG
-  let kind = proofKindOf(item)
   let reflection: string | null = null
-  if (kind === 'reflection') {
+  if (takesThought(item)) {
     reflection = typeof proof.reflection === 'string' ? proof.reflection.trim() || null : null
     if (reflection && reflection.length > MAX_REFLECTION) return { outcome: 'reflectionTooLong' }
-    if (!reflection) kind = 'tick'
   }
-  // A Mindset ticked without a thought is a completion record only: no points until she writes one.
-  const points = firstBreath || (needsReflection(item) && !reflection) ? [] : pointsFor(item, kind)
-
-  const { from, to } = dubaiDayBounds(now)
-  const today = await store.liveCompletionsBetween(member.id, from, to)
-  const itemOf = (c: CompletionRow) => byId.get(c.catalogue_item_id)
-  if (item.pillars.includes('meal')) {
-    const mealtime = mealtimeOf(now)
-    if (today.some((c) => itemOf(c)?.pillars.includes('meal') && mealtimeOf(new Date(c.completed_at)) === mealtime)) return { outcome: 'mealCapped', mealtime }
-  }
-  if (item.kind === 'reach_out' && today.some((c) => itemOf(c)?.kind === 'reach_out')) return { outcome: 'reachOutCapped' }
+  const kind: ProofKind = reflection ? 'reflection' : item.kind === 'reach_out' ? 'reach_out' : 'tick'
 
   const NEW = '__new__'
-  const flags = burstFlags([
-    ...today.map((c) => asLive(c, byId)),
-    { id: NEW, completedAt: now.toISOString(), shownAt: target.suggestion.created_at, minutes },
-  ])
+  let earnsPoints = false
   const id = await store.recordCompletion({
-    memberId: member.id, suggestionId, proofKind: kind, reflection, at: now.toISOString(),
-    flagNew: flags.includes(NEW), flagIds: flags.filter((f) => f !== NEW), flagReason: 'too_fast',
-    points,
+    memberId: member.id, suggestionId, proofKind: kind, reflection, at: now.toISOString(), day: dubaiDayBounds(now),
+  }, (today) => {
+    const points = awardFor(item, kind, now, today, byId)
+    earnsPoints = points.length > 0
+    const flags = burstFlags([
+      ...today.map((c) => asLive(c, byId)),
+      { id: NEW, completedAt: now.toISOString(), shownAt: target.suggestion.created_at, minutes },
+    ])
+    return { points, flagNew: flags.includes(NEW), flagIds: flags.filter((f) => f !== NEW) }
   })
   if (!id) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
@@ -1449,7 +1457,7 @@ export async function complete(
     suggestionId, completionId: id,
     ctx: {
       completedAt: now, pillars: item.pillars, outdoor: item.outdoor, newForYou: target.suggestion.is_new_for_you,
-      earnsPoints: points.length > 0, slug: item.slug,
+      earnsPoints, slug: item.slug,
     },
   }, rand)
   const plan = await todayPlan(store, user, now)
@@ -1611,9 +1619,8 @@ export async function firstBreathDone(
   }, now.toISOString())
   if (!added) return { outcome: 'notFound' }
   const completionId = await store.recordCompletion({
-    memberId: member.id, suggestionId: added.id, proofKind: 'tick', reflection: null, at: now.toISOString(),
-    flagNew: false, flagIds: [], flagReason: 'too_fast', points: [],
-  })
+    memberId: member.id, suggestionId: added.id, proofKind: 'tick', reflection: null, at: now.toISOString(), day: dubaiDayBounds(now),
+  }, () => EARNS_NOTHING)
   if (!completionId) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
   let hello: BadgeView[] = []
@@ -1631,8 +1638,9 @@ export async function firstBreathDone(
 }
 
 /**
- * Her thought on a Mindset she ticked today without one (DEC-052). It is saved to the Completion and
- * earns the points a Reflection earns. Only once, and only on the day she ticked it.
+ * Her thought on a Me Time she ticked today without one, saved to the Completion for her Journal: once, and only that day.
+ * The tick has earned the points, so it pays nothing, except for a tick from before 2026-12-25's rule, which has none in
+ * the ledger: that one is paid here, if it would have earned them when she ticked it.
  */
 export async function reflect(store: BestieStore, user: { id: string }, completionId: string, text: unknown, now: Date): Promise<ReflectOutcome> {
   const member = await store.getMember(user.id)
@@ -1642,9 +1650,14 @@ export async function reflect(store: BestieStore, user: { id: string }, completi
   if (reflection.length > MAX_REFLECTION) return { outcome: 'reflectionTooLong' }
   const c = await todaysCompletion(store, member.id, completionId, now)
   if (!c || c.reflection) return { outcome: 'notFound' }
-  const item = (await store.catalogue('dubai')).find((i) => i.id === c.catalogue_item_id)
-  if (!item || !needsReflection(item)) return { outcome: 'notFound' }
-  if (!(await store.addReflection(member.id, c.id, reflection, pointsFor(item, 'reflection'), now.toISOString()))) return { outcome: 'notFound' }
+  const byId = new Map((await store.catalogue('dubai')).map((i) => [i.id, i]))
+  const item = byId.get(c.catalogue_item_id)
+  if (!item || !takesThought(item)) return { outcome: 'notFound' }
+  const saved = await store.addReflection({
+    memberId: member.id, completionId: c.id, reflection, tickedAt: c.completed_at, day: dubaiDayBounds(now), at: now.toISOString(),
+  }, (then) => (then.some((x) => x.id === c.id && x.earned) ? []
+    : awardFor(item, 'reflection', new Date(c.completed_at), then.filter((x) => x.id !== c.id), byId)))
+  if (!saved) return { outcome: 'notFound' }
   const progress = await settle(store, member.id, now)
   const plan = await todayPlan(store, user, now)
   return plan ? { outcome: 'planned', plan, progress } : { outcome: 'notFound' }
@@ -1808,7 +1821,7 @@ export function createMemoryBestieStore(opts: {
   const checkIns: CheckInRow[] = []
   const plans: (DayPlanRow & { status: 'active' | 'replaced' })[] = []
   const suggestions: (SuggestionRow & { day_plan_id: string; member_id: string })[] = []
-  const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at'>)[] = []
+  const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at' | 'earned'>)[] = []
   const points: { id: number; member_id: string; pillar: Pillar; amount: number; reason: 'completion' | 'undo'; completion_id: string | null; created_at: string }[] = []
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
   const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
@@ -1839,7 +1852,14 @@ export function createMemoryBestieStore(opts: {
   }
   const withSuggestion = (c: (typeof completions)[number]): CompletionRow => {
     const s = suggestions.find((x) => x.id === c.suggestion_id)!
-    return { ...c, catalogue_item_id: s.catalogue_item_id, shown_at: s.created_at }
+    return { ...c, catalogue_item_id: s.catalogue_item_id, shown_at: s.created_at, earned: points.some((x) => x.completion_id === c.id && x.reason === 'completion') }
+  }
+  /** Her Completions of a Dubai day that were live at `at`. */
+  const dayCompletions = (memberId: string, day: DayBounds, at: string) => completions
+    .filter((c) => c.member_id === memberId && c.completed_at >= day.from && c.completed_at < day.to && (!c.undone_at || c.undone_at > at))
+    .map(withSuggestion)
+  const award = (memberId: string, completionId: string, rows: Award[], at: string) => {
+    for (const x of rows) points.push({ id: ++rowId, member_id: memberId, pillar: x.pillar, amount: x.amount, reason: 'completion', completion_id: completionId, created_at: at })
   }
   let n = 0
   const id = (p: string) => `${p}-${++n}`
@@ -1922,7 +1942,7 @@ export function createMemoryBestieStore(opts: {
         .map(({ s, date }) => ({ catalogue_item_id: s.catalogue_item_id, pillar: s.pillar, outcome: s.outcome, plan_date: date, choice_rank: s.choice_rank, feel: s.feel ?? null, felt_at: s.felt_at ?? null }))
     },
     async setFeel(memberId, suggestionId, feel, at) {
-      const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId && x.outcome !== 'not_picked')
+      const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId && (x.outcome !== 'not_picked' || x.choice_rank !== null))
       if (!s) return false
       s.feel = feel
       s.felt_at = at
@@ -1965,18 +1985,6 @@ export function createMemoryBestieStore(opts: {
       for (const s of sw.passedOn) add(s, 'not_picked')
       return load(plans.find((p) => p.id === sw.planId)!)
     },
-    async choose(memberId, planId, suggestionId) {
-      const plan = plans.find((p) => p.id === planId && p.member_id === memberId && p.status === 'active')
-      const ranked = suggestions.filter((s) => s.day_plan_id === planId && s.choice_rank !== null)
-      const target = ranked.find((s) => s.id === suggestionId)
-      if (!plan || !target || ranked.some((s) => CHOSEN.includes(s.outcome))) return null
-      if (OPEN.includes(target.outcome)) return load(plan)
-      const shown = ranked.filter((s) => OPEN.includes(s.outcome))
-      if (target.outcome !== 'not_picked' || shown.length !== 1) return null
-      shown[0].outcome = 'not_picked'
-      target.outcome = 'shown'
-      return load(plan)
-    },
     async suggestionToComplete(memberId, suggestionId) {
       const s = suggestions.find((x) => x.id === suggestionId && x.member_id === memberId)
       if (!s) return null
@@ -1984,20 +1992,18 @@ export function createMemoryBestieStore(opts: {
       const { day_plan_id: _plan, member_id: _member, ...suggestion } = s
       return { suggestion, plan_date: p.plan_date, plan_active: p.status === 'active' }
     },
-    async liveCompletionsBetween(memberId, from, to) {
-      return completions.filter((c) => c.member_id === memberId && !c.undone_at && c.completed_at >= from && c.completed_at < to).map(withSuggestion)
-    },
-    async recordCompletion(nc) {
-      const s = suggestions.find((x) => x.id === nc.suggestionId && x.member_id === nc.memberId && OPEN.includes(x.outcome))
-      if (!s) return null
+    async recordCompletion(nc, decide) {
+      const s = suggestions.find((x) => x.id === nc.suggestionId && x.member_id === nc.memberId && tickable(x))
+      if (!s || (s.outcome === 'not_picked' && plans.find((p) => p.id === s.day_plan_id)!.status !== 'active')) return null
+      const d = decide(dayCompletions(nc.memberId, nc.day, nc.at))
       s.outcome = 'completed'
-      for (const f of completions) if (nc.flagIds.includes(f.id) && f.member_id === nc.memberId) { f.flagged = true; f.flag_reason = nc.flagReason }
+      for (const f of completions) if (d.flagIds.includes(f.id) && f.member_id === nc.memberId) { f.flagged = true; f.flag_reason = FLAG_REASON }
       const c = {
         id: id('c'), member_id: nc.memberId, suggestion_id: s.id, proof_kind: nc.proofKind, reflection: nc.reflection, photo_path: null,
-        flagged: nc.flagNew, flag_reason: nc.flagNew ? nc.flagReason : null, completed_at: nc.at, undone_at: null,
+        flagged: d.flagNew, flag_reason: d.flagNew ? FLAG_REASON : null, completed_at: nc.at, undone_at: null,
       }
       completions.push(c)
-      for (const x of nc.points) points.push({ id: ++rowId, member_id: nc.memberId, pillar: x.pillar, amount: x.amount, reason: 'completion', completion_id: c.id, created_at: nc.at })
+      award(nc.memberId, c.id, d.points, nc.at)
       return c.id
     },
     async completion(memberId, completionId) {
@@ -2011,16 +2017,16 @@ export function createMemoryBestieStore(opts: {
       for (const x of points.filter((r) => r.completion_id === c.id && r.reason === 'completion'))
         points.push({ ...x, id: ++rowId, amount: -x.amount, reason: 'undo', created_at: at })
       const s = suggestions.find((x) => x.id === c.suggestion_id && x.outcome === 'completed')
-      if (s) s.outcome = plans.find((p) => p.id === s.day_plan_id)!.status === 'active' ? 'shown' : 'replaced'
+      if (s) s.outcome = plans.find((p) => p.id === s.day_plan_id)!.status !== 'active' ? 'replaced' : isOther(s) ? 'not_picked' : 'shown'
       for (const b of badgeRows) if (b.completion_id === c.id && b.member_id === memberId && !b.undone_at) b.undone_at = at
       return true
     },
-    async addReflection(memberId, completionId, reflection, award, at) {
-      const c = completions.find((x) => x.id === completionId && x.member_id === memberId && !x.undone_at && !x.reflection)
+    async addReflection(r, decide) {
+      const c = completions.find((x) => x.id === r.completionId && x.member_id === r.memberId && !x.undone_at && !x.reflection)
       if (!c) return false
-      c.reflection = reflection
+      c.reflection = r.reflection
       c.proof_kind = 'reflection'
-      for (const x of award) points.push({ id: ++rowId, member_id: memberId, pillar: x.pillar, amount: x.amount, reason: 'completion', completion_id: c.id, created_at: at })
+      award(r.memberId, c.id, decide(dayCompletions(r.memberId, r.day, r.tickedAt)), r.at)
       return true
     },
     async setPhoto(memberId, completionId, path) {

@@ -4,7 +4,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { createMemoryBestieStore, type NewSuggestion } from './bestie'
+import { createMemoryBestieStore, EARNS_NOTHING, type NewSuggestion } from './bestie'
+import { dubaiDayBounds } from './proof'
 import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, QUICK_SEED, firstBreathSql } from './catalogueSeed'
 
 const M = 'm1'
@@ -35,8 +36,8 @@ async function planWith(store: Store, slugs: string[], planDate = '2026-12-20', 
 }
 const complete = async (store: Store, suggestionId: string, when: string, memberId = M) => {
   const id = await store.recordCompletion({
-    memberId, suggestionId, proofKind: 'tick', reflection: null, at: when, flagNew: false, flagIds: [], flagReason: '', points: [],
-  })
+    memberId, suggestionId, proofKind: 'tick', reflection: null, at: when, day: dubaiDayBounds(at(when)),
+  }, () => EARNS_NOTHING)
   if (!id) throw new Error('not completed')
   return id
 }

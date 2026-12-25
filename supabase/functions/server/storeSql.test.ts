@@ -18,7 +18,7 @@ describe('the Postgres store binds JSON the way postgres.js expects', () => {
     expect(src.match(/\$\{JSON\.stringify\([^}]*\)\}::jsonb/g) ?? []).toEqual([])
   })
   it('the points and Level inserts use tx.json (a floor, so the guard cannot pass on nothing)', () => {
-    expect(src).toContain('jsonb_to_recordset(${tx.json(nc.points)}::jsonb)')
+    expect(src).toContain('jsonb_to_recordset(${tx.json(points)}::jsonb)')
     expect(src).toContain('jsonb_to_recordset(${tx.json(ch.newLevelRows)}::jsonb)')
     expect(src).toContain('jsonb_to_recordset(${tx.json(awards)}::jsonb)')
   })
@@ -35,13 +35,19 @@ describe('a Check-in with focus', () => {
   })
 })
 
-describe('choosing and skipping cannot cross', () => {
-  it.each(['setOutcome', 'choose', 'recordSwap', 'recordCompletion', 'undoCompletion', 'recordPlan'])('%s locks her member row before it touches a Suggestion', (name) => {
+describe('two writes of hers cannot cross', () => {
+  it.each(['setOutcome', 'recordSwap', 'recordCompletion', 'undoCompletion', 'recordPlan'])('%s locks her member row before it touches a Suggestion', (name) => {
     const body = src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
     const lock = body.indexOf('from bestie.members where id =')
     expect(lock).toBeGreaterThan(0)
     expect(body.slice(lock)).toMatch(/^.* for update`/)
     expect(body.indexOf('bestie.suggestions')).toBeGreaterThan(lock)
+  })
+  it.each(['recordCompletion', 'addReflection'])('%s decides the points under that lock', (name) => {
+    const body = src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
+    const lock = body.indexOf('from bestie.members where id =')
+    expect(lock).toBeGreaterThan(0)
+    expect(body.indexOf('decide(await dayCompletions(')).toBeGreaterThan(lock)
   })
 })
 

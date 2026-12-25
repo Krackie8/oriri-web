@@ -9,7 +9,7 @@ import { BADGES, GAME_LAUNCH, dubaiDay, gradeOf, hoursKeys, ladderKeys, ringClos
 import { FIRST_BREATH_SLUG } from './catalogueSeed.ts'
 import { dubaiDayBounds } from './proof.ts'
 
-/** Today's ring: closed when the active plan is done; `grade` is the stored grade for today, or null. */
+/** Today's ring: closed when the active plan is done, or one of a one-Pillar day's recommendations; `grade` is the stored grade for today, or null. */
 export interface RingState {
   closed: boolean
   grade: Grade | null
@@ -25,9 +25,17 @@ export interface GameProgress {
   newBadges: BadgeView[]
 }
 
-/** With focus, something other than the first breath must be done: that minute alone never closes the day she asked for. */
-const isClosed = (stored: StoredPlan | null) => !!stored && ringClosed(stored.suggestions.map((s) => s.outcome))
-  && (!stored.checkIn.focus || stored.suggestions.some((s) => s.outcome === 'completed' && s.item_slug !== FIRST_BREATH_SLUG))
+/**
+ * Whether today is done. A day for one Pillar is, once she has done any of its recommendations (the ranked ones); the
+ * others are extra. With focus, the first breath alone never closes the day she asked for.
+ */
+function isClosed(stored: StoredPlan | null): boolean {
+  if (!stored) return false
+  const { suggestions, checkIn: { focus } } = stored
+  const completed = suggestions.filter((s) => s.outcome === 'completed')
+  if (focus?.length === 1) return completed.some((s) => s.choice_rank !== null)
+  return ringClosed(suggestions.map((s) => s.outcome)) && (!focus || completed.some((s) => s.item_slug !== FIRST_BREATH_SLUG))
+}
 const ringState = (stored: StoredPlan | null, days: ClosedDay[], day: string): RingState =>
   ({ closed: isClosed(stored), grade: days.find((d) => d.day === day)?.grade ?? null })
 
@@ -65,8 +73,8 @@ export async function settleGame(
 ): Promise<GameProgress> {
   try {
     const awards: { key: string; completionId: string | null }[] = []
-    // Only a Completion that could drop uses up its Suggestion's roll: a Mindset ticked without a thought
-    // (no points) or the first breath never rolls.
+    // Only a Completion that could drop uses up its Suggestion's roll: one saved without points (a second Meal at a
+    // mealtime, a second reach-out in a day) or the first breath never rolls.
     if (completed && completed.ctx.earnsPoints && completed.ctx.slug !== FIRST_BREATH_SLUG) {
       const earned = new Set((await store.badges(memberId)).map((b) => b.key))
       const key = rollDrop(completed.ctx, earned, rand)

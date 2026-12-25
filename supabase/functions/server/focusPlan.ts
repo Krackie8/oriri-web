@@ -1,6 +1,6 @@
 /**
  * Picking a day for the Pillars she chose at Check-in (bestie-11). Pure: `bestie.ts` works out the signals
- * and stores what comes back. One Pillar gives her a pick and up to two more choices; two or more give one card
+ * and stores what comes back. One Pillar gives her a pick and up to two others, which she may all do; two or more give one card
  * each, in the order she tapped them. Rules: docs/superpowers/specs/2026-12-24-focus-and-status-design.md.
  */
 import type { CatalogueItem, HistoryRow } from './bestie.ts'
@@ -34,7 +34,7 @@ interface Pick { item: CatalogueItem; charge: Charge }
 /** The Pillars as she sees them, in the order they are always shown. */
 export const FOCUS_PILLAR_NAME: Record<Pillar, string> = { move: 'Move', meal: 'Meal', mindset: 'Me Time', meet_up: 'Meet' }
 const SHOWN_ORDER = Object.keys(FOCUS_PILLAR_NAME) as Pillar[]
-const CHOICES = 3
+const MOST = 3
 
 /** Only what she picked. Meet picked alone also takes what covers Meet and another Pillar. */
 export const allowedFor = (i: CatalogueItem, focus: Pillar[]): boolean =>
@@ -57,36 +57,44 @@ const better = (s: FocusSignals) => (a: CatalogueItem, b: CatalogueItem): number
     || (a.slug < b.slug ? -1 : 1)
 }
 
+/** Rested, and not lately passed over. */
+const isFresh = (i: CatalogueItem, s: FocusSignals) => s.restingSince(i) === null && !s.passedOverRecently(i)
 const free = (p: Pick) => p.charge.cost === 0
 const gentle = (p: Pick) => p.item.intensity === 1
 
-/** One Pillar: the best three, with a free one when one fits and, after two hard Move days, a gentle one. */
-function choose(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
-  const fitting = ranked.flatMap((item) => {
+/**
+ * One Pillar: the best one, which may be a repeat, and up to two others, each rested and not lately passed over. Among
+ * those, a free one when the rest cost something and, after two hard Move days, a gentle one.
+ */
+function pickOne(ranked: CatalogueItem[], s: FocusSignals): Pick[] {
+  const [first, ...rest] = ranked.flatMap((item) => {
     const charge = s.fitIn(item, s.budgetAed, s.minutes)
     return charge ? [{ item, charge }] : []
   })
-  const top = fitting.slice(0, CHOICES)
+  if (!first) return []
+  const fresh = rest.filter((p) => isFresh(p.item, s))
+  const top = [first, ...fresh.slice(0, MOST - 1)]
   if (!top.some(free)) {
-    const pick = fitting.find(free)
+    const pick = fresh.find(free)
     if (pick) top[top.length - 1] = pick
   }
   if (s.hardMoveStreak && !top.some(gentle)) {
-    const pick = fitting.find(gentle)
+    const pick = fresh.find(gentle)
     const last = top.length - 1
     const onlyFreeIsLast = top.filter(free).length === 1 && free(top[last])
+    // One not in `top` yet means `top` is full, so this never touches the first.
     if (pick) top[onlyFreeIsLast ? last - 1 : last] = pick
   }
   return top
 }
 
-/** Whether `next` may lead instead of `old`, beside these choices, with a free one and a gentle one still among them as `choose` left them. */
+/** Whether `next` may lead instead of `old`, beside these others, with a free one and a gentle one still among them as `pickOne` left them. */
 export const keepsPromises = (next: Pick, old: Pick, choices: Pick[], hardMoveStreak: boolean): boolean =>
   (!free(old) || free(next) || choices.some(free)) && (!hardMoveStreak || !gentle(old) || gentle(next) || choices.some(gentle))
 
-/** What she left unchosen since `since` (a date), other than the pick itself, which rests instead. */
+/** The other recommendations she did not tick since `since` (a date). Bestie's pick rests instead. */
 export const passedOverSince = (rows: HistoryRow[], since: string): Set<string> =>
-  new Set(rows.filter((r) => r.outcome === 'not_picked' && (r.choice_rank ?? 0) > 1 && r.plan_date >= since).map((r) => r.catalogue_item_id))
+  new Set(rows.filter((r) => r.outcome === 'not_picked' && r.choice_rank !== null && r.plan_date >= since).map((r) => r.catalogue_item_id))
 
 /** Whether she completed one of the `hard` items on every one of `days`. It counts days, like rest, so it needs no Consent. */
 export const hardMoveOnEach = (rows: HistoryRow[], days: string[], hard: Set<string>): boolean =>
@@ -108,7 +116,7 @@ function cover(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals, spareR
   const left = (but: Pick[] = []) => picked.filter((c) => !but.includes(c))
     .reduce((l, c) => ({ money: l.money - c.charge.cost, time: l.time - timeOf(c.charge) }), { money: s.budgetAed, time: s.minutes })
 
-  const rested = (i: CatalogueItem) => s.restingSince(i) === null && !s.passedOverRecently(i)
+  const rested = (i: CatalogueItem) => isFresh(i, s)
   /** The least that one of `items` would take of what is left: the shortest, then the cheapest. */
   const shortest = (items: CatalogueItem[]): Charge | undefined => {
     const { money, time } = left()
@@ -183,14 +191,14 @@ function coverRested(ranked: CatalogueItem[], focus: Pillar[], s: FocusSignals):
   return focus.every((p) => covers(roomy, p) || !covers(plain, p)) ? roomy : plain
 }
 
-/** `items` is her plan, in tap order; `choices` is what else she may choose when she picked one Pillar. */
+/** `items` is her plan, in tap order; `choices` is what else she may do when she picked one Pillar. */
 export function pickFocus(catalogue: CatalogueItem[], focus: Pillar[], s: FocusSignals):
   { items: { item: CatalogueItem; pillar: Pillar; charge: Charge }[]; choices: { item: CatalogueItem; charge: Charge }[] } {
   const ranked = catalogue
     .filter((i) => allowedFor(i, focus) && i.energyFit.includes(s.energy) && !(i.light ? s.out : s.banned).has(i.id))
     .sort(better(s))
   const one = focus.length === 1
-  const picked = one ? choose(ranked, s) : coverRested(ranked, focus, s)
+  const picked = one ? pickOne(ranked, s) : coverRested(ranked, focus, s)
   return {
     items: (one ? picked.slice(0, 1) : picked).map((p) => ({ ...p, pillar: filedUnder(p.item, focus) })),
     choices: one ? picked.slice(1) : [],

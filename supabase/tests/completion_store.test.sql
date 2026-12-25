@@ -60,16 +60,18 @@ select pg_temp.check((select count(*) from bestie.suggestions s join bestie.day_
   where s.id = '00000000-0000-0000-0000-00000000e101' and s.member_id = '00000000-0000-0000-0000-0000000000c2') = 0, 'not another Member''s');
 commit;
 
--- 2. recordCompletion, as the store runs it in one transaction.
+-- 2. recordCompletion, as the store runs it in one transaction (its points are in points_levels.test.sql).
 create or replace function pg_temp.record_completion(sid uuid, kind text, reflection text, flag_new boolean, flag_ids text[], at timestamptz) returns uuid
 language plpgsql as $$
-declare s uuid; c uuid;
+declare done uuid; c uuid;
 begin
   perform 1 from bestie.members where id = '00000000-0000-0000-0000-0000000000c1' for update;
-  update bestie.suggestions set outcome = 'completed', outcome_at = at
-  where id = sid and member_id = '00000000-0000-0000-0000-0000000000c1' and outcome in ('shown', 'accepted')
-  returning id into s;
-  if s is null then return null; end if;
+  update bestie.suggestions s set outcome = 'completed', outcome_at = at
+  from bestie.day_plans d
+  where s.id = sid and s.member_id = '00000000-0000-0000-0000-0000000000c1' and d.id = s.day_plan_id
+    and (s.outcome in ('shown', 'accepted') or (s.outcome = 'not_picked' and s.choice_rank is not null and d.status = 'active'))
+  returning s.id into done;
+  if done is null then return null; end if;
   if cardinality(flag_ids) > 0 then
     update bestie.completions set flagged = true, flag_reason = 'too_fast'
     where member_id = '00000000-0000-0000-0000-0000000000c1' and undone_at is null and id::text = any(flag_ids);
@@ -111,14 +113,15 @@ end $$;
 select pg_temp.check(pg_temp.record_completion('00000000-0000-0000-0000-00000000e103', 'reflection', repeat('x', 280), false, '{}', '2026-11-20T05:40:00Z') is not null,
   'a 280-character Reflection is kept');
 
--- 3. liveCompletionsBetween, completion and journal share one select.
+-- 3. dayCompletions, completion and journal share one select.
 create temp table today as
   select c.id, c.member_id, c.suggestion_id, s.catalogue_item_id, to_json(s.created_at) #>> '{}' as shown_at, c.proof_kind,
          c.reflection, c.photo_path, c.flagged, c.flag_reason, to_json(c.completed_at) #>> '{}' as completed_at,
-         to_json(c.undone_at) #>> '{}' as undone_at
+         to_json(c.undone_at) #>> '{}' as undone_at,
+         exists (select 1 from bestie.points p where p.completion_id = c.id and p.reason = 'completion') as earned
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
-  where c.member_id = '00000000-0000-0000-0000-0000000000c1' and c.undone_at is null
-    and c.completed_at >= '2026-11-19T20:00:00.000Z' and c.completed_at < '2026-11-20T20:00:00.000Z'
+  where c.member_id = '00000000-0000-0000-0000-0000000000c1' and c.completed_at >= '2026-11-19T20:00:00.000Z' and c.completed_at < '2026-11-20T20:00:00.000Z'
+    and (c.undone_at is null or c.undone_at > '2026-11-20T05:45:00Z')
   order by c.completed_at desc;
 grant select on today to service_role;
 select pg_temp.check((select count(*) from today) = 4, 'her live Completions today, across both plans');
@@ -129,7 +132,7 @@ select pg_temp.check((select shown_at::timestamptz from today where suggestion_i
 select pg_temp.check((select count(*) from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
   where s.day_plan_id = '00000000-0000-0000-0000-00000000d102' and c.undone_at is null) = 3, 'the active plan shows its three Completions');
 
--- 5. undoCompletion, as the store runs it: back to shown on the active plan, to replaced on a replaced one.
+-- 5. undoCompletion, as the store runs it: back to shown on the active plan, to replaced on a replaced one (ranks: focus_store.test.sql).
 create or replace function pg_temp.undo(cid uuid, at timestamptz) returns boolean language plpgsql as $$
 declare sid uuid;
 begin
@@ -139,7 +142,8 @@ begin
   returning suggestion_id into sid;
   if sid is null then return false; end if;
   update bestie.suggestions s
-  set outcome = case when d.status = 'active' then 'shown' else 'replaced' end::bestie.suggestion_outcome, outcome_at = at
+  set outcome = case when d.status <> 'active' then 'replaced' when s.choice_rank > 1 then 'not_picked' else 'shown' end::bestie.suggestion_outcome,
+      outcome_at = at
   from bestie.day_plans d
   where s.id = sid and d.id = s.day_plan_id and s.outcome = 'completed';
   return true;

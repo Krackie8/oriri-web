@@ -3,9 +3,10 @@
  * reply. Through the module with the in-memory store (seed Catalogue).
  */
 import { describe, expect, it, vi } from 'vitest'
-import { checkIn, complete, createMemoryBestieStore, skipSuggestion, todayPlan, undoCompletion, createMemoryPhotoStore, type DayPlan, type SuggestionView } from './bestie'
+import { checkIn, complete, createMemoryBestieStore, EARNS_NOTHING, skipSuggestion, todayPlan, undoCompletion, createMemoryPhotoStore, type DayPlan, type SuggestionView } from './bestie'
 import { smallCatalogue } from './testCatalogue'
 import { GAME_LAUNCH, SURPRISE_POOL } from './game'
+import { dubaiDayBounds } from './proof'
 
 const MEMBER = { id: 'm1' }
 const dubai = (hhmm: string, date = '2026-12-22') => new Date(`${date}T${hhmm}:00+04:00`)
@@ -155,13 +156,13 @@ describe('surprise drops', () => {
     expect(await liveKeys(store)).toEqual([])
   })
 
-  it('mindset tick without reflection never drops', async () => {
+  it('a Me Time tick can drop, without a thought', async () => {
     const { store } = setup()
     const t = dubai('06:00') // early bird would be eligible
     const p = await plan(store, FORTY, t)
     const r = await done(store, bySlug(p, 'sleep').id, plus(t, 60), always)
-    expect(r.game.newBadges).toEqual([])
-    expect(await liveKeys(store)).toEqual([])
+    expect(r.game.newBadges.map((b) => b.key)).toEqual(['early_bird'])
+    expect(await liveKeys(store)).toEqual(['early_bird'])
   })
 })
 
@@ -206,7 +207,7 @@ describe('hours milestones', () => {
       })),
     })
     for (const s of p.suggestions) {
-      await store.recordCompletion({ memberId: 'm1', suggestionId: s.id, proofKind: 'tick', reflection: null, at: when.toISOString(), flagNew: false, flagIds: [], flagReason: '', points: [] })
+      await store.recordCompletion({ memberId: 'm1', suggestionId: s.id, proofKind: 'tick', reflection: null, at: when.toISOString(), day: dubaiDayBounds(when) }, () => EARNS_NOTHING)
     }
   }
 

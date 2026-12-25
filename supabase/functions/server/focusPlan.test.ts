@@ -266,7 +266,7 @@ describe('activities that cover two Pillars', () => {
   })
 })
 
-describe('one Pillar gives up to three choices', () => {
+describe('one Pillar gives a pick and up to two others', () => {
   it('Meal in an hour: one pick and two more, all different, at least one free', () => {
     const r = pickFocus(catalogue, ['meal'], signals())
     expect(r.items).toHaveLength(1)
@@ -295,6 +295,31 @@ describe('one Pillar gives up to three choices', () => {
     expect(all(pickFocus(catalogue, ['move'], signals({ ...at, hardMoveStreak: true }))).some((p) => p.item.intensity === 1)).toBe(true)
   })
 
+  it('another joins only when it is rested and not lately passed over; the first may repeat', () => {
+    const from = only('bowl', 'oats', 'toast', 'glowbowl')
+    const resting = (...gone: string[]) => ({ restingSince: (i: CatalogueItem) => (gone.includes(i.slug) ? '2026-12-20' : null) })
+    const passed = (...gone: string[]) => ({ passedOverRecently: (i: CatalogueItem) => gone.includes(i.slug) })
+    const picked = (over: Partial<FocusSignals>) => pickFocus(from, ['meal'], signals(over))
+    const [first, second, third] = slugs(all(picked({})))
+    const fourth = from.map((i) => i.slug).find((x) => ![first, second, third].includes(x))!
+    expect(slugs(all(picked(resting(second))))).toEqual([first, third, fourth])
+    expect(slugs(all(picked(passed(second))))).toEqual([first, third, fourth])
+    expect(slugs(all(picked(resting(second, third, fourth))))).toEqual([first])
+    expect(slugs(all(picked(passed(second, third, fourth))))).toEqual([first])
+    const repeat = picked(resting(first, second, third, fourth))
+    expect([repeat.items.length, repeat.choices]).toEqual([1, []])
+  })
+
+  it('no free or gentle one is brought in when it is a repeat', () => {
+    const paid = only('bowl', 'brunch', 'juice', 'oats')
+    for (const over of [{ restingSince: (i: CatalogueItem) => (i.slug === 'oats' ? '2026-12-20' : null) }, { passedOverRecently: (i: CatalogueItem) => i.slug === 'oats' }])
+      expect(slugs(all(pickFocus(paid, ['meal'], signals(over))))).toEqual(['brunch', 'bowl', 'juice'])
+    const hard = [...only('hotclass', 'strength', 'matpilates'), { ...bySlug('yoga'), energyFit: ENERGIES }]
+    const r = pickFocus(hard, ['move'], signals({ energy: 'high', budgetAed: 500, hardMoveStreak: true, suits: (i) => i.intensity,
+      restingSince: (i) => (i.intensity === 1 ? '2026-12-20' : null) }))
+    expect(all(r).every((p) => p.item.intensity > 1)).toBe(true)
+  })
+
   it('the gentle one does not push out the only free one', () => {
     const paidGentle = { ...bySlug('yoga'), energyFit: ENERGIES }
     const r = pickFocus([...only('hotclass', 'strength', 'matpilates'), paidGentle], ['move'],
@@ -309,13 +334,15 @@ describe('which comes first', () => {
 
   it('rested before resting, then the one she saw longest ago', () => {
     const since: Record<string, string> = { swim: '2026-12-22', walk: '2026-12-19' }
-    expect(order(only('swim', 'walk', 'stretch'), { restingSince: (i) => since[i.slug] ?? null })).toEqual(['stretch', 'walk', 'swim'])
+    const restingSince = (i: CatalogueItem) => since[i.slug] ?? null
+    expect(order(only('swim', 'walk', 'stretch'), { restingSince })).toEqual(['stretch'])
+    expect(order(only('swim', 'walk'), { restingSince })).toEqual(['walk'])
   })
   it('fuller before light, whatever suits her', () => {
     expect(order(only('stretch', 'legsup'), { suits: lifting('stretch') })).toEqual(['legsup', 'stretch'])
   })
   it('passed over recently comes after, whatever suits her', () => {
-    expect(order(only('swim', 'legsup'), { passedOverRecently: (i) => i.slug === 'swim', suits: lifting('swim') })).toEqual(['legsup', 'swim'])
+    expect(order(only('swim', 'legsup'), { passedOverRecently: (i) => i.slug === 'swim', suits: lifting('swim') })).toEqual(['legsup'])
   })
   it('indoor first when hot, whatever suits her, and not otherwise', () => {
     expect(order(only('walk', 'legsup'), { hot: true, suits: lifting('walk') })).toEqual(['legsup', 'walk'])
