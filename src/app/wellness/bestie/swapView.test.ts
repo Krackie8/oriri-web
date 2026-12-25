@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { itemMeta } from './swapView'
+import { choiceOfSwap, itemMeta } from './swapView'
 import type { SwapOption } from '../functionClient'
 
 const base: SwapOption = {
@@ -15,4 +15,9 @@ describe('itemMeta', () => {
     const light: SwapOption = { ...base, minutes: 30, light: true }
     expect(itemMeta(light)).toBe('30 min · light')
   })
+})
+
+it('a row of the Swap panel gives its reason, and never a price', () => {
+  expect(choiceOfSwap(base)).toEqual({ id: 'c1', title: 'Yoga', meta: '1 hr', why: 'Fits your budget.' })
+  expect(choiceOfSwap({ ...base, why: 'Fits the time you have.' }).why).toBe('')
 })

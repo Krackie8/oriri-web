@@ -124,6 +124,8 @@ describe('rollDrop', () => {
   it('gives every Pillar its own surprise', () => {
     expect(rollDrop(ctx({ pillars: ['meal'] }), new Set(), hit)).toBe('nourished')
     expect(rollDrop(ctx({ pillars: ['mindset'] }), new Set(), hit)).toBe('quiet_mind')
+    // A tick earns it, so the badge says nothing about writing anything down.
+    expect(BADGES.find((b) => b.key === 'quiet_mind')?.line).toBe('You took a quiet moment for yourself.')
     expect(rollDrop(ctx({ pillars: ['meet_up'] }), new Set(), hit)).toBe('good_company')
     expect(rollDrop(ctx({ outdoor: true, pillars: ['move'] }), new Set(), hit)).toBe('fresh_air')
   })

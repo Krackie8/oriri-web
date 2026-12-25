@@ -5,6 +5,7 @@
 import teaForTwo from '../../../assets/tea-for-two.jpg';
 import { links } from './config';
 import { MEETUPS_PATH } from './meetupLinks';
+import { PILLAR_NAME } from './focus';
 
 export type PillarKey = 'move' | 'meal' | 'mindset' | 'meetup';
 
@@ -27,17 +28,16 @@ export interface Pillar {
 export const PILLARS: Pillar[] = [
   {
     key: 'move',
-    name: 'Move',
-    covers: 'Studios & recovery',
+    name: PILLAR_NAME.move,
+    covers: 'Studios & classes',
     image: '1717500252297-b09508db7ceb',
     picks: [
       { title: 'Reformer Pilates', meta: 'Studio · a favourite of Ren', image: '1747239069226-55382c570116', url: links.maps('reformer pilates studio') },
-      { title: 'Sauna & cold plunge', meta: 'Recovery', image: '1717356495389-6ab1e5ff9d84', url: links.maps('sauna cold plunge recovery') },
     ],
   },
   {
     key: 'meal',
-    name: 'Meal',
+    name: PILLAR_NAME.meal,
     covers: 'Cafés, restaurants, recipes',
     image: '1512621776951-a57141f2eefd',
     picks: [
@@ -47,17 +47,18 @@ export const PILLARS: Pillar[] = [
   },
   {
     key: 'mindset',
-    name: 'Mindset',
-    covers: 'Podcasts by category, books, articles',
+    name: PILLAR_NAME.mindset,
+    covers: 'Podcasts, books & time for yourself',
     image: '1742867114414-4594a9cf240c',
     picks: [
       { title: 'Tea for Two', meta: 'Podcast · Renee & Amanda', image: teaForTwo, url: '/podcast' },
       { title: 'Atomic Habits, chapter one', meta: 'Book', image: '1707142979946-a745d1d0092c', url: links.book('Atomic Habits James Clear') },
+      { title: 'Sauna & cold plunge', meta: 'Recovery', image: '1717356495389-6ab1e5ff9d84', url: links.maps('sauna cold plunge recovery') },
     ],
   },
   {
     key: 'meetup',
-    name: 'Meetup',
+    name: PILLAR_NAME.meet_up,
     covers: 'Stepsisters free events',
     image: '1536010305525-f7aa0834e2c7',
     picks: [

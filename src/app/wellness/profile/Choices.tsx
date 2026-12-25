@@ -85,7 +85,7 @@ export function YourChoices({ className }: { className?: string }) {
     setBusy(null);
   };
   const rows: { choice: ConsentChoice; title: string; line: string; on: boolean; word: string }[] = [
-    { choice: 'bestie', title: 'Make Bestie mine', line: 'Keep my Check-ins and learn what I love.', on: choices.bestie === true, word: choices.bestie ? 'On' : 'Off' },
+    { choice: 'bestie', title: 'Make Bestie mine', line: 'Learn what I love from my Check-ins.', on: choices.bestie === true, word: choices.bestie ? 'On' : 'Off' },
     { choice: 'marketing', title: 'Oriri news by email', line: 'News, events and offers.', on: choices.marketing === true, word: marketingWord(choices.marketing) },
   ];
   return (

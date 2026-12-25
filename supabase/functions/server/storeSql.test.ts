@@ -18,9 +18,36 @@ describe('the Postgres store binds JSON the way postgres.js expects', () => {
     expect(src.match(/\$\{JSON\.stringify\([^}]*\)\}::jsonb/g) ?? []).toEqual([])
   })
   it('the points and Level inserts use tx.json (a floor, so the guard cannot pass on nothing)', () => {
-    expect(src).toContain('jsonb_to_recordset(${tx.json(nc.points)}::jsonb)')
+    expect(src).toContain('jsonb_to_recordset(${tx.json(points)}::jsonb)')
     expect(src).toContain('jsonb_to_recordset(${tx.json(ch.newLevelRows)}::jsonb)')
     expect(src).toContain('jsonb_to_recordset(${tx.json(awards)}::jsonb)')
+  })
+})
+
+describe('a Check-in with focus', () => {
+  // An enum array bound directly depends on how the driver encodes it; as text it is always '{meal,move}'.
+  it('binds her Pillars as text, in the order she tapped them', () => {
+    expect(src).toContain("${c.focus && `{${c.focus.join(',')}}`}::text::bestie.pillar[]")
+  })
+  // `pillar::text` is also called pillar, so a bare `order by pillar` sorts the names, not the Pillars.
+  it("reads a plan's Suggestions in Pillar order", () => {
+    expect(src).toContain('order by s.pillar, s.created_at, s.id')
+  })
+})
+
+describe('two writes of hers cannot cross', () => {
+  it.each(['setOutcome', 'recordSwap', 'recordCompletion', 'undoCompletion', 'recordPlan'])('%s locks her member row before it touches a Suggestion', (name) => {
+    const body = src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
+    const lock = body.indexOf('from bestie.members where id =')
+    expect(lock).toBeGreaterThan(0)
+    expect(body.slice(lock)).toMatch(/^.* for update`/)
+    expect(body.indexOf('bestie.suggestions')).toBeGreaterThan(lock)
+  })
+  it.each(['recordCompletion', 'addReflection'])('%s decides the points under that lock', (name) => {
+    const body = src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
+    const lock = body.indexOf('from bestie.members where id =')
+    expect(lock).toBeGreaterThan(0)
+    expect(body.indexOf('decide(await dayCompletions(')).toBeGreaterThan(lock)
   })
 })
 

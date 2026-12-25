@@ -80,7 +80,7 @@ export default function WeeklyRecap() {
     { v: `${r.daysActive}`, l: r.daysActive === 1 ? 'day active' : 'days active' },
     { v: `${r.done}`, l: 'picks done' },
     { v: `${r.moveMinutes}m`, l: 'moved' },
-    { v: `${r.mindMinutes}m`, l: 'mindset' },
+    { v: `${r.mindMinutes}m`, l: 'me time' },
   ];
 
   return (

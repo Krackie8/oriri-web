@@ -56,7 +56,7 @@ function SuggestSheet({ send, onClose }: { send: Send; onClose: () => void }) {
     if (!r.ok) return setMessage('Could not send that right now. Please try again.');
     const d = r.data;
     if (d.outcome === 'thanks') return setSent(true);
-    if (d.outcome === 'signedOut') return setMessage('Sign in to send a place to Ren.');
+    if (d.outcome === 'signedOut') return setMessage('Sign in to send a place to Bestie.');
     setMessage(d.message);
   };
 

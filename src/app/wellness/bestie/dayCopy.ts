@@ -1,3 +1,6 @@
+import { timeInSentence } from './engine'
+import { joinNames, type Focus } from './focus'
+
 /**
  * The Day plan's words for who is looking. A Member (signed in and joined) is never told she is on
  * a free day or asked to Join; a visitor on her free day is asked to Join (free, #82).
@@ -38,11 +41,13 @@ export const learnsStepOn = (day: number) => (day >= 7 ? 2 : day >= 3 ? 1 : 0)
 
 /**
  * "A planner that learns you": only what Bestie does today (#82). No weekly planning and no
- * bestie matching, which are not built.
+ * bestie matching, which are not built. `focus` is empty for a plan made before she could pick one.
  */
-export function learnsSteps(energy: string, time: string, goal?: string) {
+export function learnsSteps(energy: string, minutes: number, focus: Focus[]) {
+  const time = timeInSentence(minutes)
+  const around = `Planned around your ${energy.toLowerCase()} energy`
   return [
-    { day: 'Today', text: `Planned around your ${energy.toLowerCase()} energy, ${time} and wanting to ${(goal || 'feel good').toLowerCase()}.` },
+    { day: 'Today', text: focus.length ? `${around}, ${time}, with ${joinNames(focus)} as your focus.` : `${around} and ${time}.` },
     { day: 'Day 3', text: 'Notices what you actually tick and what you skip, and how each one felt.' },
     { day: 'Day 7', text: 'Suggests more of what you loved and fewer of the picks you skip.' },
   ]

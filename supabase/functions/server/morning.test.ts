@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { momentOf, pickLine, skyHint, sunsetAt, thisWeeksMeetUp, type DailyLine, type LineContext } from './morning'
+import { momentOf, pickLine, skyHint, sunsetAt, sunsetMinute, thisWeeksMeetUp, type DailyLine, type LineContext } from './morning'
 import type { StreakView } from './streak'
 
 const streak = (s: Partial<StreakView> = {}): StreakView => ({ count: 0, todayDone: false, restUsedThisWeek: false, restDayYesterday: false, ...s })
@@ -35,7 +35,7 @@ describe('momentOf (DEC-013)', () => {
 const line = (id: string, o: Partial<DailyLine> = {}): DailyLine =>
   ({ id, body: `line ${id}`, author: 'bestie', goal: null, pillar: null, energy: null, moment: 'any', showOn: null, ...o })
 const ctx = (o: Partial<LineContext> = {}): LineContext =>
-  ({ today: '2026-12-10', personal: true, moment: 'any', goal: null, energy: null, weakest: null, ...o })
+  ({ today: '2026-12-10', personal: true, moment: 'any', goal: null, energy: null, focus: null, weakest: null, ...o })
 
 describe('pickLine (DEC-013)', () => {
   it('a line dated today wins, even without the Consent', () => {
@@ -62,17 +62,24 @@ describe('pickLine (DEC-013)', () => {
     expect(pickLine(lines, ctx({ moment: 'streak', goal: 'focus', weakest: 'meal' }), [])?.id).toBe('both')
     expect(pickLine(lines, ctx({ goal: 'focus' }), [])?.id).toBe('goal')
   })
+  it('with focus a Pillar tag matches any Pillar she picked, and no other', () => {
+    const picked = ctx({ focus: ['meal', 'meet_up'], weakest: 'move' })
+    for (const p of ['meal', 'meet_up'] as const) expect(pickLine([line('x', { pillar: p })], picked, [])?.id).toBe('x')
+    for (const p of ['move', 'mindset'] as const) expect(pickLine([line('x', { pillar: p })], picked, [])).toBeNull()
+  })
   it('a tag that does not match her makes the line ineligible', () => {
     const lines = [line('x', { goal: 'glow' }), line('y', { energy: 'high' }), line('z', { moment: 'comeback' })]
     expect(pickLine(lines, ctx({ goal: 'focus', energy: 'low', moment: 'streak' }), [])).toBeNull()
   })
-  it('skips a line shown in the last 14 days when another fits', () => {
+  it('skips a line shown in the last 30 days when another fits', () => {
     const lines = [line('a'), line('b')]
     expect(pickLine(lines, ctx(), [{ lineId: 'a', shownOn: '2026-12-09' }])?.id).toBe('b')
     expect(pickLine(lines, ctx(), [{ lineId: 'b', shownOn: '2026-12-09' }])?.id).toBe('a')
   })
-  it('a line shown 14 or more days ago is fresh again', () => {
-    expect(pickLine([line('a'), line('b', { goal: 'focus' })], ctx({ goal: 'focus' }), [{ lineId: 'b', shownOn: '2026-11-26' }])?.id).toBe('b')
+  it('a line shown 30 or more days ago is fresh again, and not a day sooner', () => {
+    const pickedAfter = (shownOn: string) => pickLine([line('a'), line('b', { goal: 'focus' })], ctx({ goal: 'focus' }), [{ lineId: 'b', shownOn }])?.id
+    expect(pickedAfter('2026-11-10')).toBe('b')
+    expect(pickedAfter('2026-11-11')).toBe('a')
   })
   it('when every eligible line is recent, the one shown longest ago', () => {
     const lines = [line('a'), line('b'), line('c')]
@@ -100,6 +107,10 @@ describe('sunsetAt: Dubai, NOAA formula', () => {
   ])('%s is within 4 minutes of the published time', (date, expected) => {
     expect(Math.abs(minutesOf(sunsetAt(date)) - expected)).toBeLessThanOrEqual(4)
   })
+})
+
+it('sunsetMinute is the same sunset, in minutes after midnight', () => {
+  for (const d of ['2026-12-21', '2027-06-21']) expect(sunsetMinute(d)).toBe(minutesOf(sunsetAt(d)))
 })
 
 describe('skyHint', () => {

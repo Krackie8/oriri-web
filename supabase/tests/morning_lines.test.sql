@@ -26,9 +26,9 @@ insert into bestie.consents (member_id, purpose, version, granted, recorded_at) 
   ('00000000-0000-0000-0000-0000000008a1', 'personalisation', 'v1', true, '2026-11-20T21:00:00Z'),
   ('00000000-0000-0000-0000-0000000008a1', 'personalisation', 'v1', false, '2026-11-22T09:00:00Z'),
   ('00000000-0000-0000-0000-0000000008a2', 'personalisation', 'v1', true, now());
-insert into bestie.check_ins (id, member_id, energy, time_min, budget_aed, goal, area, created_at) values
-  ('00000000-0000-0000-0000-0000000008c1', '00000000-0000-0000-0000-0000000008a1', 'steady', 120, 200, null, 'Jumeirah', '2026-11-23T04:00:00Z'),
-  ('00000000-0000-0000-0000-0000000008c2', '00000000-0000-0000-0000-0000000008a1', 'low', 60, 0, 'unwind', 'Jumeirah', '2026-11-24T04:00:00Z');
+insert into bestie.check_ins (id, member_id, energy, time_min, budget_aed, goal, focus, area, created_at) values
+  ('00000000-0000-0000-0000-0000000008c1', '00000000-0000-0000-0000-0000000008a1', 'steady', 120, 200, null, null, 'Jumeirah', '2026-11-23T04:00:00Z'),
+  ('00000000-0000-0000-0000-0000000008c2', '00000000-0000-0000-0000-0000000008a1', 'low', 60, 0, 'unwind', '{meal,meet_up}', 'Jumeirah', '2026-11-24T04:00:00Z');
 insert into bestie.day_plans (id, member_id, check_in_id, plan_date)
   values ('00000000-0000-0000-0000-0000000008d1', '00000000-0000-0000-0000-0000000008a1', '00000000-0000-0000-0000-0000000008c2', '2026-11-24');
 insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, outcome, engine_version)
@@ -46,7 +46,7 @@ insert into bestie.completions (id, member_id, suggestion_id, proof_kind, comple
 
 -- 1. The line checks accept a full row, then refuse what breaks them. The seed is in, signed Ren (2026-11-22).
 set role service_role;
-select pg_temp.check((select count(*) >= 60 and bool_and(author = 'ren') from bestie.daily_lines), 'the seed bank is in: 60 or more lines, all approved by Ren');
+select pg_temp.check((select count(*) filter (where author = 'ren') = 64 and count(*) filter (where author = 'bestie') = 6 from bestie.daily_lines), 'the bank is in: 64 lines Ren approved, and the 6 new Meet lines by Bestie');
 insert into bestie.daily_lines (id, body, author, goal, pillar, energy, moment, show_on) values
   ('00000000-0000-0000-0000-000000000801', 'Small and steady still counts.', 'bestie', null, null, null, 'any', null),
   ('00000000-0000-0000-0000-000000000802', 'Three days in a row. Look at you.', 'ren', 'glow', 'move', 'high', 'streak', null),
@@ -103,14 +103,15 @@ select pg_temp.check((
 -- 6. morningSignals: joined day in Dubai, the latest personalisation Consent, the latest Check-in.
 select pg_temp.check((
   select s.joined_on = '2026-11-21' and s.personal = false and s.energy = 'low' and s.goal = 'unwind'
+     and s.focus = array['meal', 'meet_up']
   from (select to_char(m.created_at at time zone 'Asia/Dubai', 'YYYY-MM-DD') as joined_on,
                coalesce((select c.granted from bestie.consents c where c.member_id = m.id and c.purpose = 'personalisation'
                          order by c.recorded_at desc limit 1), false) as personal,
-               ci.energy::text as energy, ci.goal::text as goal
+               ci.energy::text as energy, ci.goal::text as goal, ci.focus::text[] as focus
         from bestie.members m
-        left join lateral (select energy, goal from bestie.check_ins where member_id = m.id order by created_at desc limit 1) ci on true
+        left join lateral (select energy, goal, focus from bestie.check_ins where member_id = m.id order by created_at desc limit 1) ci on true
         where m.id = '00000000-0000-0000-0000-0000000008a1') s),
-  'morningSignals: joined on the Dubai day, a withdrawn Consent wins, the latest Check-in');
+  'morningSignals: joined on the Dubai day, a withdrawn Consent wins, the latest Check-in and its focus');
 
 -- 6b. #102 personalisation: her latest row; a yes gives the Dubai date she gave it (the store's exact select).
 create or replace function pg_temp.personalisation(mid uuid) returns table (granted boolean, since text) language sql as $$
@@ -149,5 +150,5 @@ select pg_temp.check(exists (select 1 from bestie.member_lines where member_id =
 
 -- 9. Ren's approval (2026-11-22): the 64 seeded lines are hers; the fixtures above stay as written.
 select pg_temp.check((select count(*) from bestie.daily_lines where author = 'ren' and id::text not like '00000000-%') = 64, 'the 64 approved lines are signed Ren');
-select pg_temp.check(not exists (select 1 from bestie.daily_lines where author = 'bestie' and id::text not like '00000000-%'), 'no seeded line is left unsigned');
+select pg_temp.check((select count(*) = 6 and bool_and(pillar = 'meet_up') from bestie.daily_lines where author = 'bestie' and id::text not like '00000000-%'), 'only the 6 new Meet lines are by Bestie');
 \echo MORNING LINES TESTS PASSED

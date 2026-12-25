@@ -13,7 +13,8 @@ import { Card, LoadingScreen, PillButton, PillLink, PillarIcon, Screen } from '.
 import { supabase } from '../../utils/supabase/client';
 import { signOutThisDevice } from './signOut';
 import { SpiderChart } from './SpiderChart';
-import { CHART_AXES, PILLAR_LABEL, levelBarPct, profileScreen, toNextLine } from './progressView';
+import { CHART_AXES, PILLAR_LABEL, nextTierLine, profileScreen } from './progressView';
+import { LevelBar } from './LevelBar';
 import { planLink } from './planLink';
 import { YourChoices } from './Choices';
 import { ReminderSwitch } from '../reminders/Reminders';
@@ -74,6 +75,7 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
     };
   }, []);
   const head = cardHeadline(firstName, p.status.name);
+  const next = nextTierLine(p.nextTier ?? null);
   return (
     <Screen className="pb-16">
       <div className="pt-20">
@@ -124,17 +126,12 @@ function MemberProfile({ profile: p, onSignedOut }: { profile: Profile; onSigned
                 <p className="mt-0.5 text-[20px] text-wb-ink" style={{ fontFamily: 'var(--font-wb-serif)' }}>
                   Level {p.levels[pillar]}
                 </p>
-                <div aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-wb-stone">
-                  <span
-                    className="wb-meter block h-full rounded-full bg-wb-plum"
-                    style={{ '--at': `${levelBarPct(p.points[pillar], p.nextAt[pillar]) - 100}%` } as React.CSSProperties}
-                  />
-                </div>
-                <p className="mt-1 text-[12px] text-wb-taupe">{toNextLine(p.points[pillar], p.nextAt[pillar], p.levels[pillar])}</p>
+                <LevelBar points={p.points[pillar]} nextAt={p.nextAt[pillar]} level={p.levels[pillar]} />
               </li>
             ))}
           </ul>
         </Card>
+        {next && <p className="mt-3 text-[15px] leading-relaxed text-wb-ink">{next}</p>}
         <p className="mt-3 text-[14px] leading-relaxed text-wb-taupe">
           Your Status comes from your Levels. It grows as you complete what Bestie suggests, and it never goes down.
         </p>

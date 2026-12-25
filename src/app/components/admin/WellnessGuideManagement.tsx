@@ -129,7 +129,7 @@ export default function WellnessGuideManagement() {
             <BookHeart className="h-5 w-5" /> {editingId ? 'Edit place' : 'Add a place to the Directory'}
           </CardTitle>
           <CardDescription>
-            Places you personally recommend. They show on the homepage under their pillar (Move, Meal, Mindset, Meet up) as a list of names. Tapping a name opens its website, or Instagram if there's no website, or the map. Preview the layout with sample places at new.oriri.me/?demo=1. Tea for Two and Stepsisters are always listed.
+            Places you personally recommend. They show on the homepage under their pillar (Move, Meal, Me Time, Meet) as a list of names. Tapping a name opens its website, or Instagram if there's no website, or the map. Preview the layout with sample places at new.oriri.me/?demo=1. Tea for Two and Stepsisters are always listed.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -143,7 +143,7 @@ export default function WellnessGuideManagement() {
               <Select value={form.category} onValueChange={set('category')}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {wellnessApi.GUIDE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c} · {wellnessApi.GUIDE_AREAS[c]?.blurb}</SelectItem>)}
+                  {wellnessApi.GUIDE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{wellnessApi.GUIDE_LABEL[c]} · {wellnessApi.GUIDE_AREAS[c]?.blurb}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -219,7 +219,7 @@ export default function WellnessGuideManagement() {
                   <p className="truncate text-xs text-muted-foreground">{[guide.area, guide.price].filter(Boolean).join(' · ')}</p>
                 </div>
                 {guide.hidden && <Badge variant="outline">Hidden</Badge>}
-                {guide.category && <Badge variant="secondary">{guide.category}</Badge>}
+                {guide.category && <Badge variant="secondary">{wellnessApi.GUIDE_LABEL[guide.category] ?? guide.category}</Badge>}
                 <Button variant="ghost" size="sm" onClick={() => handleEdit(guide)}><Pencil className="h-4 w-4" /></Button>
                 <Button variant="ghost" size="sm" onClick={() => handleDelete(guide)}><Trash2 className="h-4 w-4" /></Button>
               </div>

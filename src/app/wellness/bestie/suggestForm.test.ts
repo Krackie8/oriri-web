@@ -33,10 +33,10 @@ describe('the choices', () => {
     expect(SUGGEST_AREAS.at(-1)).toBe('Dubai (other)')
     expect(SUGGEST_AREAS).not.toContain('Somewhere else')
   })
-  it('pillars read Move, Meal, Mindset, Meet up', () => {
+  it('pillars read Move, Meal, Me Time, Meet', () => {
     expect(SUGGEST_PILLARS).toEqual([
       { value: 'move', label: 'Move' }, { value: 'meal', label: 'Meal' },
-      { value: 'mindset', label: 'Mindset' }, { value: 'meet_up', label: 'Meet up' },
+      { value: 'mindset', label: 'Me Time' }, { value: 'meet_up', label: 'Meet' },
     ])
   })
 })

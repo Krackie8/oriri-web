@@ -39,7 +39,7 @@ export function journalDay(today: Date, index: number, isMember: boolean, ticks:
   }
   const note =
     index === todayIdx
-      ? `${ticks?.done ?? 0} of ${ticks?.total ?? 0} done today.`
+      ? ticks?.total === 0 ? '' : `${ticks?.done ?? 0} of ${ticks?.total ?? 0} done today.`
       : ticks === null
         ? isMember
           ? `Your ticks for ${dayName} are in Your Journal below.`

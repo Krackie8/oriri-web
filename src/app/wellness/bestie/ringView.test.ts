@@ -27,12 +27,10 @@ describe('ringView: today\'s plan as a ring', () => {
     ])
   })
 
-  it('the visitor rest item is never a slice and never counts', () => {
-    const items = [...three, item('rest', 'mindset', 120)]
-    const v = ringView(items, doneIds('a', 'b', 'c', 'rest'), null, false)
-    expect(v.slices.map((s) => s.id)).toEqual(['a', 'b', 'c'])
-    expect(v.doneCount).toBe(3)
-    expect(v.grade).toBe('full') // 60 minutes; the 120-minute rest would have made it Big
+  it("a visitor's minute with Bestie alone does not close her ring", () => {
+    const v = ringView([item('firstbreath', 'mindset', 0)], doneIds('firstbreath'), null, false)
+    expect(v.line).toBe('1 of 1 done today')
+    expect(v.grade).toBeNull()
   })
 
   it('a closed member ring says the server grade', () => {
@@ -64,6 +62,26 @@ describe('ringView: today\'s plan as a ring', () => {
     expect(ringView(items, doneIds('a', 'b'), null, false).line).toBe('Big day · Join to keep your Full days')
     expect(ringView(items, doneIds('a'), null, false).line).toBe('1 of 2 done today')
     expect(ringView([item('a', 'move', 30)], doneIds('a'), null, false).line).toBe('Full day · Join to keep your Full days')
+  })
+
+  it('one Pillar is one slice: any card fills it, and the minutes she did grade it', () => {
+    const cards = [item('a', 'meal', 20), item('b', 'meal', 45), item('c', 'meal', 30)]
+    const at = (...ids: string[]) => ringView(cards, doneIds(...ids), null, false, true)
+    expect(at()).toMatchObject({ slices: [{ pillar: 'meal', done: false }], doneCount: 0, line: '0 of 1 done today', grade: null })
+    for (const [ids, grade] of [[['a'], 'light'], [['b'], 'full'], [['c'], 'full'], [['b', 'a'], 'full'], [['a', 'b', 'c'], 'big']] as const) {
+      const v = at(...ids)
+      expect(v.slices.map((s) => s.done)).toEqual([true])
+      expect(v.grade).toBe(grade)
+    }
+    const breath = [...cards, item('firstbreath', 'mindset', 0)]
+    expect(ringView(breath, doneIds('firstbreath'), null, false, true).grade).toBeNull()
+    expect(ringView(breath, doneIds('a', 'firstbreath'), null, false, true)).toMatchObject({ grade: 'light', doneCount: 1 })
+  })
+
+  it("a Member's one Pillar is done when the server says so, even if the card she ticked is gone", () => {
+    const cards = [item('b', 'meal'), item('c', 'meal')]
+    expect(ringView(cards, doneIds(), { closed: true, grade: 'full' }, true, true)).toMatchObject({ doneCount: 1, line: 'Full day' })
+    expect(ringView(cards, doneIds(), { closed: false, grade: 'light' }, true, true).line).toBe('0 of 1 done today · Light day so far')
   })
 
   it('an empty plan has no slices', () => {

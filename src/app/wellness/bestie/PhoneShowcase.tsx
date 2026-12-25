@@ -8,12 +8,13 @@ import { Meter, PillarIcon, TickMark, cx } from './kit';
 import { reducedMotion } from '../design/motion';
 import type { PillarKey } from './picks';
 import { journalDay } from './journalDay';
+import { PILLAR_NAME } from './focus';
 
 const PLAN: { pillar: PillarKey; label: string; title: string; minutes: number; done?: boolean }[] = [
-  { pillar: 'move', label: 'Move', title: 'Reformer Pilates', minutes: 50, done: true },
-  { pillar: 'meal', label: 'Meal', title: 'Matcha & oats', minutes: 15, done: true },
-  { pillar: 'mindset', label: 'Mindset', title: 'Tea for Two', minutes: 20 },
-  { pillar: 'meetup', label: 'Meet up', title: 'Walk-and-talk with a friend', minutes: 35 },
+  { pillar: 'move', label: PILLAR_NAME.move, title: 'Reformer Pilates', minutes: 50, done: true },
+  { pillar: 'meal', label: PILLAR_NAME.meal, title: 'Matcha & oats', minutes: 15, done: true },
+  { pillar: 'mindset', label: PILLAR_NAME.mindset, title: 'Tea for Two', minutes: 20 },
+  { pillar: 'meetup', label: PILLAR_NAME.meet_up, title: 'Walk-and-talk with a friend', minutes: 35 },
 ];
 const DONE = PLAN.filter((p) => p.done).length;
 
@@ -113,9 +114,9 @@ function Phone() {
 
 const CALLOUTS = [
   'Check in with your energy, time and budget. Bestie plans the rest.',
-  'Move, Meal, Mindset and Meet up picks, each linked to book, cook or listen.',
+  'Get ideas for Move, Meal, Me Time and Meet, with links to book, cook or listen.',
   'Tick things off and watch your week build.',
-  'Meet up picks make time for the people who matter.',
+  'Make time for the people who matter.',
 ];
 
 export default function PhoneShowcase() {

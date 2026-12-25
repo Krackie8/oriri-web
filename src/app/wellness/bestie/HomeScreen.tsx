@@ -7,6 +7,7 @@ import type { WellnessGuide } from '../../utils/wellnessApi';
 import { Card, Chip, Eyebrow, Photo, photoUrl, PillLink, Reveal, Screen, aboveTabBar, btnClass, cx } from './kit';
 import { Sheet } from './Sheet';
 import { PILLARS } from './picks';
+import { PILLAR_NAME } from './focus';
 import { links } from './config';
 import type { PillarKey } from './picks';
 import renPhoto from '../../../assets/ren.jpg';
@@ -77,10 +78,10 @@ function Hero() {
 
 const ON_YOUR_OWN = ['Which class?', 'What’s for lunch?', 'When, though?', 'Maybe tomorrow…'];
 const WITH_BESTIE = [
-  { pillar: 'Move', pick: 'Pilates' },
-  { pillar: 'Meal', pick: 'Matcha & oats' },
-  { pillar: 'Mindset', pick: 'Journal' },
-  { pillar: 'Meet up', pick: 'Sunset walk' },
+  { pillar: PILLAR_NAME.move, pick: 'Pilates' },
+  { pillar: PILLAR_NAME.meal, pick: 'Matcha & oats' },
+  { pillar: PILLAR_NAME.mindset, pick: 'Journal' },
+  { pillar: PILLAR_NAME.meet_up, pick: 'Sunset walk' },
 ];
 const WHY_POINTS = [
   { Icon: CalendarCheck, label: 'No more deciding' },
@@ -169,10 +170,10 @@ function RenNote() {
 type Place = WellnessGuide & { builtIn?: boolean; internal?: string };
 type PillarName = 'Move' | 'Meal' | 'Mindset' | 'Meetup';
 const PILLAR_INFO: Record<PillarName, { key: PillarKey; title: string; covers: string }> = {
-  Move: { key: 'move', title: 'Move', covers: 'Studios & classes I go to' },
-  Meal: { key: 'meal', title: 'Meal', covers: 'Cafés & restaurants worth the trip' },
-  Mindset: { key: 'mindset', title: 'Mindset', covers: 'Podcasts & books that shift things' },
-  Meetup: { key: 'meetup', title: 'Meet up', covers: 'Activities, organisers & our community' },
+  Move: { key: 'move', title: PILLAR_NAME.move, covers: 'Studios & classes I go to' },
+  Meal: { key: 'meal', title: PILLAR_NAME.meal, covers: 'Cafés & restaurants worth the trip' },
+  Mindset: { key: 'mindset', title: PILLAR_NAME.mindset, covers: 'Podcasts, books & time for yourself' },
+  Meetup: { key: 'meetup', title: PILLAR_NAME.meet_up, covers: 'Activities, organisers & our community' },
 };
 const PILLAR_ORDER: PillarName[] = ['Move', 'Meal', 'Mindset', 'Meetup'];
 
@@ -189,7 +190,7 @@ const DEMO: Place[] = [
   { id: 'demo-3', note: "The best iced matcha in Dubai, and quiet enough to work from.", title: 'Sample Matcha Café', category: 'Meal', area: 'Jumeirah', link: 'https://example.com' },
   { id: 'demo-4', note: "Build-your-own bowls that keep me full all afternoon.", title: 'Sample Salad Bar', category: 'Meal', area: 'DIFC' },
   { id: 'demo-5', note: "Tiny habits, big change. Read one chapter a day.", title: 'Sample Book: Atomic Habits', category: 'Mindset', area: 'Book', link: 'https://example.com' },
-  { id: 'demo-6', note: "Sunrise flow on the beach, then breakfast together. Come alone, leave with friends.", title: 'Sample Sunrise Yoga Meetup', category: 'Meetup', area: 'Organiser · monthly', instagram: '@example' },
+  { id: 'demo-6', note: "Sunrise flow on the beach, then breakfast together. Come alone, leave with friends.", title: 'Sample Sunrise Yoga Meet-up', category: 'Meetup', area: 'Organiser · monthly', instagram: '@example' },
 ];
 const showDemo = () => {
   try {
@@ -398,7 +399,7 @@ function Directory({ sources }: { sources: EventSources | null }) {
   const [pillar, setPillar] = useState<PillarName>('Move');
   const info = PILLAR_INFO[pillar];
 
-  // Meet up lists every admin event instead of the Stepsisters row, which stays only when there are none.
+  // Meet lists every admin event instead of the Stepsisters row, which stays only when there are none.
   const today = wellnessApi.toDateKey(new Date());
   const meetups = sources ? meetupSummaries(sources.moments, sources.events, today) : null;
   const hasMeetups = !!meetups && meetups.upcoming.length + meetups.past.length > 0;
@@ -461,7 +462,7 @@ function Directory({ sources }: { sources: EventSources | null }) {
 
 const STEPS = [
   { title: 'Check in', body: 'Share your energy, the time you have and your budget.' },
-  { title: 'Get your plan', body: 'Move, Meal, Mindset and Meet up picks that fit your day.' },
+  { title: 'Get your plan', body: 'Pick what you want today: Move, Meal, Me Time or Meet. Bestie finds what fits.' },
   { title: 'Tap & Track', body: 'Tick what you’ve done. Bestie learns what works for you, so tomorrow fits better.' },
 ];
 
@@ -523,7 +524,7 @@ function Stepsisters({ rows }: { rows: EventRow[] | null }) {
   return (
     <section id="stepsisters" className="scroll-mt-24">
       <Screen className="pt-14">
-        <Eyebrow className="text-center">Meet up</Eyebrow>
+        <Eyebrow className="text-center">{PILLAR_NAME.meet_up}</Eyebrow>
         <h2 className="mt-2 text-center text-[28px] leading-[1.1] text-wb-ink">Come say hi</h2>
         <p className="mt-3 text-center text-[16px] leading-relaxed text-wb-soft">Stepsisters walks and events. Come alone, leave with friends.</p>
         <Photo src={WALK_PHOTO} w={800} h={450} className="mt-5 aspect-[16/9] w-full rounded-[18px]" />
@@ -614,7 +615,7 @@ type EventRow = { id: string; date: string; title: string; meta: string; tag: st
 
 const PAST_SHOWN = 6;
 
-/** Every admin event in the Meet up tab: upcoming ones open in the meetups section to book; past ones are a record. */
+/** Every admin event in the Meet tab: upcoming ones open in the meetups section to book; past ones are a record. */
 function MeetupList({ upcoming, past, today }: { upcoming: MeetupSummary[]; past: MeetupSummary[]; today: string }) {
   const [shown, setShown] = useState(PAST_SHOWN);
   return (
@@ -673,7 +674,7 @@ function MeetupText({ m, today }: { m: MeetupSummary; today: string }) {
 
 type EventSources = { moments: wellnessApi.StepsistersMoment[]; events: wellnessApi.WellnessEvent[] };
 
-/** Everything in the admin calendar, loaded once for Home (the meetups section and the Meet up tab). */
+/** Everything in the admin calendar, loaded once for Home (the meetups section and the Meet tab). */
 function useEventSources(): EventSources | null {
   const [sources, setSources] = useState<EventSources | null>(null);
   useEffect(() => {

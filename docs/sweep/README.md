@@ -81,7 +81,7 @@ Don't run `scripts/overture/import.py`. A GitHub Action (`.github/workflows/over
    - The same holds for the price and the menu (items 4 and 5 below): if they are on a page that needs Firecrawl (a JavaScript-only page, a PDF menu) and the budget is spent, leave the row alone rather than dropping it with `no price on its own site`.
 
    **Once the Firecrawl budget is spent, stop starting venue work that needs it.** Don't call `intake/next` again. Go on through the rows you already have with plain fetches only: post or drop the ones a plain fetch fully answers, and leave the rest alone. Don't spend effort (or a try's worth of reading) on a row you already know needs Firecrawl.
-3. **Confirm the activity.** Tag the venue with one or more of the 13 slugs (below) that it really offers. The Overture category gives a hint (`scripts/overture/categories.json` lists them: `yoga_studio` suggests `yoga` and `hotclass`, `spa` suggests `spaday`, `massage` and `sauna`, and so on). If it fits none, drop the row with `no fitting activity`. Never invent a new kind.
+3. **Confirm the activity.** Tag the venue with one or more of the 15 slugs (below) that it really offers. The Overture category gives a hint (`scripts/overture/categories.json` lists them: `yoga_studio` suggests `yoga` and `hotclass`, `spa` suggests `spaday`, `massage` and `sauna`, and so on). If it fits none, drop the row with `no fitting activity`. Never invent a new kind.
 4. **Take for each activity,** from the venue's own pages: the price per person as a range (a single drop-in class, not a package), how long it lasts, and the page it is on (`priceSource`). An activity with no price on the site is left out. If none is left, drop the row with `no price on its own site`.
 5. **For a place to eat** (`bowl`, `brunch`, `lunch`, `juice`), find the cheapest dish that fits, from the venue's menu (a PDF menu may need Firecrawl). It must be AED 300 or less per person; if it isn't, drop the row with `no fitting dish at AED 300 or less`.
 6. **Take the opening hours** if the site lists them, and up to 6 signals the site really shows (below).
@@ -139,6 +139,7 @@ curl -sS -X POST "$SWEEP_BASE/intake/<intakeId>/drop" -H "Content-Type: applicat
 
 1. `GET $SWEEP_BASE/due?limit=50` (1 to 100; default 100). The answer is `{ "places": [ { "placeId": "<uuid>", "name": "...", "website": "https://..." | null, "activities": [ { "itemId": "<uuid>", "slug": "yoga", "priceSource": "https://..." | null } ] } ] }`: approved places not read for 7 days, oldest first.
 2. For each place with a `website`, open its own site (the `priceSource` page for each activity is the best place to look; plain fetch first, Firecrawl within the budget). Take the current price and duration for each of its `activities` slugs, and its opening hours if the site lists them. Skip a slug whose price you can't read now. A place with no `website`: never search for one; post it with no prices.
+   **A free public place** (a park, a waterfront or a gallery district) is the one exception (every activity it has is `parkwalk`, `parkfriend`, `outdoorgym`, `waterstroll`, `sunsetfriend` or `galleryfriend`, and it has no `website`): open each `priceSource` page, which is a public article, an official guide or the place's own page. If it still says the place is free to enter, post those slugs with `priceMinAed` 0 and `priceMaxAed` 0. If the page is gone, no longer says so, or says the place is closed or charges, post it with no prices and name the place in your last line. Bestie stops showing a free place whose price was last confirmed more than 60 days ago.
 3. `POST $SWEEP_BASE/refresh`:
 
 ```
@@ -225,7 +226,7 @@ The door answers every find with `{ "result": ... }`:
 | `"capped"` | The run has no room left in the lane this find needs. **The door has put the row back for tomorrow.** | **Don't drop it.** Carry on with the next row: a find for the other lane may still go in. |
 | `{ "refused": "invalid", "problem": "..." }` | A field is wrong. The problem says which. | Fix it once if the fix is obvious (length, a missing field you can read, an `http` link). Otherwise drop the row with reason `invalid: <problem>`. |
 | `{ "refused": "mealTooDear" }` | A place to eat with no dish at AED 300 or less per person. | Drop the row with reason `mealTooDear`. |
-| `{ "refused": "unknownActivity" }` | A slug isn't one of the 13 activities that need a place (below). | Fix the slug once if you used a wrong one; otherwise drop the row with reason `unknownActivity`. |
+| `{ "refused": "unknownActivity" }` | A slug isn't one of the activities that need a place (below). | Fix the slug once if you used a wrong one; otherwise drop the row with reason `unknownActivity`. |
 | `{ "refused": "noGoogleMatch" }` | (Only without an `intakeId`.) | You always send `intakeId`: check it, post once more, then drop the row with reason `noGoogleMatch`. |
 | `{ "refused": "paused" }` | This month's Google allowance is used up. | **Don't drop the row** (it comes back on its own). **Stop posting places and Google refreshes** for the run. Content can still go on. |
 | `{ "refused": "runNotOpen" }` | The run has already finished or was closed. | **Don't drop anything. Stop everything.** Don't call finish. |
@@ -239,7 +240,7 @@ The door answers every find with `{ "result": ... }`:
 
 ## The activity slugs
 
-Tag each find with the slug of an **existing** activity. These 13 need a place, so these are the ones a venue find can carry:
+Tag each find with the slug of an **existing** activity. These 15 are the ones a venue find can carry:
 
 | Slug | Means |
 |---|---|
@@ -256,11 +257,15 @@ Tag each find with the slug of an **existing** activity. These 13 need a place, 
 | `brunch` | A slow brunch, at a place to eat |
 | `lunch` | A long lunch, at a place to eat |
 | `juice` | Fresh juice or iced matcha, at a place to eat |
+| `coffeefriend` | Coffee with a friend: a cafe to sit in (the price of a coffee or tea) |
+| `colleaguelunch` | Lunch with a colleague: a casual weekday lunch (the price of one main) |
 
 - `bowl`, `brunch`, `lunch` and `juice` are meals: they need `mealCheapestFitAed` (300 or less).
 - One venue can carry several activities (a studio with `yoga` and `reformer`). Each slug at most once.
 - Price is per person for the activity as the venue sells it. For a class, a single drop-in price (not a package). Use the venue's own price page as `priceSource`.
-- If a venue fits none of the 13, drop the row with `no fitting activity`.
+- `parkwalk`, `parkfriend`, `outdoorgym`, `waterstroll`, `sunsetfriend` and `galleryfriend` also need a place, but they are for free public places that Khairul adds. Never put them on a find.
+- `colleaguelunch` is a meal too: it needs `mealCheapestFitAed`. `coffeefriend` alone does not.
+- If a venue fits none of the 15, drop the row with `no fitting activity`.
 
 Content slugs (the door fills these; you just pass `forSlug` through): recipes `fridge`, `oats`, `glowbowl`, `smoothiehome`; podcasts `podcast`, `teafortwo`; videos `stretch`, `matpilates`.
 

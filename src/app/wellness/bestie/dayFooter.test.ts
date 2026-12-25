@@ -16,8 +16,19 @@ describe('dayFooterStatus', () => {
     expect(dayFooterStatus(4, 4, false, true)).toBe('All 4 done. Wrap up your day when you’re ready.');
   });
 
+  it('does not count a single pick', () => {
+    expect(dayFooterStatus(1, 1, false, true)).toBe('Done for today. Wrap up your day when you’re ready.');
+    expect(dayFooterStatus(1, 1, false, false)).toBe('Done for today. Bestie learns from your ticks.');
+  });
+
   it('gives a visitor no Wrap-up line when all are done, since only Members wrap up', () => {
     expect(dayFooterStatus(4, 4, false, false)).toBe('All 4 done. Bestie learns from your ticks.');
+  });
+
+  it('in the Wrap-up of a one-Pillar day, whose cards stay put, says only whether she is done', () => {
+    expect(dayFooterStatus(0, 1, true, true, true)).toBe('Tick what you did. Bestie learns from your ticks.');
+    expect(dayFooterStatus(1, 1, true, true, true)).toBe('Done for today. Bestie learns from your ticks.');
+    expect(dayFooterStatus(1, 1, false, true, true)).toBe('Done for today. Wrap up your day when you’re ready.');
   });
 
   it('puts what is still open first during the Wrap-up', () => {

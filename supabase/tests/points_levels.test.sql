@@ -65,6 +65,43 @@ select pg_temp.raises($q$insert into bestie.points (member_id, pillar, amount, r
   select member_id, pillar, -amount, 'undo', completion_id from bestie.points
   where completion_id = '00000000-0000-0000-0000-0000000007f1' and reason = 'completion'$q$, 'a second reversal is refused');
 
+-- 3b. What the points of a tick or a thought are decided from (dayCompletions): her Completions of the day live at a time,
+-- and whether each was ever paid. Then addReflection. Rolled back.
+begin;
+create or replace function pg_temp.day_at(live_at timestamptz) returns jsonb language sql as $$
+  select coalesce(jsonb_object_agg(right(c.id::text, 3), exists (select 1 from bestie.points p where p.completion_id = c.id and p.reason = 'completion')), '{}')
+  from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
+  where c.member_id = '00000000-0000-0000-0000-0000000007a1' and c.completed_at >= '2026-11-20T20:00:00.000Z' and c.completed_at < '2026-11-21T20:00:00.000Z'
+    and (c.undone_at is null or c.undone_at > live_at)
+$$;
+update bestie.completions set completed_at = '2026-11-21T06:00:00Z' where member_id = '00000000-0000-0000-0000-0000000007a1';
+update bestie.completions set undone_at = '2026-11-21T08:00:00Z' where id = '00000000-0000-0000-0000-0000000007f1';
+insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, outcome, engine_version)
+select '00000000-0000-0000-0000-0000000007e3', '00000000-0000-0000-0000-0000000007a1', '00000000-0000-0000-0000-0000000007d1', '00000000-0000-0000-0000-0000000007c1',
+       id, 'mindset', 'completed', 'bestie-10' from bestie.catalogue_items where slug = 'journal';
+insert into bestie.completions (id, member_id, suggestion_id, proof_kind, completed_at) values
+  ('00000000-0000-0000-0000-0000000007f3', '00000000-0000-0000-0000-0000000007a1', '00000000-0000-0000-0000-0000000007e3', 'tick', '2026-11-21T07:00:00Z');
+select pg_temp.check(pg_temp.day_at('2026-11-21T07:00:00Z') = '{"7f1":true,"7f2":true,"7f3":false}'::jsonb, 'one undone later was live then, and one with no ledger row reads as never paid');
+select pg_temp.check(pg_temp.day_at('2026-11-21T08:00:00Z') = '{"7f2":true,"7f3":false}'::jsonb, 'one undone by then was not');
+create or replace function pg_temp.reflect(award jsonb) returns boolean language plpgsql as $$
+declare c uuid;
+begin
+  perform 1 from bestie.members where id = '00000000-0000-0000-0000-0000000007a1' for update;
+  update bestie.completions set reflection = 'Slept on it', proof_kind = 'reflection'
+  where id = '00000000-0000-0000-0000-0000000007f3' and member_id = '00000000-0000-0000-0000-0000000007a1' and undone_at is null and reflection is null
+  returning id into c;
+  if c is null then return false; end if;
+  insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
+  select '00000000-0000-0000-0000-0000000007a1', p.pillar::bestie.pillar, p.amount, 'completion', c, '2026-11-21T09:00:00Z'
+  from jsonb_to_recordset(award) as p(pillar text, amount int);
+  return true;
+end $$;
+select pg_temp.check(pg_temp.reflect('[{"pillar":"mindset","amount":5}]'), 'a thought is saved, and pays a tick from before the release');
+select pg_temp.check(not pg_temp.reflect('[{"pillar":"mindset","amount":5}]'), 'once');
+select pg_temp.check((select sum(amount) = 5 from bestie.points where completion_id = '00000000-0000-0000-0000-0000000007f3'), 'and never twice');
+select pg_temp.check(pg_temp.day_at('2026-11-21T07:00:00Z') -> '7f3' = 'true'::jsonb, 'it reads as paid from then on');
+rollback;
+
 -- 4. progressRows: per-Pillar sums net of undos, all rows (null) or those before a time.
 create or replace function pg_temp.sums(before text) returns jsonb language sql as $$
   select coalesce(jsonb_object_agg(pillar, total), '{}') from (

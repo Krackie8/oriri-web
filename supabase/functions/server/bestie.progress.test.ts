@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { checkIn, complete, undoCompletion, profile, createMemoryBestieStore, createMemoryPhotoStore, type DayPlan, type SuggestionView } from './bestie'
+import { seed10Catalogue } from './testCatalogue'
 
 const MEMBER = { id: 'm1' }
 const dubai = (hhmm: string, date = '2026-11-20') => new Date(`${date}T${hhmm}:00+04:00`)
@@ -50,7 +51,8 @@ describe('a Completion earns points in the ledger', () => {
   })
 
   it('a flagged burst still earns its points (DEC-003)', async () => {
-    const { store } = setup()
+    // The bestie-10 seed: LOW60 gives it three quick ticks, enough to be a burst.
+    const store = createMemoryBestieStore({ catalogue: seed10Catalogue(), members: [{ id: 'm1', home_area: 'Dubai Marina' }] })
     const t = dubai('09:00')
     const p = await plan(store, LOW60, t)
     for (const s of p.suggestions) await done(store, s, plus(t, 31))
@@ -122,6 +124,7 @@ describe('profile', () => {
     expect(r.profile.points.meal).toBe(300)
     expect(r.profile.nextAt).toEqual({ move: 80, meal: 450, mindset: 80, meet_up: 30 })
     expect(r.profile.status).toEqual({ shape: 'meal', tier: 'glowing', name: 'Glowing Nourisher' })
+    expect(r.profile.nextTier).toEqual({ tier: 'radiant', pillars: ['meal'], level: 8, levelsToGo: 3 })
   })
 
   it('a new Member is Rising Balanced at Level 1 everywhere', async () => {

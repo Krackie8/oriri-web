@@ -133,7 +133,7 @@ function EventList({ list, notice, onAdd, onEdit, onBookings }: { list: EventsLi
         <p className="text-base text-wb-ink break-words">{e.title}</p>
         {e.inMeetUp && (
           <span className="rounded-full px-3 py-0.5 text-sm text-white" style={BLUSH}>
-            {e.pinned ? 'Pinned for Meet up' : 'Shows in Meet up this week'}
+            {e.pinned ? 'Pinned for Meet' : 'Shows in Meet this week'}
           </span>
         )}
       </div>
@@ -328,9 +328,9 @@ function EventForm({ draft, guarded, onDone, onCancel }: { draft: Draft; guarded
 
         <label className="flex items-center gap-3 text-base text-wb-ink">
           <input type="checkbox" checked={f.pinned === true} onChange={(e) => setF((x) => ({ ...x, pinned: e.target.checked }))} className="h-5 w-5 accent-[#C98A90]" />
-          Pin for Meet up
+          Pin for Meet
         </label>
-        <p className="-mt-3 text-sm text-wb-soft">A pinned event shows in Meet up in the week it's on, ahead of the others.</p>
+        <p className="-mt-3 text-sm text-wb-soft">A pinned event shows in Meet in the week it's on, ahead of the others.</p>
       </div>
 
       <div aria-live="polite" className="mt-6">

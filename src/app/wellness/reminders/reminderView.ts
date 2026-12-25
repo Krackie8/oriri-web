@@ -51,7 +51,7 @@ export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 
 export const REMINDER_ASK = {
   title: 'Remind me each morning?',
-  line: 'At 7:30 am, a line from Ren and your day ready to plan. Never on days you have already checked in.',
+  line: 'At 7:30 am, a line from Bestie and your day ready to plan. Never on days you have already checked in.',
   yes: 'Yes, remind me',
   no: 'Not now',
   on: 'Done. See you at 7:30 am.',
@@ -62,5 +62,5 @@ export const REMINDER_ASK = {
 
 export const REMINDER_SWITCH = {
   title: 'Morning reminder',
-  line: 'A line from Ren at 7:30 am on this phone.',
+  line: 'A line from Bestie at 7:30 am on this phone.',
 } as const

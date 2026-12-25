@@ -19,18 +19,29 @@ insert into bestie.suggestions (id, member_id, day_plan_id, check_in_id, catalog
 set role service_role;
 select pg_temp.check((select feel is null and felt_at is null from bestie.suggestions where id = '00000000-0000-0000-0000-0000000011e1'), 'nothing said yet');
 update bestie.suggestions set feel = 'loved'::text, felt_at = '2026-12-21T05:00:00Z'
-  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a1' and outcome <> 'not_picked';
+  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a1' and (outcome <> 'not_picked' or choice_rank is not null);
 select pg_temp.check((select feel = 'loved' from bestie.suggestions where id = '00000000-0000-0000-0000-0000000011e1'), 'service_role saves how it felt');
 select pg_temp.check((select s.feel = 'loved' and to_json(s.felt_at) #>> '{}' like '2026-12-21T%'
   from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
   where s.member_id = '00000000-0000-0000-0000-0000000011a1' and d.plan_date >= '2026-11-21' and s.catalogue_item_id is not null),
   'history carries it, and when she said it, as text');
 update bestie.suggestions set feel = 'skip'::text, felt_at = now()
-  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a2' and outcome <> 'not_picked';
+  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a2' and (outcome <> 'not_picked' or choice_rank is not null);
 select pg_temp.check((select feel = 'loved' from bestie.suggestions where id = '00000000-0000-0000-0000-0000000011e1'), 'another Member cannot change it');
 update bestie.suggestions set feel = null::text, felt_at = now()
-  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a1' and outcome <> 'not_picked';
+  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a1' and (outcome <> 'not_picked' or choice_rank is not null);
 select pg_temp.check((select feel is null from bestie.suggestions where id = '00000000-0000-0000-0000-0000000011e1'), 'and she can take it back');
+create or replace function pg_temp.feel_unticked(rank int) returns bigint language plpgsql as $$
+declare n bigint;
+begin
+  update bestie.suggestions set outcome = 'not_picked', choice_rank = rank where id = '00000000-0000-0000-0000-0000000011e1';
+  update bestie.suggestions set feel = 'loved'::text, felt_at = now()
+  where id = '00000000-0000-0000-0000-0000000011e1' and member_id = '00000000-0000-0000-0000-0000000011a1' and (outcome <> 'not_picked' or choice_rank is not null);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+select pg_temp.check(pg_temp.feel_unticked(null) = 0, 'a swap option she passed on takes no feeling');
+select pg_temp.check(pg_temp.feel_unticked(2) = 1, 'another recommendation for her one Pillar does, before she ticks it');
 do $$ begin
   update bestie.suggestions set feel = 'meh' where id = '00000000-0000-0000-0000-0000000011e1';
   raise exception 'not ok - an unknown feeling was stored';

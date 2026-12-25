@@ -1,7 +1,7 @@
 /**
  * Morning with Bestie (DEC-013, #74): the rules that need no storage.
  * - The line: a dated line wins for everyone; otherwise, with her personalisation Consent, the line
- *   in Ren's voice that best fits her today and was not shown to her in the last 14 days; without it,
+ *   in Ren's voice that best fits her today and was not shown to her in the last 30 days; without it,
  *   the day's general line, the same for everyone.
  * - The sky: Dubai's sunset by the NOAA formula, and the hot season (May to October, the engine's
  *   rule). Worded as a season, never as a forecast.
@@ -39,13 +39,17 @@ export interface LineContext {
   moment: LineMoment
   goal: Goal | null
   energy: Energy | null
+  /** The Pillars she picked at her last Check-in; null when it had none. */
+  focus: Pillar[] | null
+  /** What a Pillar tag matches when there is no focus. */
   weakest: Pillar | null
 }
 
 const COMEBACK_DAYS = 3
 const FIRST_WEEK_DAYS = 7
 const STREAK_MOMENT_AT = 3
-const FRESH_DAYS = 14
+/** A line she has seen rests this long, as long as another one fits her. */
+export const LINE_FRESH_DAYS = 30
 
 /** Which moment of her journey today is. Comeback > rest day > first week > Streak > low energy > any. */
 export function momentOf(i: { today: string; joinedOn: string; /** The last day before today she checked in. */ lastHereOn: string | null; streak: StreakView; lastEnergy: Energy | null }): LineMoment {
@@ -67,7 +71,7 @@ const rotate = <T>(xs: T[], today: string) => xs[((dayNumber(today) % xs.length)
 function score(l: DailyLine, c: LineContext): number | null {
   if (l.moment !== 'any' && l.moment !== c.moment) return null
   if (l.goal && l.goal !== c.goal) return null
-  if (l.pillar && l.pillar !== c.weakest) return null
+  if (l.pillar && !(c.focus ? c.focus.includes(l.pillar) : l.pillar === c.weakest)) return null
   if (l.energy && l.energy !== c.energy) return null
   return (l.moment !== 'any' ? 4 : 0) + (l.goal ? 2 : 0) + (l.pillar ? 2 : 0) + (l.energy ? 1 : 0)
 }
@@ -84,13 +88,13 @@ export function pickLine(lines: DailyLine[], c: LineContext, recent: { lineId: s
   for (const r of recent) if ((lastShown.get(r.lineId) ?? '') < r.shownOn) lastShown.set(r.lineId, r.shownOn)
   const scored = pool.map((l) => ({ l, s: score(l, c) })).filter((x): x is { l: DailyLine; s: number } => x.s !== null)
   if (!scored.length) return null
-  const freshCutoff = addDays(c.today, -FRESH_DAYS)
+  const freshCutoff = addDays(c.today, -LINE_FRESH_DAYS)
   const fresh = scored.filter((x) => (lastShown.get(x.l.id) ?? '') <= freshCutoff)
   if (fresh.length) {
     const top = Math.max(...fresh.map((x) => x.s))
     return rotate(fresh.filter((x) => x.s === top).map((x) => x.l), c.today)
   }
-  // Every line that fits her was shown in the last 14 days: the one shown longest ago.
+  // Every line that fits her was shown in the last 30 days: the one shown longest ago.
   return [...scored].sort((a, b) => (lastShown.get(a.l.id)! < lastShown.get(b.l.id)! ? -1 : 1) || b.s - a.s)[0].l
 }
 
@@ -105,8 +109,11 @@ export const HOT_MONTHS = [4, 5, 6, 7, 8, 9]
 const rad = (d: number) => (d * Math.PI) / 180
 const deg = (r: number) => (r * 180) / Math.PI
 
-/** Dubai's sunset on a date, as '5:36pm' (NOAA general solar position approximation). */
-export function sunsetAt(date: string): string {
+/** Dubai's sunset on a date, as '5:36pm'. */
+export const sunsetAt = (date: string): string => clock(sunsetMinute(date))
+
+/** Dubai's sunset on a date, in minutes after midnight there (NOAA general solar position approximation). */
+export function sunsetMinute(date: string): number {
   const d = new Date(`${date}T00:00:00Z`)
   const start = Date.UTC(d.getUTCFullYear(), 0, 1)
   const doy = Math.round((d.getTime() - start) / DAY_MS) + 1
@@ -118,7 +125,7 @@ export function sunsetAt(date: string): string {
   const lat = rad(DUBAI_LAT)
   const ha = deg(Math.acos(Math.cos(rad(90.833)) / (Math.cos(lat) * Math.cos(decl)) - Math.tan(lat) * Math.tan(decl)))
   const utcMin = 720 - 4 * (DUBAI_LON - ha) - eqTime
-  return clock(Math.round(utcMin + DUBAI_UTC_OFFSET_H * 60))
+  return Math.round(utcMin + DUBAI_UTC_OFFSET_H * 60)
 }
 
 const clock = (minutes: number) => {

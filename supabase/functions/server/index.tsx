@@ -14,7 +14,7 @@ import { suggestPlace, type SuggestDeps } from './suggest.ts'
 import { playable, toEpisodes, withLastGood } from './spotifyEpisodes.ts'
 import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, tapPlace, wentTo, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
-  deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, type BestieStore, type PlaceCard, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
+  deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, FLAG_REASON, type BestieStore, type DayBounds, type PlaceCard, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
 
 const app = new Hono()
@@ -8213,16 +8213,18 @@ app.post('/make-server-a278ea32/bestie/invite/reset', async (c) => {
 });
 
 // ── Check-in -> Day plan (#70). Same rules as Join: service_role for every statement.
-// The statements are replayed on the local twin in supabase/tests/day_plan_store.test.sql.
+// The statements are replayed on the local twin in supabase/tests/day_plan_store.test.sql, and with focus in focus_store.test.sql.
 const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
   const [checkIn] = await tx`
-    select id, member_id, energy::text, time_min, budget_aed::float8 as budget_aed, goal::text, city, area, created_at::text
+    select id, member_id, energy::text, time_min, budget_aed::float8 as budget_aed, goal::text, focus::text[] as focus, city, area, created_at::text
     from bestie.check_ins where id = ${plan.check_in_id}`;
   const suggestions = await tx`
-    select id, catalogue_item_id, pillar::text, is_light, is_new_for_you, reason, outcome::text, engine_version, replaces_id, feel,
-           to_json(created_at) #>> '{}' as created_at,
-           cost_aed::float8 as cost_aed, activity_min, travel_min, place_scope, places_shown
-    from bestie.suggestions where day_plan_id = ${plan.id} order by pillar, created_at, id`;
+    select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version, s.replaces_id, s.feel,
+           to_json(s.created_at) #>> '{}' as created_at,
+           s.cost_aed::float8 as cost_aed, s.activity_min, s.travel_min, s.place_scope, s.places_shown, s.choice_rank,
+           i.slug as item_slug, i.pillars::text[] as item_pillars
+    from bestie.suggestions s left join bestie.catalogue_items i on i.id = s.catalogue_item_id
+    where s.day_plan_id = ${plan.id} order by s.pillar, s.created_at, s.id`;
   const completions = await tx`
     select c.id, c.suggestion_id, to_json(c.completed_at) #>> '{}' as completed_at, c.reflection,
            case when c.went_elsewhere then 'elsewhere' else c.went_place_id::text end as went
@@ -8231,14 +8233,21 @@ const loadStoredPlan = async (tx: any, plan: any): Promise<StoredPlan> => {
   return { plan, checkIn, suggestions, completions } as StoredPlan;
 };
 
-/** A Completion with what the rules need from its Suggestion (replayed in completion_store.test.sql). */
+/** A Completion with what the rules need from its Suggestion and its Catalogue item, retired or not (replayed in completion_store.test.sql). */
 const completionRows = (tx: any, where: any) => tx`
   select c.id, c.member_id, c.suggestion_id, s.catalogue_item_id, to_json(s.created_at) #>> '{}' as shown_at, c.proof_kind,
+         i.pillars::text[] as item_pillars, i.kind as item_kind, i.duration_min as item_minutes,
          c.reflection, c.photo_path, c.flagged, c.flag_reason, to_json(c.completed_at) #>> '{}' as completed_at,
-         to_json(c.undone_at) #>> '{}' as undone_at
+         to_json(c.undone_at) #>> '{}' as undone_at,
+         exists (select 1 from bestie.points p where p.completion_id = c.id and p.reason = 'completion') as earned
   from bestie.completions c join bestie.suggestions s on s.id = c.suggestion_id
+  left join bestie.catalogue_items i on i.id = s.catalogue_item_id
   where ${where}
   order by c.completed_at desc`;
+
+/** Her Completions of a Dubai day that were live at `at`. */
+const dayCompletions = (tx: any, memberId: string, day: DayBounds, at: string) => completionRows(tx, tx`
+  c.member_id = ${memberId} and c.completed_at >= ${day.from} and c.completed_at < ${day.to} and (c.undone_at is null or c.undone_at > ${at})`);
 
 /** Her per-Pillar ledger sums and member_levels rows before `before` (all when null); replayed in points_levels.test.sql. */
 const progressRows = async (tx: any, memberId: string, before: string | null) => {
@@ -8340,15 +8349,16 @@ const postgresBestieStore: BestieStore = {
         where day_plan_id in (select id from old) and outcome in ('shown', 'accepted')`;
       const c = np.checkIn;
       const [ci] = await tx`
-        insert into bestie.check_ins (member_id, energy, time_min, budget_aed, goal, city, area, created_at)
-        values (${np.memberId}, ${c.energy}::bestie.energy, ${c.time_min}, ${c.budget_aed}, ${c.goal}::bestie.goal, ${c.city}, ${c.area}, ${np.at})
+        insert into bestie.check_ins (member_id, energy, time_min, budget_aed, goal, focus, city, area, created_at)
+        values (${np.memberId}, ${c.energy}::bestie.energy, ${c.time_min}, ${c.budget_aed}, ${c.goal}::bestie.goal,
+                ${c.focus && `{${c.focus.join(',')}}`}::text::bestie.pillar[], ${c.city}, ${c.area}, ${np.at})
         returning id`;
       const [plan] = await tx`
         insert into bestie.day_plans (member_id, check_in_id, plan_date, created_at)
         values (${np.memberId}, ${ci.id}, ${np.planDate}, ${np.at})
         returning id, member_id, check_in_id, plan_date::text, created_at::text`;
       await insertSuggestions(tx, np.suggestions.map((s) => ({
-        ...s, member_id: np.memberId, day_plan_id: plan.id, check_in_id: ci.id, outcome: 'shown', replaces_id: null, created_at: np.at,
+        ...s, member_id: np.memberId, day_plan_id: plan.id, check_in_id: ci.id, outcome: s.outcome ?? 'shown', replaces_id: null, created_at: np.at,
       })));
       return await loadStoredPlan(tx, plan);
     });
@@ -8357,21 +8367,26 @@ const postgresBestieStore: BestieStore = {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       return tx`
-        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.feel, to_json(s.felt_at) #>> '{}' as felt_at
+        select s.catalogue_item_id, s.pillar::text, s.outcome::text, d.plan_date::text, s.choice_rank, s.feel, to_json(s.felt_at) #>> '{}' as felt_at,
+               i.kind as item_kind
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
+        left join bestie.catalogue_items i on i.id = s.catalogue_item_id
         where s.member_id = ${memberId} and d.plan_date >= ${sinceDate} and s.catalogue_item_id is not null`;
     });
   },
   async everShown(memberId) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
-      return tx`select distinct catalogue_item_id from bestie.suggestions where member_id = ${memberId} and catalogue_item_id is not null`;
+      return tx`
+        select distinct catalogue_item_id from bestie.suggestions
+        where member_id = ${memberId} and catalogue_item_id is not null and not (outcome = 'not_picked' and choice_rank is not null)`;
     });
     return rows.map((r: any) => r.catalogue_item_id);
   },
   async setOutcome(memberId, suggestionId, from, to, at) {
     const rows = await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
       return tx`
         update bestie.suggestions set outcome = ${to}::bestie.suggestion_outcome, outcome_at = ${at}
         where id = ${suggestionId} and member_id = ${memberId} and outcome::text = any(${from})
@@ -8385,7 +8400,7 @@ const postgresBestieStore: BestieStore = {
       await tx`set local role service_role`;
       return tx`
         update bestie.suggestions set feel = ${feel}::text, felt_at = ${at}
-        where id = ${suggestionId} and member_id = ${memberId} and outcome <> 'not_picked'
+        where id = ${suggestionId} and member_id = ${memberId} and (outcome <> 'not_picked' or choice_rank is not null)
         returning id`;
     });
     return rows.length === 1;
@@ -8443,7 +8458,7 @@ const postgresBestieStore: BestieStore = {
       await tx`set local role service_role`;
       return tx`
         select s.id, s.catalogue_item_id, s.pillar::text, s.is_light, s.is_new_for_you, s.reason, s.outcome::text, s.engine_version,
-               s.replaces_id, s.activity_min, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
+               s.replaces_id, s.activity_min, s.choice_rank, to_json(s.created_at) #>> '{}' as created_at, d.plan_date::text, d.status = 'active' as plan_active
         from bestie.suggestions s join bestie.day_plans d on d.id = s.day_plan_id
         where s.id = ${suggestionId} and s.member_id = ${memberId}`;
     });
@@ -8452,35 +8467,33 @@ const postgresBestieStore: BestieStore = {
     const { plan_date, plan_active, ...suggestion } = r;
     return { suggestion, plan_date, plan_active };
   },
-  async liveCompletionsBetween(memberId, from, to) {
-    return await bestieDb().begin(async (tx: any) => {
-      await tx`set local role service_role`;
-      return completionRows(tx, tx`c.member_id = ${memberId} and c.undone_at is null and c.completed_at >= ${from} and c.completed_at < ${to}`);
-    });
-  },
-  async recordCompletion(nc) {
+  // One Pillar's other recommendations are not_picked until ticked (focus_store.test.sql), and stay so on a replaced plan.
+  async recordCompletion(nc, decide) {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
       await tx`select 1 from bestie.members where id = ${nc.memberId} for update`;
       const [s] = await tx`
-        update bestie.suggestions set outcome = 'completed', outcome_at = ${nc.at}
-        where id = ${nc.suggestionId} and member_id = ${nc.memberId} and outcome in ('shown', 'accepted')
-        returning id`;
+        update bestie.suggestions s set outcome = 'completed', outcome_at = ${nc.at}
+        from bestie.day_plans d
+        where s.id = ${nc.suggestionId} and s.member_id = ${nc.memberId} and d.id = s.day_plan_id
+          and (s.outcome in ('shown', 'accepted') or (s.outcome = 'not_picked' and s.choice_rank is not null and d.status = 'active'))
+        returning s.id`;
       if (!s) return null;
-      if (nc.flagIds.length) {
+      const { points, flagNew, flagIds } = decide(await dayCompletions(tx, nc.memberId, nc.day, nc.at));
+      if (flagIds.length) {
         await tx`
-          update bestie.completions set flagged = true, flag_reason = ${nc.flagReason}
-          where member_id = ${nc.memberId} and undone_at is null and id::text = any(${nc.flagIds})`;
+          update bestie.completions set flagged = true, flag_reason = ${FLAG_REASON}
+          where member_id = ${nc.memberId} and undone_at is null and id::text = any(${flagIds})`;
       }
       const [c] = await tx`
         insert into bestie.completions (member_id, suggestion_id, proof_kind, reflection, flagged, flag_reason, completed_at)
-        values (${nc.memberId}, ${nc.suggestionId}, ${nc.proofKind}, ${nc.reflection}, ${nc.flagNew}, ${nc.flagNew ? nc.flagReason : null}, ${nc.at})
+        values (${nc.memberId}, ${nc.suggestionId}, ${nc.proofKind}, ${nc.reflection}, ${flagNew}, ${flagNew ? FLAG_REASON : null}, ${nc.at})
         returning id`;
-      if (nc.points.length) {
+      if (points.length) {
         await tx`
           insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
           select ${nc.memberId}, p.pillar::bestie.pillar, p.amount, 'completion', ${c.id}, ${nc.at}
-          from jsonb_to_recordset(${tx.json(nc.points)}::jsonb) as p(pillar text, amount int)`;
+          from jsonb_to_recordset(${tx.json(points)}::jsonb) as p(pillar text, amount int)`;
       }
       return c.id;
     });
@@ -8503,7 +8516,8 @@ const postgresBestieStore: BestieStore = {
       if (!c) return false;
       await tx`
         update bestie.suggestions s
-        set outcome = case when d.status = 'active' then 'shown' else 'replaced' end::bestie.suggestion_outcome, outcome_at = ${at}
+        set outcome = case when d.status <> 'active' then 'replaced' when s.choice_rank > 1 then 'not_picked' else 'shown' end::bestie.suggestion_outcome,
+            outcome_at = ${at}
         from bestie.day_plans d
         where s.id = ${c.suggestion_id} and d.id = s.day_plan_id and s.outcome = 'completed'`;
       await tx`
@@ -8517,19 +8531,20 @@ const postgresBestieStore: BestieStore = {
       return true;
     });
   },
-  async addReflection(memberId, completionId, reflection, award, at) {
+  async addReflection(r, decide) {
     return await bestieDb().begin(async (tx: any) => {
       await tx`set local role service_role`;
-      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      await tx`select 1 from bestie.members where id = ${r.memberId} for update`;
       const [c] = await tx`
-        update bestie.completions set reflection = ${reflection}, proof_kind = 'reflection'
-        where id = ${completionId} and member_id = ${memberId} and undone_at is null and reflection is null
+        update bestie.completions set reflection = ${r.reflection}, proof_kind = 'reflection'
+        where id = ${r.completionId} and member_id = ${r.memberId} and undone_at is null and reflection is null
         returning id`;
       if (!c) return false;
+      const award = decide(await dayCompletions(tx, r.memberId, r.day, r.tickedAt));
       if (award.length) {
         await tx`
           insert into bestie.points (member_id, pillar, amount, reason, completion_id, created_at)
-          select ${memberId}, p.pillar::bestie.pillar, p.amount, 'completion', ${c.id}, ${at}
+          select ${r.memberId}, p.pillar::bestie.pillar, p.amount, 'completion', ${c.id}, ${r.at}
           from jsonb_to_recordset(${tx.json(award)}::jsonb) as p(pillar text, amount int)`;
       }
       return true;
@@ -8628,16 +8643,16 @@ const postgresBestieStore: BestieStore = {
         select to_char(m.created_at at time zone 'Asia/Dubai', 'YYYY-MM-DD') as joined_on,
                coalesce((select c.granted from bestie.consents c where c.member_id = m.id and c.purpose = 'personalisation'
                          order by c.recorded_at desc limit 1), false) as personal,
-               ci.energy::text as energy, ci.goal::text as goal
+               ci.energy::text as energy, ci.goal::text as goal, ci.focus::text[] as focus
         from bestie.members m
-        left join lateral (select energy, goal from bestie.check_ins where member_id = m.id order by created_at desc limit 1) ci on true
+        left join lateral (select energy, goal, focus from bestie.check_ins where member_id = m.id order by created_at desc limit 1) ci on true
         where m.id = ${memberId}`;
     });
     const r: any = rows[0];
     return {
       joinedOn: r?.joined_on ?? '2026-01-01',
       personal: r?.personal === true,
-      lastCheckIn: r?.energy ? { energy: r.energy, goal: r.goal ?? null } : null,
+      lastCheckIn: r?.energy ? { energy: r.energy, goal: r.goal ?? null, focus: r.focus ?? null } : null,
     };
   },
   /** #102: her latest personalisation Consent row; a yes gives the Dubai date she gave it. */
@@ -8833,21 +8848,21 @@ const insertSuggestions = async (tx: any, rows: Record<string, unknown>[]) => {
   await tx`
     insert into bestie.suggestions (member_id, day_plan_id, check_in_id, catalogue_item_id, pillar, is_light, is_new_for_you, reason,
                                     outcome, engine_version, replaces_id, created_at,
-                                    cost_aed, activity_min, travel_min, place_scope, places_shown)
+                                    cost_aed, activity_min, travel_min, place_scope, places_shown, choice_rank)
     select member_id, day_plan_id, check_in_id, catalogue_item_id, pillar::bestie.pillar, is_light, is_new_for_you, reason,
            outcome::bestie.suggestion_outcome, engine_version, replaces_id, created_at,
-           cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}')
+           cost_aed, activity_min, travel_min, place_scope, coalesce(places_shown, '{}'), choice_rank
     from jsonb_to_recordset(${tx.json(rows)}::jsonb)
       as s(member_id uuid, day_plan_id uuid, check_in_id uuid, catalogue_item_id uuid, pillar text, is_light boolean, is_new_for_you boolean,
            reason text, outcome text, engine_version text, replaces_id uuid, created_at timestamptz,
-           cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[])`;
+           cost_aed numeric, activity_min integer, travel_min integer, place_scope text, places_shown uuid[], choice_rank smallint)`;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const changeReply = (c: any, r: ChangeOutcome) => {
   if (r.outcome === 'planned') return c.json({ success: true, plan: r.plan, game: r.game });
   if (r.outcome === 'notJoined') return c.json({ success: false, error: 'Join Oriri to get your Day plan.' }, 409);
-  if (r.outcome === 'notOffered') return c.json({ success: false, error: 'That one is not among your choices any more.' }, 400);
+  if (r.outcome === 'notOffered') return c.json({ success: false, error: 'That one has changed. Reload to see your latest plan.' }, 400);
   return c.json({ success: false, error: 'That Suggestion is no longer in your plan.' }, 404);
 };
 
@@ -8945,7 +8960,6 @@ app.post('/make-server-a278ea32/bestie/completions/:id/went', async (c) => {
 
 // #72: completing with Proof, same-day undo, the optional photo and the Journal (DEC-003).
 // Refusals are gentle and never accuse; a quiet flag never shows in any reply.
-const MEALTIME_NAME = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' } as const;
 const completeReply = (c: any, r: CompleteOutcome) => {
   switch (r.outcome) {
     case 'planned': return c.json({ success: true, plan: r.plan, progress: r.progress, game: r.game });
@@ -8953,8 +8967,6 @@ const completeReply = (c: any, r: CompleteOutcome) => {
     case 'tooSoon': return c.json({ success: false, reason: 'tooSoon', readyAt: r.readyAt, error: 'Not quite yet: give it the time it takes, then tick it off.' }, 409);
     case 'reflectionNeeded': return c.json({ success: false, reason: 'reflectionNeeded', error: 'Write one line: what stayed with you?' }, 400);
     case 'reflectionTooLong': return c.json({ success: false, reason: 'reflectionTooLong', error: 'Keep it to one line (280 characters).' }, 400);
-    case 'mealCapped': return c.json({ success: false, reason: 'mealCapped', error: `You've already logged ${MEALTIME_NAME[r.mealtime]}. One Meal counts per mealtime.` }, 409);
-    case 'reachOutCapped': return c.json({ success: false, reason: 'reachOutCapped', error: 'One reach-out a day counts. Try an event for Meet up.' }, 409);
     default: return c.json({ success: false, error: 'That Suggestion is no longer in your plan.' }, 404);
   }
 };
@@ -9000,7 +9012,7 @@ app.post('/make-server-a278ea32/bestie/first-breath/done', async (c) => {
   }
 });
 
-// DEC-052: her thought on a Mindset she ticked today without one. It earns that Mindset's points.
+// Her thought on a Me Time she ticked today without one, for her Journal.
 app.post('/make-server-a278ea32/bestie/completions/:id/reflection', async (c) => {
   try {
     const user = await socialUser(c);

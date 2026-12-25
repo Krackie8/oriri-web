@@ -69,9 +69,9 @@ describe('morning()', () => {
     expect(day2.line?.text).not.toBe(day1.line?.text)
   })
 
-  it('a line Ren wrote is signed by her', async () => {
+  it('a line Ren wrote goes out as from Bestie, never under another name', async () => {
     const store = setup({ lines: [line('ren', { author: 'ren' })] })
-    expect((await card(store, dubai('07:00', '2026-11-23'))).line).toEqual({ text: 'line ren', by: 'ren' })
+    expect((await card(store, dubai('07:00', '2026-11-23'))).line).toEqual({ text: 'line ren', by: 'bestie' })
   })
 
   it('an empty bank: no line, and the card still has the sky and the Streak', async () => {
@@ -90,6 +90,29 @@ describe('morning()', () => {
     const meetUps: MeetUpSource = { upcoming: async () => [{ id: 'm', kind: 'moment', title: 'Walk & Manifestation Tips', date: '2026-12-12', startTime: '17:00' }] }
     expect((await card(setup(), dubai('07:00', '2026-12-10'), meetUps)).meetUp).toEqual(
       { title: 'Walk & Manifestation Tips', date: '2026-12-12', time: '5:00pm', location: null, url: null })
+  })
+})
+
+describe('a Pillar-tagged line', () => {
+  const PILLAR_LINES = [line('g'), ...(['move', 'meal', 'mindset', 'meet_up'] as const).map((p) => line(p, { pillar: p }))]
+  // Nothing done yet, so every Pillar is level and Move counts as her weakest.
+  const linesOver30Days = async (input: unknown) => {
+    const store = setup({ lines: PILLAR_LINES })
+    await checkIn(store, MEMBER, input, dubai('08:00', '2026-11-01'))
+    const seen = new Set<string>()
+    for (let d = 1; d <= 30; d++) {
+      const at = dubai('07:00', `2026-12-${String(d).padStart(2, '0')}`)
+      seen.add((await card(store, at)).line!.text)
+    }
+    return [...seen].sort()
+  }
+
+  it('follows the Pillars she picked at her last Check-in, not her weakest', async () => {
+    expect(await linesOver30Days({ ...LOW30, focus: ['meal'] })).toEqual(['line g', 'line meal'])
+  })
+
+  it('still matches her weakest Pillar when her last Check-in had no focus', async () => {
+    expect(await linesOver30Days(LOW30)).toEqual(['line g', 'line move'])
   })
 })
 

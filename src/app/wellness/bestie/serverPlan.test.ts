@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromServerPlan, toServerCheckIn } from './serverPlan'
+import type { Pillar } from '../functionClient/bestie'
 import type { ServerDayPlan } from '../functionClient'
 
 const plan: ServerDayPlan = {
@@ -22,13 +23,13 @@ describe('fromServerPlan', () => {
     const p = fromServerPlan(plan)
     expect(p.items.map((i) => i.id)).toEqual(['s1', 's2', 's3', 's4'])
     const run = p.items[0]
-    expect(run.label).toBe('Move + Meet up')
+    expect(run.label).toBe('Move + Meet')
     expect(run.reason).toMatch(/Move \+ Meet up/)
     expect(run.venue).toMatch(/Dubai Marina/)
     expect(run.links[0]?.url).toMatch(/maps/i)
     expect(p.items[1].priceLabel).toMatch(/AED/)
     expect(p.items[1].label).toBe('Meal · new for you')
-    expect(p.items[2].label).toBe('Meet up · light')
+    expect(p.items[2].label).toBe('Meet · light')
   })
 
   it('carries what Completing needs: when it opens, a Reflection for Mindset, and her Completion (#72)', () => {
@@ -74,11 +75,69 @@ describe('fromServerPlan', () => {
 })
 
 describe('toServerCheckIn', () => {
-  it('sends her answers in Bestie\'s words, with Connect first when she picked it', () => {
-    expect(toServerCheckIn({ energy: 'Low', goals: ['Glow', 'Connect'], minutes: 30, budget: 0, area: 'Deira' }))
-      .toEqual({ energy: 'low', minutes: 30, budgetAed: 0, goal: 'connect', area: 'Deira' })
-    expect(toServerCheckIn({ energy: 'High', goals: ['Focus'], minutes: 60, budget: 100, area: '' }))
-      .toEqual({ energy: 'high', minutes: 60, budgetAed: 100, goal: 'focus' })
+  it('sends every Pillar she picked, in the order she tapped them, and no goal', () => {
+    expect(toServerCheckIn({ energy: 'Low', focus: ['meet_up', 'move', 'meal'], minutes: 30, budget: 0, area: 'Deira' }))
+      .toEqual({ energy: 'low', minutes: 30, budgetAed: 0, focus: ['meet_up', 'move', 'meal'], area: 'Deira' })
+    expect(toServerCheckIn({ energy: 'High', focus: ['mindset'], minutes: 60, budget: 100, area: '' }))
+      .toEqual({ energy: 'high', minutes: 60, budgetAed: 100, focus: ['mindset'] })
+  })
+})
+
+describe('fromServerPlan, a plan for the Pillars she picked', () => {
+  const [run, brunch, , podcast] = plan.suggestions
+  const focused = (focus: Pillar[], over: Partial<ServerDayPlan>): ServerDayPlan =>
+    ({ ...plan, engineVersion: 'bestie-11', checkIn: { ...plan.checkIn, goal: null, focus }, choices: [], note: null, ...over })
+
+  it('files a card under the Pillar she picked, and names a second one only when she picked both', () => {
+    const both = { ...run, pillar: 'meet_up' as const }
+    expect(fromServerPlan(focused(['meet_up'], { suggestions: [both] })).items[0]).toMatchObject({ pillar: 'meetup', label: 'Meet' })
+    expect(fromServerPlan(focused(['move', 'meet_up'], { suggestions: [{ ...run, pillar: 'move' }] })).items[0]).toMatchObject({ pillar: 'move', label: 'Move + Meet' })
+  })
+
+  it("one Pillar: Bestie's pick, the other recommendations, then the minute she took", () => {
+    const breath = { ...podcast, id: 'fb', slug: 'firstbreath', choiceRank: null }
+    const pick = { ...brunch, pillar: 'meal' as const, choiceRank: 1 }
+    const others = [{ ...pick, id: 'c2', choiceRank: 2 }, { ...pick, id: 'c3', choiceRank: 3 }]
+    const at = (suggestions: typeof plan.suggestions) => fromServerPlan(focused(['meal'], { suggestions, choices: others })).items.map((i) => [i.id, i.choiceRank])
+    expect(at([breath, pick])).toEqual([['s2', 1], ['c2', 2], ['c3', 3], ['fb', null]])
+    expect(at([breath])).toEqual([['c2', 2], ['c3', 3], ['fb', null]]) // the pick was retired
+  })
+
+  it('carries the note', () => {
+    expect(fromServerPlan(focused(['move'], { suggestions: [], note: 'Move needs at least 10 minutes.' }))).toMatchObject({ items: [], note: 'Move needs at least 10 minutes.' })
+  })
+
+  it('drops the note about where her time went once a card it names is gone', () => {
+    const pick = { ...brunch, pillar: 'meal' as Pillar }
+    const breath = { ...podcast, id: 'fb', slug: 'firstbreath', pillars: ['mindset'] as Pillar[], pillar: 'mindset' as Pillar, choiceRank: null }
+    const walk = { ...pick, id: 'w', pillars: ['move'] as Pillar[], pillar: 'move' as Pillar, choiceRank: null }
+    const toast = { ...pick, id: 't', choiceRank: null }
+    const both = { ...pick, id: 'd', pillars: ['meal', 'meet_up'] as Pillar[], choiceRank: null }
+    const note = (suggestions: typeof plan.suggestions, text: string) => fromServerPlan(focused(['move', 'meal', 'meet_up'], { suggestions, note: text })).note
+    const two = 'Move and Meal fill your 15 minutes. Save the rest for a longer day.'
+    expect(note([walk, toast], two)).toBe(two)
+    expect(note([toast], two)).toBeNull() // she skipped the walk
+    expect(note([walk], two)).toBeNull()
+    expect(note([], two)).toBeNull()
+    const shared = 'Meal and Meet fill your 15 minutes. Save the rest for a longer day.'
+    expect(note([both], shared)).toBe(shared) // one card, two Pillars
+    // Her minute with Bestie is not a Me Time she asked for.
+    expect(note([walk, breath], 'Move fills your 15 minutes. Save the rest for a longer day.')).toBe('Move fills your 15 minutes. Save the rest for a longer day.')
+    expect(note([], "Bestie couldn't find Move or Meal ideas that fit. Try adding time, or pick something else.")).toContain("couldn't find")
+  })
+
+  it("asks for a thought when the server says so, and only an old server's plan goes by the Pillar", () => {
+    const asks = (needsReflection?: boolean) =>
+      fromServerPlan(focused(['mindset'], { suggestions: [{ ...podcast, pillar: 'mindset', ...(needsReflection === undefined ? {} : { needsReflection }) }] })).items[0].proof?.needsReflection
+    expect(asks(false)).toBe(false) // a massage: the tick alone earns its points
+    expect(asks(true)).toBe(true)
+    expect(asks()).toBe(true)
+  })
+
+  it('still reads a plan from the old server', () => {
+    const p = fromServerPlan(plan)
+    expect(p.note).toBeNull()
+    expect(p.items.map((i) => i.pillar)).toEqual(['move', 'meal', 'meetup', 'mindset'])
   })
 })
 

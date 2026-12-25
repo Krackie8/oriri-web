@@ -1,5 +1,5 @@
 /** 4 · The day: she joins Oriri free first (or already has), then the whole day shows here. */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
@@ -10,18 +10,23 @@ import { dayFooterStatus } from './dayFooter';
 import { dayKey, doneOn, mirrorTick, saveToday, setDone as saveDone, tickedToday } from './tracker';
 import { journalDay, weekOf } from './journalDay';
 import { journalDate, journalSummary } from './journalView';
-import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, TickMark, aboveTabBar, btnClass, cx, useSettling } from './kit';
+import { Card, Eyebrow, FooterBar, LoadingScreen, PillButton, PillLink, PillarIcon, Reveal, Screen, StepHeader, JoinLink, aboveTabBar, btnClass, cx, useSettling } from './kit';
 import { pop, ripple, swipeStep } from '../design/motion';
 import { justPlanned, plannedState, withoutGame } from './justPlanned';
+import { isBreath, minutesInTotal } from './dayParts';
 import { FIRST_BREATH_ID, withFirstBreath } from './firstBreath';
 import { buildPlan, describeTime, money, swapItem, type Plan, type PlanItem, type PlanLink } from './engine';
 import * as wellnessApi from '../../utils/wellnessApi';
 import type { StepsistersMoment } from '../../utils/wellnessApi';
-import { getUnlocked, loadInputs } from './state';
+import { getUnlocked, loadChanged, loadInputs, loadSkipped, saveChanged, saveSkipped } from './state';
 import { functionClient, type JournalEntry, type GameProgress, type Progress, type RingState, type ServerDayPlan, type SuggestionChange, type SwapOption } from '../functionClient';
 import { GameMoment } from './GameMoment';
 import { momentsFrom, type Moment } from './momentQueue';
-import { itemMeta } from './swapView';
+import { choiceOfSwap } from './swapView';
+import { ChoiceList } from './ChoiceList';
+import { IdeasToday } from './IdeasToday';
+import { TickButton } from './TickButton';
+import { emptyLine, namesOf, reasonShown, type Focus } from './focus';
 import { fromServerPlan } from './serverPlan';
 import { PlacesNearYou } from './PlacesNearYou';
 import { nextWent, wentOf, type WentMap } from './wentView';
@@ -58,18 +63,20 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (!server) return loadInputs();
     const c = server.checkIn;
     const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-    return { energy: cap(c.energy), goals: c.goal ? [cap(c.goal)] : [], minutes: c.minutes, budget: c.budgetAed, area: c.area } as ReturnType<typeof loadInputs> & object;
+    return { energy: cap(c.energy), focus: c.focus ?? [], minutes: c.minutes, budget: c.budgetAed, area: c.area } as ReturnType<typeof loadInputs> & object;
   }, [server]);
-  // The plan, plus any swaps the visitor made this session. A Member's plan comes from Bestie.
+  // The plan, plus what the visitor swapped this session. A Member's plan comes from Bestie.
   // Straight from the Check-in it may carry her first minute with Bestie: a Member's `game`, or a visitor's tick.
   const location = useLocation();
   const navigate = useNavigate();
   const arrived = plannedState(location.state);
   const [plan, setPlan] = useState<Plan | null>(() => {
     if (server) return fromServerPlan(server);
-    const own = inputs ? loadSwapped(inputs) || buildPlan(inputs) : null;
+    const own = inputs ? loadChanged(inputs) || buildPlan(inputs) : null;
     return own && { ...own, items: withFirstBreath(own.items, !!arrived.firstBreathDone || tickedToday(FIRST_BREATH_ID)) };
   });
+  // What a visitor has ticked today, from this device's log (Tap & track).
+  const [done, setDone] = useState<Record<string, boolean>>(() => (isMember || !plan ? {} : Object.fromEntries(plan.items.filter((i) => tickedToday(i.id)).map((i) => [i.id, true]))));
   // A Member's ring is the server's, from the newest reply; a visitor's is worked out in the browser.
   const [ring, setRing] = useState<RingState | null>(arrived.game?.ring ?? server?.ring ?? null);
   const [swapNote, setSwapNote] = useState<{ id: string; text: string } | null>(null);
@@ -82,9 +89,9 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       return;
     }
     saveSkipped([...skipped, id]);
-    saveSwapped(inputs, next);
+    saveChanged(inputs, next); // kept for this visit
     setPlan(next);
-    const added = next.items.find((x) => !plan.items.some((y) => y.id === x.id) && x.id !== 'rest');
+    const added = next.items.find((x) => !plan.items.some((y) => y.id === x.id));
     setSwapNote(added ? { id: added.id, text: 'Swapped. As a member, Bestie remembers what you swap out.' } : null);
     track('plan_item_swap', { from: id, to: added?.id || '' });
   };
@@ -132,15 +139,27 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     setSwapNote(added ? { id: added.id, text: 'Swapped. Bestie will remember what you passed on.' } : null);
     track('plan_item_swap', { from: id, to: o.slug });
   };
+  // One Pillar picked: Bestie's pick and the others, and any of them is her whole day.
+  const planned = plan?.items.filter((i) => !isBreath(i)) ?? [];
+  const onePillar = inputs?.focus.length === 1 && planned.length > 0;
+  // After her last card is skipped, the button she used is gone: the focus moves to the top of what is left.
+  const topRef = useRef<HTMLParagraphElement>(null);
+  const [toTop, setToTop] = useState(0);
+  useEffect(() => {
+    if (toTop) topRef.current?.focus();
+  }, [toTop]);
   const skip = async (id: string) => {
     setSwapNote(null);
     setChoices(null);
     setBusy(id);
     const r = await functionClient.bestie.skip(id);
     setBusy(null);
-    if (applied(id, r, 'skip')) track('plan_item_skip', { item: id });
+    const next = applied(id, r, 'skip');
+    if (!next) return;
+    if (next.items.every(isBreath)) setToTop((n) => n + 1);
+    track('plan_item_skip', { item: id });
   };
-  // A Member completes with light Proof (#72): a tick. A Mindset's optional thought earns its points (DEC-052).
+  // A Member completes with light Proof (#72): a tick. Me Time takes an optional thought, for her Journal.
   // Bestie checks the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
   // Moments (#73 and the daily game): the ring closing, a Level, a Status, a badge. Played one at a time, from every server reply.
@@ -171,7 +190,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     setJournalKey((k) => k + 1);
   };
   // Bestie has saved the tick: keep a copy in this device's log too, so the Journal week shows it.
-  const mirror = (p: ServerDayPlan, id: string, on: boolean) => mirrorTick(fromServerPlan(p).items, inputs?.goals ?? [], id, on);
+  const mirror = (p: ServerDayPlan, id: string, on: boolean) => mirrorTick(fromServerPlan(p).items, inputs?.focus ?? [], id, on);
   const completeItem = async (item: PlanItem) => {
     setSwapNote(null);
     setChoices(null);
@@ -215,7 +234,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (item.proof?.done) return undoItem(item);
     return completeItem(item);
   };
-  // Her thought on a ticked Mindset, now or later today: it earns the points (DEC-052).
+  // Her thought on a ticked Me Time, now or later today, for her Journal.
   const reflectItem = async (item: PlanItem, text: string) => {
     const c = item.proof?.done;
     if (!c) return;
@@ -228,7 +247,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (d.outcome === 'planned') {
       showProgress(d.progress, undefined);
       showServerPlan(d.plan);
-      setSwapNote({ id: item.id, text: 'Saved. Points added to Mindset.' });
+      setSwapNote({ id: item.id, text: 'Saved to your Journal.' });
       track('plan_item_thought', { item: item.id });
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
@@ -252,11 +271,10 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     setSwapNote({ id: item.id, text: 'Saved privately to your Journal, with its location removed.' });
     track('plan_item_photo', { item: item.id });
   };
-  const [done, setDone] = useState<Record<string, boolean>>({});
-  // Restore today's ticks (Tap & track keeps progress on this device)
+  // Log today's plan; ticks for items no longer in it leave her day
   useEffect(() => {
     if (!plan || !inputs || isMember) return;
-    const ids = saveToday(plan.items, inputs.goals);
+    const ids = saveToday(plan.items, inputs.focus);
     setDone(Object.fromEntries(ids.map((id) => [id, true])));
   }, [plan, inputs]);
   // A Member (signed in and joined) always sees her plan.
@@ -273,7 +291,10 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   const memberDoneCount = isMember && plan ? plan.items.filter((i) => i.proof?.done).length : 0;
   const morningCard = useMorning(isMember ? 'member' : 'never', memberDoneCount);
   const [wrapAsked, setWrapAsked] = useState(false);
-  const wrapUp = isMember && (wrapAsked || isWrapUpTime(new Date()));
+  // No cards: no ring, and nothing to wrap up.
+  const empty = !plan?.items.length;
+  const evening = isMember && (wrapAsked || isWrapUpTime(new Date()));
+  const wrapUp = evening && !empty;
   // How each pick felt. A visitor's stays on her device; a Member's is Bestie's (DEC-068), shown at once and
   // put back if it could not be saved. `null` is one she took back.
   const [feel, setFeel] = useState<Record<string, Feel | null>>(() => (isMember ? {} : loadFeel()));
@@ -334,11 +355,11 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     if (!r || !r.ok) setWent((w) => ({ ...w, [completionId]: before }));
   };
 
-  if (!inputs || !plan || (!isMember && (!inputs.area || !inputs.goals.length))) return <Navigate to={withUtm('/plan/inputs')} replace />;
+  if (!inputs || !plan || (!isMember && (!inputs.area || !inputs.focus.length))) return <Navigate to={withUtm('/plan/inputs')} replace />;
 
   const unlocked = !!unlockedFor || isAdmin;
   const doneMap: Record<string, boolean> = isMember ? Object.fromEntries(plan.items.filter((i) => i.proof?.done).map((i) => [i.id, true])) : done;
-  const doneCount = Object.values(doneMap).filter(Boolean).length;
+  const minutes = minutesInTotal(plan, (id) => !!doneMap[id], onePillar);
   const toggle = (id: string) => {
     const on = !done[id];
     const ids = saveDone(id, on);
@@ -346,10 +367,21 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     track('plan_item_done', { item: id, done: on });
   };
 
-  const chips = [inputs.energy + ' energy', ...inputs.goals, money(inputs.budget), inputs.area && inputs.area !== 'Somewhere else' ? inputs.area : null].filter(Boolean) as string[];
+  const chips = [inputs.energy + ' energy', ...namesOf(inputs.focus), money(inputs.budget), inputs.area && inputs.area !== 'Somewhere else' ? inputs.area : null].filter(Boolean) as string[];
   // A Member's day is recorded: a new Check-in replaces what she hasn't done yet, so she asks for it on purpose.
   const editTo = isMember ? CHECK_IN_AGAIN : '/plan/inputs';
   const editLabel = isMember ? 'Check in again' : 'Edit';
+  /** In place of her cards when there are none: why, and the way back to the Check-in. */
+  const nothingPlanned = (
+    <Card className="mt-3 p-5">
+      <p ref={topRef} tabIndex={-1} className="text-[16px] leading-relaxed text-wb-ink outline-none">
+        {emptyLine(plan.note)}
+      </p>
+      <PillLink to={editTo} size="md" className="mt-4">
+        Check in again
+      </PillLink>
+    </Card>
+  );
   const chipRow = (withEdit: boolean) => (
     <div className="mt-4 flex flex-wrap gap-2">
       {chips.map((c) => (
@@ -374,22 +406,71 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
           step={2}
           total={2}
           title="Almost there."
-          sub={`${plan.items.length} ${plan.items.length === 1 ? 'pick' : 'picks'} · ${describeTime(plan.minutes)}`}
+          sub={planned.length ? `${planned.length} ${planned.length === 1 ? 'pick' : 'picks'}${minutes === null ? '' : ` · ${describeTime(minutes)}`}` : undefined}
         />
-        {chipRow(true)}
-        <JoinGate />
+        {chipRow(planned.length > 0)}
+        {planned.length ? <JoinGate /> : nothingPlanned}
         <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
       </Screen>
     );
   }
 
-  const view = ringView(plan.items, (id) => !!doneMap[id], ring, isMember);
-  // A Member's ring is closed only when the server says so; a visitor's when every slice is done.
-  const ringShown = { ...view, closed: isMember ? !!ring?.closed : view.slices.length > 0 && view.doneCount === view.slices.length };
+  const view = ringView(plan.items, (id) => !!doneMap[id], ring, isMember, onePillar);
+  // A Member's ring is closed only when the server says so; a visitor's once her day has a grade.
+  const ringShown = { ...view, closed: isMember ? !!ring?.closed : view.grade !== null };
+
+  const wrapped = wrapUpView(view.slices, (s) => s.done);
+  const byOpen = wrapUpView(plan.items, (i) => !!doneMap[i.id]);
+  const rows = wrapUp ? [...byOpen.open, ...byOpen.done] : plan.items;
+
+  const planCard = (item: PlanItem) => (
+    <PlanRow
+      key={item.id}
+      item={item}
+      done={!!doneMap[item.id]}
+      onToggle={() => (isMember ? memberTick(item) : toggle(item.id))}
+      ready={isMember && !item.proof?.done ? readyLabel(item.proof?.readyAt, new Date()) : null}
+      proof={
+        isMember && item.proof?.done ? (
+          <>
+            {item.proof.needsReflection && <Thought saved={item.proof.done.reflection ?? null} busy={busy === item.id} onSave={(text) => reflectItem(item, text)} />}
+            <PhotoAdd busy={busy === item.id} onFile={(f) => addPhoto(item, f)} />
+          </>
+        ) : undefined
+      }
+      feel={feelOf(item)}
+      feelNote={feelNotes[item.id]}
+      onFeel={(f) => rate(item, f)}
+      onPlaceTap={(placeId) => placeTap(item, placeId)}
+      went={wentOf(went, item.completionId ?? item.proof?.done?.completionId, item.proof?.done?.went ?? null)}
+      onWent={(choice) => answerWent(item, choice)}
+      onSwap={onePillar ? undefined : isMember ? () => openChoices(item.id) : isBreath(item) ? undefined : () => swap(item.id)}
+      onSkip={isMember && !onePillar ? () => skip(item.id) : undefined}
+      busy={busy === item.id}
+      choices={
+        choices?.id === item.id ? (
+          <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
+            <ChoiceList
+              title="Pick one instead. Each still fits your day."
+              none="Keep this one"
+              options={choices.options.map(choiceOfSwap)}
+              onPick={(to) => {
+                const o = choices.options.find((x) => x.catalogueItemId === to);
+                if (o) void pick(item.id, o);
+              }}
+              onNone={() => setChoices(null)}
+              busy={busy === item.id}
+            />
+          </div>
+        ) : undefined
+      }
+      note={swapNote?.id === item.id ? swapNote.text : undefined}
+    />
+  );
 
   return (
     <Screen className={settling ? 'wb-settling' : undefined}>
-      <PlannerHeader isMember={isMember} done={doneCount} total={plan.items.length} />
+      <PlannerHeader isMember={isMember} planned={planned.length > 0} done={view.doneCount} total={view.slices.length} />
       <LearnsYou inputs={inputs} isMember={isMember} day={morningCard?.day} />
       {chipRow(false)}
       {isAdmin && !unlockedFor && <p className="mt-3 rounded-[12px] bg-wb-gold-soft/60 px-4 py-2 text-[14px] text-wb-soft">Admin preview: no email needed, nothing is saved.</p>}
@@ -397,55 +478,44 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       {!isMember ? (
         <Affirmation energy={inputs.energy} />
       ) : wrapUp ? (
-        <WrapUpHeader summary={wrapUpView(plan.items, (i) => !!doneMap[i.id]).summary} streak={morningCard?.streak ?? null} />
+        <WrapUpHeader summary={wrapped.summary} streak={morningCard?.streak ?? null} />
       ) : (
-        morningCard && <MorningCard card={morningCard} />
+        !evening && morningCard && <MorningCard card={morningCard} />
       )}
 
-      <Card className={cx('mt-3 flex items-center gap-4 px-4 py-3.5 transition-colors duration-500', ringShown.closed && 'border-wb-sage! bg-wb-sage-mist!')}>
-        <DayRing {...ringShown} photoUrl={isMember ? photoUrl : null} />
-        <div className="min-w-0 text-[14px] text-wb-soft">
-          <p className="font-wb-serif text-[20px] leading-snug text-wb-ink">{ringShown.line}</p>
-          <p className="mt-1">{describeTime(plan.minutes)} in total</p>
-        </div>
-      </Card>
+      {!planned.length && nothingPlanned}
 
-      <h2 className="mt-8 text-[24px] text-wb-ink">{wrapUp ? 'Your day' : 'Today’s plan'}</h2>
-      <p className="mt-1 text-[15px] text-wb-soft">
-        {wrapUp ? 'What’s still open comes first. What you’ve done is below, and you can undo a mis-tap.' : 'Do these in any order. Tap a place to open it in Maps.'}
-      </p>
-      <ul className={cx('mt-4 space-y-3', fresh && settling && 'wb-fresh')}>
-        {(wrapUp ? (({ open, done: finished }) => [...open, ...finished])(wrapUpView(plan.items, (i) => !!doneMap[i.id])) : plan.items).map((item) => (
-          <PlanRow
-            key={item.id}
-            item={item}
-            done={!!doneMap[item.id]}
-            onToggle={() => (isMember ? memberTick(item) : toggle(item.id))}
-            ready={isMember && !item.proof?.done ? readyLabel(item.proof?.readyAt, new Date()) : null}
-            proof={
-              isMember && item.proof?.done ? (
-                <>
-                  {item.proof.needsReflection && <Thought saved={item.proof.done.reflection ?? null} busy={busy === item.id} onSave={(text) => reflectItem(item, text)} />}
-                  <PhotoAdd busy={busy === item.id} onFile={(f) => addPhoto(item, f)} />
-                </>
-              ) : undefined
-            }
-            feel={feelOf(item)}
-            feelNote={feelNotes[item.id]}
-            onFeel={(f) => rate(item, f)}
-            onPlaceTap={(placeId) => placeTap(item, placeId)}
-            went={wentOf(went, item.completionId ?? item.proof?.done?.completionId, item.proof?.done?.went ?? null)}
-            onWent={(choice) => answerWent(item, choice)}
-            onSwap={item.id === 'rest' ? undefined : isMember ? () => openChoices(item.id) : () => swap(item.id)}
-            onSkip={isMember ? () => skip(item.id) : undefined}
-            busy={busy === item.id}
-            choices={
-              choices?.id === item.id ? <SwapChoices options={choices.options} onPick={(o) => pick(item.id, o)} onKeep={() => setChoices(null)} /> : undefined
-            }
-            note={swapNote?.id === item.id ? swapNote.text : undefined}
-          />
-        ))}
-      </ul>
+      {!empty && (
+        <Card className={cx('mt-3 flex items-center gap-4 px-4 py-3.5 transition-colors duration-500', ringShown.closed && 'border-wb-sage! bg-wb-sage-mist!')}>
+          <DayRing {...ringShown} photoUrl={isMember ? photoUrl : null} />
+          <div className="min-w-0 text-[14px] text-wb-soft">
+            <p className="font-wb-serif text-[20px] leading-snug text-wb-ink">{ringShown.line}</p>
+            {minutes !== null && <p className="mt-1">{describeTime(minutes)} in total</p>}
+          </div>
+        </Card>
+      )}
+
+      {onePillar ? (
+        <>
+          <IdeasToday focus={inputs.focus[0]} cards={planned} isDone={(id) => !!doneMap[id]} dayDone={view.doneCount > 0} card={planCard} arriving={fresh && settling} />
+          {plan.items.length > planned.length && <ul className="mt-6">{plan.items.filter(isBreath).map(planCard)}</ul>}
+        </>
+      ) : (
+        <>
+          {!empty && (
+            <>
+              <h2 className="mt-8 text-[24px] text-wb-ink">{wrapUp ? 'Your day' : 'Today’s plan'}</h2>
+              <p className="mt-1 text-[15px] text-wb-soft">
+                {wrapUp ? 'What’s still open comes first. What you’ve done is below, and you can undo a mis-tap.' : 'Do these in any order. Tap a place to open it in Maps.'}
+              </p>
+              {planned.length > 0 && plan.note && <p className="mt-2 text-[15px] text-wb-soft">{plan.note}</p>}
+            </>
+          )}
+          <ul hidden={empty} className={cx('mt-4 space-y-3', fresh && settling && 'wb-fresh')}>
+            {rows.map(planCard)}
+          </ul>
+        </>
+      )}
 
       {/* "Know a good spot?": only for signed-in Members, quiet, under the plan. */}
       {isMember && <SuggestSpot />}
@@ -454,7 +524,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
 
 
       {/* DEC-029: marketing is asked once, after she completes her whole Day plan. */}
-      {isMember && <MarketingAsk items={plan.items.map((i) => ({ done: !!doneMap[i.id] }))} />}
+      {isMember && <MarketingAsk items={view.slices} />}
 
       {/* DEC-038: once she has checked in, ask once whether to remind her each morning. */}
       {isMember && <ReminderAsk />}
@@ -475,25 +545,27 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
 
       <p className="mt-8 text-center text-[14px] leading-relaxed text-wb-taupe">Suggestions based on your answers, not medical advice.</p>
 
-      {/* Sticks just above the fixed tab bar, which already pads for the phone's safe area. */}
-      <div className={cx('sticky z-30 -mx-5 mt-6', aboveTabBar)}>
-        <FooterBar safeArea={false} status={dayFooterStatus(doneCount, plan.items.length, wrapUp, isMember)}>
-          <PillLink to={editTo} tone="outline" size="md" className="flex-1">
-            {editLabel}
-          </PillLink>
-          {isMember && !wrapUp && (
-            <PillButton size="md" className="flex-1" onClick={() => setWrapAsked(true)}>
-              Wrap up my day
-            </PillButton>
-          )}
-        </FooterBar>
-      </div>
+      {/* Sticks just above the fixed tab bar, which already pads for the phone's safe area. An empty plan has its own link. */}
+      {!empty && (
+        <div className={cx('sticky z-30 -mx-5 mt-6', aboveTabBar)}>
+          <FooterBar safeArea={false} status={!planned.length ? null : dayFooterStatus(view.doneCount, view.slices.length, wrapUp, isMember, onePillar)}>
+            <PillLink to={editTo} tone="outline" size="md" className="flex-1">
+              {editLabel}
+            </PillLink>
+            {isMember && !wrapUp && (
+              <PillButton size="md" className="flex-1" onClick={() => setWrapAsked(true)}>
+                Wrap up my day
+              </PillButton>
+            )}
+          </FooterBar>
+        </div>
+      )}
     </Screen>
   );
 }
 
 /** The member planner look (greeting, Journal date, today's list), open for today only on the free trial. */
-function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: number; total: number }) {
+function PlannerHeader({ isMember, planned, done, total }: { isMember: boolean; planned: boolean; done: number; total: number }) {
   const today = useMemo(() => new Date(), []);
   const copy = dayCopy(isMember);
   const days = useMemo(() => weekOf(today), [today]);
@@ -536,7 +608,7 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
         <Sparkles className="h-3.5 w-3.5 text-wb-plum" strokeWidth={1.5} /> {copy.badge}
       </span>
       <h1 className="mt-5 text-[36px] leading-[1.08] text-wb-ink">{greeting()}.</h1>
-      <p className="mt-2 text-[16px] text-wb-soft">Here's your day, planned around you.</p>
+      <p className="mt-2 text-[16px] text-wb-soft">{planned ? "Here's your day, planned around you." : 'Nothing planned for today yet.'}</p>
 
       <Card className="mt-6 px-3.5 pb-3.5 pt-4">
         <div
@@ -657,39 +729,6 @@ function ActionLink({ link, onClick }: { link: PlanLink; onClick?: () => void })
   );
 }
 
-/* Swaps are kept for this visit only (sessionStorage), tied to the answers they were made for. */
-const SWAP_KEY = 'wb_plan_swapped_v1';
-const SKIP_KEY = 'wb_plan_skipped_v1';
-function loadSwapped(i: object): Plan | null {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(SWAP_KEY) || 'null');
-    return v && v.inputs === JSON.stringify(i) ? v.plan : null;
-  } catch {
-    return null;
-  }
-}
-function saveSwapped(i: object, plan: Plan) {
-  try {
-    sessionStorage.setItem(SWAP_KEY, JSON.stringify({ inputs: JSON.stringify(i), plan }));
-  } catch {
-    /* private mode */
-  }
-}
-function loadSkipped(): string[] {
-  try {
-    return JSON.parse(sessionStorage.getItem(SKIP_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-function saveSkipped(v: string[]) {
-  try {
-    sessionStorage.setItem(SKIP_KEY, JSON.stringify(v));
-  } catch {
-    /* private mode */
-  }
-}
-
 const FEEL_KEY = 'wb_plan_feel_v1';
 function loadFeel(): Record<string, Feel> {
   try {
@@ -707,11 +746,11 @@ function saveFeel(v: Record<string, Feel>) {
 }
 
 /** What a member's Bestie learns over the first weeks, starting from today's answers. */
-function LearnsYou({ inputs, isMember, day }: { inputs: { energy: string; goals: string[]; minutes: number; area: string }; isMember: boolean; day?: number }) {
+function LearnsYou({ inputs, isMember, day }: { inputs: { energy: string; focus: Focus[]; minutes: number; area: string }; isMember: boolean; day?: number }) {
   const intro = learnsIntro(isMember, day);
   if (!intro) return null;
   const on = isMember ? learnsStepOn(day ?? 1) : 0;
-  const steps = learnsSteps(inputs.energy, describeTime(inputs.minutes), inputs.goals[0]);
+  const steps = learnsSteps(inputs.energy, inputs.minutes, inputs.focus);
   return (
     <section className="mt-4 rounded-[18px] bg-wb-sage-mist px-[18px] py-4 text-wb-mist-ink" aria-labelledby="learns-title">
       <p className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-[#5C6B52]">
@@ -781,29 +820,21 @@ function PlanRow({
     setTapped(false);
   }, [busy, done, tapped]);
   const waiting = !!busy && tapped;
+  const reason = reasonShown(item.reason);
   return (
     <Card as="li" className={cx('wb-arrive p-4', done && '!border-wb-sage')}>
       <div className="flex gap-3.5">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={done}
-          aria-label={done && item.proof ? `Undo ${item.title}` : `Mark ${item.title} as done`}
-          aria-busy={waiting}
-          onClick={() => {
+        <TickButton
+          label={done && item.proof ? `Undo ${item.title}` : `Mark ${item.title} as done`}
+          done={done}
+          busy={!!busy}
+          waiting={waiting}
+          onTap={() => {
             setTapped(true);
             onToggle();
           }}
-          disabled={busy}
-          className={cx(
-            "wb-press wb-press--icon relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] before:absolute before:-inset-[9px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum focus-visible:ring-offset-2",
-            done ? 'border-wb-sage bg-wb-sage' : waiting ? 'border-wb-sage bg-wb-sage-mist' : 'border-[#8F806F] bg-wb-shell hover:border-wb-plum',
-            waiting && 'wb-waiting',
-          )}
-        >
-          <span ref={ring} aria-hidden className="pointer-events-none absolute -inset-[1.5px] rounded-full border-2 border-wb-sage opacity-0" />
-          <TickMark on={done} className="h-[18px] w-[18px] text-wb-shell" />
-        </button>
+          ringRef={ring}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-wb-taupe">
@@ -834,10 +865,7 @@ function PlanRow({
               <span>{item.timing}</span>
             </p>
           )}
-          <p className="mt-2 text-[14px] leading-snug text-wb-taupe">
-            <span className="font-medium text-wb-soft">Why this for you: </span>
-            {item.reason}
-          </p>
+          {reason && <p className="mt-2 text-[14px] leading-snug text-wb-taupe">{reason}</p>}
           {item.steps && (
             <ol className="mt-3 space-y-1.5 rounded-[14px] bg-wb-paper px-4 py-3">
               {item.steps.map((st, n) => (
@@ -945,11 +973,12 @@ function IconAction({ label, onClick, disabled, pressed, className, children }: 
 }
 
 /**
- * A ticked Mindset's optional thought (DEC-052): the tick alone is done but earns no points; one line on
- * what stayed with her earns them. She can add it later the same day. Once saved, it shows here.
+ * A ticked Me Time's optional thought: one line on what stayed with her, for her Journal. The tick is all the
+ * day needs. She can add it later the same day. Once saved, it shows here.
  */
 function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean; onSave: (text: string) => void }) {
   const [value, setValue] = useState('');
+  const id = useId(); // one Pillar can have several of these on the screen
   if (saved)
     return (
       <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
@@ -960,11 +989,11 @@ function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean
   const ok = value.trim().length > 0;
   return (
     <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3">
-      <label className="block text-[14px] text-wb-soft" htmlFor="wb-thought">
-        Add a thought <span className="text-wb-taupe">(optional, earns points)</span>
+      <label className="block text-[14px] text-wb-soft" htmlFor={id}>
+        Add a thought <span className="text-wb-taupe">(optional)</span>
       </label>
       <textarea
-        id="wb-thought"
+        id={id}
         value={value}
         maxLength={280}
         rows={2}
@@ -1100,36 +1129,6 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
         </p>
       </div>
     </section>
-  );
-}
-
-/** Up to three things she could do instead; picking one swaps it in (#71). */
-function SwapChoices({ options, onPick, onKeep }: { options: SwapOption[]; onPick: (o: SwapOption) => void; onKeep: () => void }) {
-  return (
-    <div className="mt-3 rounded-[14px] bg-wb-paper px-3 py-3" role="group" aria-label="Pick something else">
-      <p className="text-[14px] text-wb-soft">Pick one instead. Each still fits your day.</p>
-      <ul className="mt-2 space-y-2">
-        {options.map((o) => (
-          <li key={o.catalogueItemId}>
-            <button
-              type="button"
-              onClick={() => onPick(o)}
-              className="wb-press wb-press--card w-full rounded-[12px] border border-wb-plum/20 bg-wb-shell px-3.5 py-3 text-left hover:border-wb-plum/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wb-plum"
-            >
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="font-wb-serif text-[17px] leading-snug text-wb-ink">{o.title}</span>
-              </span>
-              <span className="mt-1 block text-[14px] text-wb-soft">
-                {itemMeta(o)} · {o.why}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" onClick={onKeep} className="mt-2 h-10 px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline">
-        Keep this one
-      </button>
-    </div>
   );
 }
 

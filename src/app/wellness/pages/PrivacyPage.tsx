@@ -2,6 +2,13 @@ import React from 'react';
 import { Eyebrow } from '../components/ui';
 import { SITE_CONFIG } from '../analytics/config';
 
+/** The parks' map points come from OpenStreetMap, which asks for this credit. */
+const OSM_CREDIT = (
+  <a className="text-wb-ink underline underline-offset-4" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+    Some map points © OpenStreetMap contributors
+  </a>
+);
+
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
     title: 'What we collect',
@@ -16,15 +23,15 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           <strong className="font-medium text-wb-ink">When you become a Member</strong>, you confirm you are 18 or older, pick your home area, and can
-          add your Instagram handle. You agree to our terms and this notice. We record each choice you make, with the date.
+          add your Instagram handle. You agree to our terms and this notice. We record each choice you make, with the date. We keep your Check-ins
+          (energy, time, budget, area and the Pillars you pick) and the plans Bestie makes from them, because that is the service itself. We keep
+          the area, never where exactly you are. If you tell Bestie where you went, we keep that too.
         </p>
         <p>
           <strong className="font-medium text-wb-ink">If you tick “Make Bestie mine”</strong>, you let Bestie:
         </p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>keep your Check-ins (energy, time, budget and goal) to plan your day;</li>
-          <li>learn from what you accept, skip and complete, to suggest things you’ll love;</li>
-          <li>use your area while you use Oriri, to suggest things near you (we keep the area, never where exactly you are).</li>
+          <li>learn from what you accept, skip and complete, to suggest things you’ll love.</li>
         </ul>
         <p>You can switch it off any time in your Profile.</p>
         <p>
@@ -53,7 +60,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           with who sent it. If you suggest a place, we use it only to add places to Oriri.
         </p>
         <p>
-          <strong className="font-medium text-wb-ink">Your checklist progress</strong> is saved only in your own browser, not on our servers.
+          <strong className="font-medium text-wb-ink">If you have not joined</strong>, your checklist is saved on your own phone or computer, not with us. Once you
+          join, we keep what you tick, how it felt, and any thoughts and photos you add.
         </p>
         <p>
           <strong className="font-medium text-wb-ink">If you accept analytics cookies:</strong> Google Analytics 4 and Microsoft Clarity record
@@ -94,9 +102,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
     title: 'Where places come from',
     body: (
-      <p>
-        Venue data: Overture Maps Foundation
-      </p>
+      <>
+        <p>
+          Venue data: Overture Maps Foundation
+        </p>
+        <p>{OSM_CREDIT}</p>
+      </>
     ),
   },
   {
@@ -141,7 +152,7 @@ export default function PrivacyPage({ onCookieSettings }: { onCookieSettings: ()
         Change cookie settings
       </button>
       <p className="mt-8 text-[14px] text-wb-taupe">
-        Place data © Overture Maps Foundation (CDLA-Permissive-2.0); includes data © Foursquare Labs (Apache-2.0).
+        Place data © Overture Maps Foundation (CDLA-Permissive-2.0); includes data © Foursquare Labs (Apache-2.0). {OSM_CREDIT}.
       </p>
       <p className="mt-3 text-[14px] text-wb-taupe">ORIRI · Dubai, United Arab Emirates</p>
     </section>

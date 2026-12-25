@@ -4,7 +4,7 @@ import { createFakeTransport, type FakeHandler } from './fakeTransport'
 import type { CheckInInput, DayPlan } from './bestie'
 
 const env = {} as unknown as FunctionClientEnv
-const input: CheckInInput = { energy: 'steady', minutes: 120, budgetAed: 250, goal: null }
+const input: CheckInInput = { energy: 'steady', minutes: 120, budgetAed: 250, focus: ['meal', 'move'] }
 const plan: DayPlan = {
   id: 'p1', date: '2026-11-16', engineVersion: 'bestie-1',
   checkIn: { energy: 'steady', minutes: 120, budgetAed: 250, goal: null, area: 'Dubai Marina' },

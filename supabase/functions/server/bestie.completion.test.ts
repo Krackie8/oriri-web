@@ -100,25 +100,25 @@ describe('the time gate', () => {
   })
 })
 
-describe('a Mindset: a plain tick is done, a thought earns the points (DEC-052)', () => {
+describe('Me Time: the tick earns the points, and a thought is only for her Journal', () => {
   const pointsOf = (store: Store, suggestionId: string) => {
     const c = completionOf(store, suggestionId)
     return store.points.filter((x) => x.completion_id === c.id).reduce((t, x) => t + x.amount, 0)
   }
 
-  it('a tick with no thought is a Completion with no points', async () => {
+  it('a tick with no thought earns the points', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const mindset = of(await plan(store, LOW60, t), 'mindset')
     const later = plus(t, 30)
     expect((await complete(store, MEMBER, mindset.id, { reflection: '   ' }, later)).outcome).toBe('planned')
     expect(completionOf(store, mindset.id)).toMatchObject({ proof_kind: 'tick', reflection: null })
-    expect(pointsOf(store, mindset.id)).toBe(0)
+    expect(pointsOf(store, mindset.id)).toBe(mindset.light ? 5 : 10)
     const p = await todayPlan(store, MEMBER, later)
     expect(p && of(p, 'mindset').done).toMatchObject({ reflection: null })
   })
 
-  it('a thought when ticking is kept and earns the points; more than 280 characters is refused', async () => {
+  it('a thought when ticking is kept and earns nothing more; more than 280 characters is refused', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const mindset = of(await plan(store, LOW60, t), 'mindset')
@@ -126,15 +126,17 @@ describe('a Mindset: a plain tick is done, a thought earns the points (DEC-052)'
     expect((await complete(store, MEMBER, mindset.id, { reflection: 'x'.repeat(281) }, later)).outcome).toBe('reflectionTooLong')
     await done(store, mindset.id, later, '  Rest is part of it  ')
     expect(completionOf(store, mindset.id)).toMatchObject({ proof_kind: 'reflection', reflection: 'Rest is part of it' })
-    expect(pointsOf(store, mindset.id)).toBeGreaterThan(0)
+    expect(pointsOf(store, mindset.id)).toBe(mindset.light ? 5 : 10)
   })
 
-  it('a thought added later the same day earns the points once, and an undo takes them back', async () => {
+  it('a thought added later the same day pays nothing more, and an undo takes the points back', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const mindset = of(await plan(store, LOW60, t), 'mindset')
     await done(store, mindset.id, plus(t, 30))
     const id = completionOf(store, mindset.id).id
+    const earned = pointsOf(store, mindset.id)
+    expect(earned).toBeGreaterThan(0)
     const evening = dubai('20:00')
     expect((await reflect(store, MEMBER, id, '  ', evening)).outcome).toBe('reflectionNeeded')
     expect((await reflect(store, MEMBER, id, 'x'.repeat(281), evening)).outcome).toBe('reflectionTooLong')
@@ -143,12 +145,24 @@ describe('a Mindset: a plain tick is done, a thought earns the points (DEC-052)'
     expect(r.outcome).toBe('planned')
     if (r.outcome === 'planned') expect(of(r.plan, 'mindset').done).toMatchObject({ reflection: 'Slept on it' })
     expect(completionOf(store, mindset.id)).toMatchObject({ proof_kind: 'reflection', reflection: 'Slept on it' })
-    const earned = pointsOf(store, mindset.id)
-    expect(earned).toBeGreaterThan(0)
+    expect(pointsOf(store, mindset.id)).toBe(earned)
     expect((await reflect(store, MEMBER, id, 'Again', evening)).outcome).toBe('notFound')
     expect(pointsOf(store, mindset.id)).toBe(earned)
     await undoCompletion(store, createMemoryPhotoStore(), MEMBER, id, evening)
     expect(store.points.filter((x) => x.completion_id === id).reduce((n, x) => n + x.amount, 0)).toBe(0)
+  })
+
+  it('a tick from before the release, with nothing in the ledger, is paid by its thought, once', async () => {
+    const { store } = setup()
+    const t = dubai('09:00')
+    const mindset = of(await plan(store, LOW60, t), 'mindset')
+    await done(store, mindset.id, plus(t, 30))
+    store.points.length = 0 // as the old server left it
+    const id = completionOf(store, mindset.id).id
+    const both = await Promise.all(['Slept on it', 'Slept on it'].map((x) => reflect(store, MEMBER, id, x, plus(t, 40))))
+    expect(both.map((r) => r.outcome).sort()).toEqual(['notFound', 'planned'])
+    expect(pointsOf(store, mindset.id)).toBe(mindset.light ? 5 : 10)
+    expect(store.points).toHaveLength(1)
   })
 
   it('a thought cannot be added the next day, or to a Move', async () => {
@@ -171,7 +185,7 @@ describe('a Mindset: a plain tick is done, a thought earns the points (DEC-052)'
 })
 
 describe('one Meal per mealtime', () => {
-  it('refuses a second Meal in the same mealtime after checking in again (a snack counts)', async () => {
+  it('saves a second Meal in the same mealtime after checking in again, without points (a snack counts)', async () => {
     const { store } = setup()
     const t = dubai('11:00')
     const p = await plan(store, LOW60, t)
@@ -182,10 +196,12 @@ describe('one Meal per mealtime', () => {
     if (s.outcome !== 'planned') throw new Error(s.outcome)
     await done(store, of(s.plan, 'meal').id, plus(t, 15)) // a snack is her Meal for lunch
     const p2 = await plan(store, LOW60, plus(t, 20))
-    expect(await complete(store, MEMBER, of(p2, 'meal').id, {}, plus(t, 40))).toEqual({ outcome: 'mealCapped', mealtime: 'lunch' })
+    const r = await done(store, of(p2, 'meal').id, plus(t, 40))
+    expect(of(r, 'meal').done).not.toBeNull()
+    expect(store.points.filter((x) => x.pillar === 'meal')).toHaveLength(1)
   })
 
-  it('allows breakfast then lunch, and lunch then dinner', async () => {
+  it('breakfast, lunch and dinner each earn', async () => {
     const { store } = setup()
     const p1 = await plan(store, LOW60, dubai('10:00'))
     await done(store, of(p1, 'meal').id, dubai('10:15'))
@@ -193,17 +209,18 @@ describe('one Meal per mealtime', () => {
     await done(store, of(p2, 'meal').id, dubai('11:15'))
     const p3 = await plan(store, LOW60, dubai('16:00'))
     await done(store, of(p3, 'meal').id, dubai('16:15'))
+    expect(store.points.filter((x) => x.pillar === 'meal')).toHaveLength(3)
   })
 })
 
-/** Bestie no longer offers a second reach-out (DEC-067), so this puts one in her plan to test the server's refusal. */
+/** Bestie no longer offers a second reach-out (DEC-067), so this puts one in her plan, as an older Check-in may have. */
 const makeReachOut = (store: Store, p: DayPlan) => {
   store.suggestions.find((s) => s.id === p.suggestions[0].id)!.catalogue_item_id = 'cat-reachout'
   return p.suggestions[0].id
 }
 
 describe('one reach-out a day', () => {
-  it('refuses a second across Check-ins, and an undo frees it', async () => {
+  it('a second across Check-ins is saved without points; once the first is undone, one ticked afresh earns', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     // A 10-minute Connect pick-me-up: Call or voice-note a friend, a reach-out.
@@ -216,10 +233,13 @@ describe('one reach-out a day', () => {
     const p2 = await plan(store, CALL, plus(t, 60))
     expect(p2.suggestions.some((s) => s.pillars.includes('meet_up'))).toBe(false)
     const reach2 = makeReachOut(store, p2)
-    expect(await complete(store, MEMBER, reach2, {}, plus(t, 90))).toEqual({ outcome: 'reachOutCapped' })
+    await done(store, reach2, plus(t, 90))
+    expect(store.points).toHaveLength(1)
     const undone = await undoCompletion(store, createMemoryPhotoStore(), MEMBER, completionOf(store, reach.id).id, plus(t, 95))
     expect(undone.outcome).toBe('planned')
+    await undoCompletion(store, createMemoryPhotoStore(), MEMBER, completionOf(store, reach2).id, plus(t, 96))
     await done(store, reach2, plus(t, 100))
+    expect(store.points.map((x) => x.amount)).toEqual([5, -5, 5])
   })
 })
 
@@ -266,7 +286,7 @@ describe('same-day undo', () => {
 })
 
 describe('the prototype scenario "Trying to game it"', () => {
-  it('blocks the instant tick, quietly flags the burst, and refuses a second reach-out', async () => {
+  it('blocks the instant tick, quietly flags the burst, and a second reach-out earns nothing', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const p = await plan(store, LOW60, t)
@@ -284,7 +304,9 @@ describe('the prototype scenario "Trying to game it"', () => {
     const p2 = await plan(store, CALL, plus(t, 40))
     await done(store, of(p2, 'meet_up').id, plus(t, 50))
     const p3 = await plan(store, CALL, plus(t, 60))
-    expect(await complete(store, MEMBER, makeReachOut(store, p3), {}, plus(t, 75))).toEqual({ outcome: 'reachOutCapped' })
+    const before = store.points.length
+    await done(store, makeReachOut(store, p3), plus(t, 75))
+    expect(store.points).toHaveLength(before)
   })
 
   it('leaves an honest evening Wrap-up unflagged', async () => {

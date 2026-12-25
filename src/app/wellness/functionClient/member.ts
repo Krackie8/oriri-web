@@ -2,6 +2,7 @@
  * Member (GLOSSARY.md): Join and "who am I". Joining writes bestie.members and
  * bestie.consents only in the edge function; the browser just sends her answers.
  */
+import { CONSENT_VERSION } from '../join/consents'
 import type { Core } from './core'
 import type { Result } from './types'
 
@@ -57,7 +58,7 @@ export type MeOutcome = { outcome: 'member'; member: Member } | { outcome: 'notJ
 export function createMember(core: Core) {
   return {
     async join(input: JoinInput): Promise<Result<JoinOutcome>> {
-      const r = await core.request<{ outcome: 'joined' | 'alreadyJoined'; member: Member }>('POST', '/bestie/join', { body: input })
+      const r = await core.request<{ outcome: 'joined' | 'alreadyJoined'; member: Member }>('POST', '/bestie/join', { body: { ...input, consentVersion: CONSENT_VERSION } })
       if (r.ok) return { ok: true, data: { outcome: r.data.outcome, member: r.data.member } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 400) return { ok: true, data: { outcome: 'invalid', message: r.error.message } }
@@ -72,7 +73,7 @@ export function createMember(core: Core) {
     },
 
     async setChoice(choice: ConsentChoice, granted: boolean): Promise<Result<ChoicesOutcome>> {
-      const r = await core.request<{ choices: ConsentChoices }>('POST', '/bestie/consents', { body: { choice, granted } })
+      const r = await core.request<{ choices: ConsentChoices }>('POST', '/bestie/consents', { body: { choice, granted, consentVersion: CONSENT_VERSION } })
       if (r.ok) return { ok: true, data: { outcome: 'choices', choices: r.data.choices } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }
@@ -88,7 +89,7 @@ export function createMember(core: Core) {
 
     /** Turns on the morning reminder for this browser: saves it and records push = true. */
     async remindersOn(subscription: ReminderSubscription): Promise<Result<ReminderOutcome>> {
-      const r = await core.request('POST', '/bestie/reminders', { body: { subscription } })
+      const r = await core.request('POST', '/bestie/reminders', { body: { subscription, consentVersion: CONSENT_VERSION } })
       if (r.ok) return { ok: true, data: { outcome: 'on' } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }
@@ -97,7 +98,7 @@ export function createMember(core: Core) {
 
     /** Off for this browser (its endpoint), or for all of hers (no endpoint). */
     async remindersOff(endpoint?: string): Promise<Result<ReminderOutcome>> {
-      const r = await core.request('POST', '/bestie/reminders/off', { body: endpoint ? { endpoint } : {} })
+      const r = await core.request('POST', '/bestie/reminders/off', { body: { ...(endpoint ? { endpoint } : {}), consentVersion: CONSENT_VERSION } })
       if (r.ok) return { ok: true, data: { outcome: 'off' } }
       if (r.error.status === 401) return { ok: true, data: { outcome: 'signedOut' } }
       if (r.error.status === 404) return { ok: true, data: { outcome: 'notJoined' } }

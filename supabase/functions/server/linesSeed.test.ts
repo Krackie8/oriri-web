@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { DAILY_LINES_SEED, RENS_APPROVALS, linesSeedSql, lineProblems, renApprovalSql, type SeedLine } from './linesSeed'
+import { DAILY_LINES_SEED, MEET_LINES, RENS_APPROVALS, linesSeedSql, lineProblems, renApprovalSql, type SeedLine } from './linesSeed'
 import { LINE_MOMENTS } from './morning'
 import { PILLARS } from './bestie'
 
@@ -20,6 +20,18 @@ describe('the daily lines seed (DEC-013)', () => {
     const listed = reviewFile().split('\n').filter((l) => l.startsWith('- [')).map((l) => l)
     const expected = DAILY_LINES_SEED.map((l) => `- [${[l.moment, l.goal ?? '-', l.pillar ?? '-', l.energy ?? '-'].join(' · ')}] ${l.body}`)
     expect(listed).toEqual(expected)
+  })
+
+  it('the Focus migration adds the six Meet lines by Bestie, and the rollback switches every one off', () => {
+    const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n')
+    expect(MEET_LINES).toHaveLength(6)
+    expect(read('supabase/migrations/20261224000200_bestie_focus_catalogue.sql')).toContain(linesSeedSql(MEET_LINES))
+    const undo = read('docs/rollback/2026-12-24-focus-catalogue.sql')
+    for (const l of MEET_LINES) {
+      expect(lineProblems(l.body), l.body).toEqual([])
+      expect(undo).toContain(`$l$${l.body}$l$`)
+      expect(RENS_APPROVALS).not.toContain(l.body)
+    }
   })
 
   it('is big enough: 60 lines, and 14 general ones so the general line does not repeat for two weeks', () => {

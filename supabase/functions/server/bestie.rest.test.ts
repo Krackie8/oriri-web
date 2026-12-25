@@ -1,6 +1,7 @@
 /** Rest (DEC-054): what she completed rests 7 days, what she was only shown rests as long (bestie-8), and nothing is forced empty. */
 import { describe, expect, it } from 'vitest'
 import { checkIn, restOf, seenOf, swapOptions, createMemoryBestieStore, type DayPlan } from './bestie'
+import { seed10Catalogue } from './testCatalogue'
 
 const MEMBER = { id: 'm1' }
 const day = (n: number, hour = 5) => new Date(Date.UTC(2026, 10, 16 + n, hour))
@@ -18,7 +19,7 @@ const plan = async (store: Store, input: unknown, now: Date): Promise<DayPlan> =
 const completeAll = (store: Store, p: DayPlan) => {
   for (const s of p.suggestions) store.suggestions.find((x) => x.id === s.id)!.outcome = 'completed'
 }
-const row = (outcome: string, plan_date: string, id = 'x') => ({ catalogue_item_id: id, pillar: 'move' as const, outcome: outcome as never, plan_date })
+const row = (outcome: string, plan_date: string, id = 'x') => ({ catalogue_item_id: id, pillar: 'move' as const, outcome: outcome as never, plan_date, choice_rank: null })
 
 describe('restOf', () => {
   const today = '2026-11-16'
@@ -169,7 +170,9 @@ describe('variety over weeks (bestie-8)', () => {
 
   it('a quick item stands in for a repeat on a full day, but never in a first plan', async () => {
     const QUICK = ['quickwalk', 'coffeebreak', 'waterfruit', 'teafortwoclip', 'daylight', 'callfriend']
-    const store = setup()
+    // The bestie-10 seed: a bigger Catalogue has enough free items not to repeat within these ten days.
+    const store = createMemoryBestieStore({ catalogue: seed10Catalogue(), members: [{ id: 'm1', home_area: 'Deira' }],
+      consents: [{ memberId: 'm1', purpose: 'personalisation', granted: true, at: '2026-10-01T00:00:00Z' }] })
     const slugs: string[][] = []
     for (let n = 0; n < 10; n++) slugs.push((await plan(store, { energy: 'low', minutes: 60, budgetAed: 0, goal: 'unwind' }, day(n))).suggestions.map((s) => s.slug))
     expect(slugs[0].filter((s) => QUICK.includes(s))).toEqual([])

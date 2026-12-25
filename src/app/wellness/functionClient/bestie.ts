@@ -14,7 +14,8 @@ export interface CheckInInput {
   energy: Energy
   minutes: number
   budgetAed: number
-  goal: Goal | null
+  /** The Pillars she picked, 1 to 4, in the order she tapped them. */
+  focus: Pillar[]
   /** One of the Check-in's areas; her Home area when left out. */
   area?: string
   /** A visitor who already took or skipped the first minute: sent only when true, so it is not offered again. */
@@ -33,6 +34,10 @@ export interface Suggestion {
   slug: string
   title: string
   pillars: Pillar[]
+  /** The Pillar its card sits under. Optional: a function from before the focus question does not send it. */
+  pillar?: Pillar
+  /** For one Pillar, where Bestie ranked it: 1 is Bestie's pick. Null for any other card. Optional, like `pillar`. */
+  choiceRank?: number | null
   minutes: number
   costAed: number
   light: boolean
@@ -53,6 +58,8 @@ export interface Suggestion {
   searchUrl?: string | null
   /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
   readyAt?: string
+  /** Her card offers an optional thought, for her Journal. Optional, like `pillar`. */
+  needsReflection?: boolean
   /** Her Completion of it, or null. */
   /** `reflection`: her thought, when she wrote one (DEC-052). A function from before DEC-052 does not send it. */
   done?: { completionId: string; at: string; reflection?: string | null; went?: string | null } | null
@@ -83,8 +90,12 @@ export interface DayPlan {
   id: string
   date: string
   engineVersion: string
-  checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; area: string }
+  checkIn: { energy: Energy; minutes: number; budgetAed: number; goal: Goal | null; /** Null, or missing from an older function, for a Check-in without one. */ focus?: Pillar[] | null; area: string }
   suggestions: Suggestion[]
+  /** The other recommendations for her one Pillar, best first: hers to do as well. Optional, like `note`: an older function sends neither. */
+  choices?: Suggestion[]
+  /** Why a Pillar she picked has no card, or null. */
+  note?: string | null
   /** Optional: a function from before the daily game does not send it. */
   ring?: RingState
 }
@@ -96,7 +107,7 @@ export type CheckInOutcome =
   | { outcome: 'signedOut' }
 
 export type OptionsOutcome = { outcome: 'options'; options: SwapOption[] } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
-/** `gone`: the Suggestion is no longer open in today's plan. `notOffered`: the pick is not among her choices any more. */
+/** `gone`: the Suggestion is no longer open in today's plan. `notOffered`: what she would swap to is not offered any more. */
 export type ChangeOutcome =
   | { outcome: 'planned'; plan: DayPlan; game?: GameProgress }
   | { outcome: 'gone' }
@@ -116,8 +127,13 @@ export interface Progress {
 }
 const NO_PROGRESS: Progress = { levelUps: [], moment: null }
 export type PillarNumbers = Record<Pillar, number>
+/** A route to her next Status tier: `pillars` must reach `level`; no Pillars and a null level is the all-round route. */
+export interface NextTier { tier: 'glowing' | 'radiant' | 'iconic'; pillars: Pillar[]; level: number | null; levelsToGo: number }
+
 /** Her Profile: private to her (DEC-003). */
 export interface Profile {
+  /** Her nearest route to the next tier; null at Iconic, missing from an older function. */
+  nextTier?: NextTier | null
   levels: PillarNumbers
   /** Her Levels 30 days ago: the chart's inner outline. */
   levels30: PillarNumbers
@@ -154,9 +170,9 @@ export interface StreakView {
   restUsedThisWeek: boolean
   restDayYesterday: boolean
 }
-/** Morning with Bestie (#74): a line in Ren's voice, the sky, this week's Meet up and her Streak. */
+/** Morning with Bestie (#74): a line from Bestie, the sky, this week's Meet up and her Streak. */
 export interface MorningCard {
-  /** `by` is 'ren' only for a line Ren wrote or approved; a drafted line shows unsigned. */
+  /** Every line is Bestie's own and shows no name. A server from before 12-25 may still say 'ren'. */
   line: { text: string; by: 'ren' | 'bestie' } | null
   sky: { sunset: string; hot: boolean; hint: string }
   meetUp: { title: string; date: string; time: string | null; location: string | null; url: string | null } | null
@@ -272,7 +288,7 @@ export function createBestie(core: Core) {
       return changeError(r)
     },
 
-    /** She ticks a Suggestion off (#72). A Mindset may carry her thought, which earns its points (DEC-052). */
+    /** She ticks a Suggestion off (#72). A Me Time may carry her thought, for her Journal. */
     async complete(suggestionId: string, reflection?: string): Promise<Result<CompleteOutcome>> {
       return completionResult(await core.request<CompletionReply>('POST', `/bestie/suggestions/${encodeURIComponent(suggestionId)}/complete`,
         { body: reflection === undefined ? {} : { reflection } }))
@@ -292,7 +308,7 @@ export function createBestie(core: Core) {
       return completionResult(await core.request<CompletionReply>('POST', '/bestie/first-breath/done'))
     },
 
-    /** Her thought on a Mindset she ticked today without one (DEC-052). It earns that Mindset's points. */
+    /** Her thought on a Me Time she ticked today without one, for her Journal. */
     async reflect(completionId: string, reflection: string): Promise<Result<CompleteOutcome>> {
       const r = await core.request<CompletionReply>('POST', `/bestie/completions/${encodeURIComponent(completionId)}/reflection`, { body: { reflection } })
       if (r.ok) return { ok: true, data: planned(r.data) }

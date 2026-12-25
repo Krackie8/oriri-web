@@ -100,6 +100,19 @@ export const DAILY_LINES_SEED: SeedLine[] = [
   energy('high', "Feeling strong? Try the class you've been saving for later."),
 ]
 
+/**
+ * More Meet lines (2026-12-25), so a Member who often picks Meet does not keep reading the same two. They go in with the
+ * Focus Catalogue migration, as Bestie's own. No line shows a name.
+ */
+export const MEET_LINES: SeedLine[] = [
+  pillar('meet_up', 'What if you asked a friend for coffee this week?'),
+  pillar('meet_up', 'Who makes you laugh? Send them a message today.'),
+  pillar('meet_up', 'Thinking of someone? Let them know. A short voice note is plenty.'),
+  pillar('meet_up', "Call someone you love today, even if it's only for five minutes."),
+  pillar('meet_up', 'Going for a walk? Ask a friend to come along. 🌸'),
+  pillar('meet_up', 'An hour with a friend is a good plan. Which day suits you both?'),
+]
+
 const MAX_CHARS = 90
 const OFF_LIMITS = /\b(weight|kg|calories?|diet|skinny|fat|detox|cure|heal|supplements?|ozempic|anxiety|news|war|I|my|me)\b/i
 const EMOJI = /\p{Extended_Pictographic}/gu
@@ -120,8 +133,8 @@ export function lineProblems(body: string): string[] {
 const lit = (v: string | null) => (v === null ? 'null' : `'${v}'`)
 
 /** The seed migration's statement. Bodies are dollar-quoted; a re-run changes nothing. */
-export function linesSeedSql(): string {
-  const rows = DAILY_LINES_SEED.map((l) => `  ($l$${l.body}$l$, 'bestie', ${lit(l.goal)}, ${lit(l.pillar)}, ${lit(l.energy)}, '${l.moment}')`)
+export function linesSeedSql(lines: readonly SeedLine[] = DAILY_LINES_SEED): string {
+  const rows = lines.map((l) => `  ($l$${l.body}$l$, 'bestie', ${lit(l.goal)}, ${lit(l.pillar)}, ${lit(l.energy)}, '${l.moment}')`)
   return `insert into bestie.daily_lines (body, author, goal, pillar, energy, moment) values\n${rows.join(',\n')}\non conflict (body) do nothing;\n`
 }
 

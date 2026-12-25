@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   checkIn, swapOptions, swapSuggestion, skipSuggestion, todayPlan, personalWeight, leansWeakest,
-  createMemoryBestieStore, BESTIE_ENGINE_VERSION, type DayPlan,
+  createMemoryBestieStore, LEGACY_ENGINE_VERSION, type DayPlan,
 } from './bestie'
 import { smallCatalogue } from './testCatalogue'
 
@@ -63,7 +63,7 @@ describe('swap: pick from up to three', () => {
     if (s.outcome !== 'planned') throw new Error(s.outcome)
     expect(row(store, move.id).outcome).toBe('swapped')
     const fresh = s.plan.suggestions.find((x) => x.slug === pick.slug)!
-    expect(row(store, fresh.id)).toMatchObject({ outcome: 'shown', replaces_id: move.id, engine_version: BESTIE_ENGINE_VERSION })
+    expect(row(store, fresh.id)).toMatchObject({ outcome: 'shown', replaces_id: move.id, engine_version: LEGACY_ENGINE_VERSION })
     const passed = store.suggestions.filter((x) => x.outcome === 'not_picked')
     expect(passed).toHaveLength(r.options.length - 1)
     for (const x of passed) expect(x.replaces_id).toBe(move.id)
@@ -163,7 +163,7 @@ describe('no repeats two days running', () => {
 })
 
 describe('personal weighting', () => {
-  const r = (outcome: string, plan_date: string) => ({ catalogue_item_id: 'x', pillar: 'move' as const, outcome: outcome as never, plan_date })
+  const r = (outcome: string, plan_date: string) => ({ catalogue_item_id: 'x', pillar: 'move' as const, outcome: outcome as never, plan_date, choice_rank: null })
   it('completing raises most, accepting a little, skipping or swapping lowers, fading to nothing over 30 days', () => {
     expect(personalWeight([r('completed', '2026-11-16')], 'x', '2026-11-16')).toBe(3)
     expect(personalWeight([r('accepted', '2026-11-16')], 'x', '2026-11-16')).toBe(1)
@@ -216,7 +216,7 @@ describe('new for you', () => {
 })
 
 describe('the engine version', () => {
-  it('is bestie-10: real venue numbers for place activities, on top of bestie-9 (feelings, longer rest, one suitability score, learning only with the personalisation Consent, #102)', () => {
-    expect(BESTIE_ENGINE_VERSION).toBe('bestie-10')
+  it('is still bestie-10 without focus: real venue numbers for place activities, on top of bestie-9 (feelings, longer rest, one suitability score, learning only with the personalisation Consent, #102)', () => {
+    expect(LEGACY_ENGINE_VERSION).toBe('bestie-10')
   })
 })
