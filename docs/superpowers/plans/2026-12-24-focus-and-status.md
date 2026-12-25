@@ -331,3 +331,84 @@ expect(nextTierLine(null)).toBeNull()
 - [ ] **Step 5: Release, asking Khairul before each step:** 1. the schema migration; 2. `make-server` from the branch, then check that a Check-in from the current www still works; 3. `admin`; 4. merge and push `main`, which deploys staging; 5. www; 6. the Catalogue migration, last, so the parks appear only once the OpenStreetMap credit is live and massage needs no thought.
   Rollback, newest first: the rollback SQL; the previous www build; the previous `admin` and `make-server` (new columns are simply ignored). Going back after someone reached a tier by a new route would show her a lower Status, so fix forward once that has happened.
 - [ ] **Step 6: Check on live, read only:** the first `bestie-11` plan, the first choice made, any empty Pillar, and no errors in the function logs.
+
+---
+
+# After the screens (Khairul, 2026-12-25)
+
+Three more tasks, built before the release in Task 10. They follow "Changed after the screens" in the design, which wins over anything above.
+
+### Task 11: Recommendations she can all do (server)
+
+**Files:**
+- Modify: `supabase/functions/server/{focusPlan.ts,bestie.ts,index.tsx,gameSettle.ts,game.ts,proof.ts}` as needed, their tests, `supabase/tests/{focus_store,completion_store,points_levels,daily_game_store}.test.sql` as needed
+
+**Interfaces:**
+- Removes: `chooseSuggestion`, `BestieStore.choose`, the `/choose` route, their tests and their SQL replay. None has been released.
+- Keeps: `choice_rank` 1 to 3; rank 1 is `shown`, ranks 2 and 3 are `not_picked` until she ticks them.
+- Changes: `DayPlan.choices` is the ranked rows 2 and 3, in rank order, whether or not she has ticked them (each a full `SuggestionView`, with `readyAt` and `done`), while the plan is active. `DayPlan.suggestions` holds rank 1 and, on other days, the cards as before; a ticked rank 2 or 3 stays in `choices` and is not repeated in `suggestions`.
+
+Rules:
+- `pickFocus` for one Pillar: the first item as before. Another item joins only when it is rested and not lately passed over. The free and gentle guarantees apply only among such items; they never bring in a repeat.
+- `complete` accepts a ranked `not_picked` row of today's active plan. Undo puts it back to `not_picked`. After a new Check-in, an undo gives `replaced`, as for any other card.
+- The ring of a one-Pillar day closes with the first ticked ranked row, whatever the other two are, and never on the first breath alone. Later ticks add their minutes to the grade. Undoing the only tick opens it again.
+- `complete` never refuses with `mealCapped` or `reachOutCapped`. It saves the Completion with no ledger rows and no surprise drop. The first Meal of a mealtime and the first reach-out of a day earn as before. (The client keeps handling the two refusals from an older server.)
+- Points: a tick earns the Pillar points for every item, Me Time included, except the first breath. `reflect` saves the thought, and pays only when that Completion has no ledger rows yet and would have earned them (a tick made before this release). Never twice.
+- Swap and skip are refused (`notOffered`) for a ranked row in a one-Pillar plan. Plans with two or more Pillars, and plans without focus, keep both.
+- `newForYou` never brings a repeat into `choices`. Rest: rank 1 rests 7 days; an unticked rank 2 or 3 is passed over for 3 days; a ticked one rests like any completed item.
+- `bestie-10` hashes do not move. `bestie-11` may, and says why.
+
+- [ ] **Step 1: Write the failing tests**, one for each rule, plus: tick 2, then 1, then 3, with ring and grade after each; undo in every order; a reload after each; a second Check-in after ticking rank 2; two Meals at lunch give points once and two Journal entries; undoing the Meal that earned leaves the other saved; a journal tick pays 10 and its thought pays 0; a tick from before the release with no ledger row is still paid by its thought, once; a Pillar with one fresh item shows one card.
+- [ ] **Step 2: Run** the focused tests. Expected: FAIL.
+- [ ] **Step 3: Implement** in the memory and Postgres stores alike, with the SQL replayed in the twin.
+- [ ] **Step 4: Run** the full suite and the twin side by side. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(bestie): up to three recommendations, and she can do them all`.
+
+### Task 12: The new one-Pillar day (Members and visitors)
+
+**Files:**
+- Modify: `src/app/wellness/bestie/{DayScreen.tsx,focus.ts,engine.ts,serverPlan.ts,swapView.ts,state.ts,tracker.ts,ringView.ts,dayFooter.ts}` as needed, `functionClient/bestie.ts`, tests. `ChoiceList.tsx` stays only for the Swap panel.
+
+Rules:
+- Layout as in the design: heading, line, `Bestie's pick`, its full card, `Other recommendations`, the other full cards. No Choose, no "None of these today", no Swap or Skip on these cards.
+- With one card there is no `Other recommendations` heading and no line. If Bestie's pick was retired, the others show under `Other recommendations`.
+- The line: three cards `Do one, two or all three. Each fits your time on its own.`; two cards `Do one or both. Each fits your time on its own.` After the first tick, with others left: `That's your Meal done. The others are here if you want more.` (one left: `The other is here if you want more.`)
+- Every card has its tick, places, feeling, photo, thought and "Where did you go?" as on any other day.
+- The ring card counts the day as done after one tick and shows the minutes she has done, never "1 of 3". The date card and footer agree with it.
+- The device log and Journal show every ticked card. Visitors get the same day from the browser planner, extra cards only when they fit, and `chooseItem` goes. Their ticks survive a reload.
+
+- [ ] **Step 1: Write the failing tests** for each rule, 3, 2 and 1 cards, each order of ticks, a retired pick, and a plan from an older server.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** the full suite and the build side by side. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(bestie): Bestie's pick and other recommendations`.
+
+### Task 13: The new wording
+
+**Files:** wherever these lines live, client and server, plus `supabase/migrations/20261224000200_bestie_focus_catalogue.sql`, its rollback, `supabase/tests/focus_store.test.sql`, `src/app/wellness/join/consents.ts`, `supabase/functions/server/join.ts` (`CONSENT_VERSION`), `profile/Choices.tsx`, `pages/PrivacyPage.tsx`, `GLOSSARY.md`
+
+| Where | Exact words |
+|---|---|
+| Step 2 line | `Pick as many as you like. Bestie plans around them.` |
+| Step 3 line | `Bestie only suggests what fits.` |
+| Time note, any focus and time | `Bestie will find Move and Meal ideas that fit 1 hr.` |
+| Steady energy / Half day | `Somewhere in the middle` / `Plenty of time` |
+| Why, focus plans | `Fits the time you have.` (after `New for you.` when it is) |
+| No place nearby | `Nothing nearby fits your time and budget, so here's something for home.` |
+| Too little time | `Move needs at least 10 minutes. Add a little time, or pick something else.` (unchanged) |
+| Nothing fits | `Bestie couldn't find a Meet idea that fits. Try adding time, or pick something else.` (several: `Bestie couldn't find Move or Meal ideas that fit. Try adding time, or pick something else.`) |
+| Some do not fit | `Move and Me Time fill your 15 minutes. Save the rest for a longer day.` |
+| Next Status | `Reach Level 8 in Meal to become Radiant. 2 Levels to go.` / `Reach Level 6 in Move and Meal to become Radiant. 1 Level to go.` / `3 more Levels in any Pillar to become Glowing.` |
+| Showcase | `Get ideas for Move, Meal, Me Time and Meet, with links to book, cook or listen.` / `Make time for the people who matter.` |
+| Wrap-up card | `Tick off what you did, one at a time.` |
+| Thought | `Add a thought (optional)`; saved: `Saved to your Journal.` |
+| Join tick | `Make Bestie mine: learn what I love from my Check-ins.` Profile line: `Learn what I love from my Check-ins.` New `CONSENT_VERSION` |
+| Privacy | after "never where exactly you are.": `If you tell Bestie where you went, we keep that too.` |
+| Ren's morning line | `Connection counts. Message a friend, or plan a coffee together. ✨` (in the Catalogue migration; the rollback restores the old one) |
+
+- The line about earning Me Time points goes from the Profile, and so do the point counts under the Levels: the bar stays, with a spoken label for screen readers (`Progress to Level 7`).
+- No text a Member or visitor can see mentions points. A test scans for it.
+
+- [ ] **Step 1: Write or update the tests.** - [ ] **Step 2: Run them.** Expected: FAIL. - [ ] **Step 3: Implement.** - [ ] **Step 4: Run** the full suite, the twin and the build side by side. Expected: PASS. - [ ] **Step 5: Commit** `feat(bestie): clearer words, and no talk of points`.
+
+Then: a replay as in Task 10 step 1 with one Pillar a day, a look in the browser, one review of the whole change, and the screens to Khairul and Ren.

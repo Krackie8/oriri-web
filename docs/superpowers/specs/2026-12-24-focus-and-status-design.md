@@ -275,3 +275,28 @@ Claude's calls during the build. Each can be changed.
 Left for later: a count check and a repeatable test for the rollback; a finished card whose activity is removed the same day drops out of a swap's
 time and budget; a visitor who sends the same answers again loses a chosen card's tick; her list of swapped-out cards has no date; the "free" choice is
 judged at the cheapest place, while the card shows the nearest; splitting `bestie.ts` and `DayScreen.tsx`; old names in code comments.
+
+## Changed after the screens (Khairul, 2026-12-25)
+
+This section wins wherever it differs from the text above.
+
+1. **A one-Pillar day shows up to three recommendations, and she can do any or all of them.** Nothing asks her to choose one.
+
+   ```
+   Meal ideas for today
+   Do one, two or all three. Each fits your time on its own.
+
+   Bestie's pick
+   [ card ]
+   Other recommendations
+   [ card ]
+   [ card ]
+   ```
+
+2. **Up to three, not always three.** Another recommendation is shown only when it is fresh: not resting and not lately passed over. Bestie never
+   adds a repeat to reach three. Bestie's pick itself may repeat when nothing fresh fits.
+3. **One tick completes the day.** The others stay, can be ticked later, and add their minutes to the ring's grade.
+4. **Every tick is accepted.** A second Meal at the same mealtime, or a second reach-out in a day, is saved but earns no points, and she is not told.
+5. **A tick earns the points for every Me Time activity.** The written thought is optional and is for her Journal. (Replaces that part of DEC-052.)
+6. **She is not told about points when she does something**, and nothing explains how to earn them. The Profile shows Levels and progress bars, without point counts.
+7. All new wording went through ux-copy and humanizer; the exact lines are in Task 13 of the plan.
