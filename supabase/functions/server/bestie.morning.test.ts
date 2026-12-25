@@ -69,9 +69,9 @@ describe('morning()', () => {
     expect(day2.line?.text).not.toBe(day1.line?.text)
   })
 
-  it('a line Ren wrote is signed by her', async () => {
+  it('a line Ren wrote goes out as from Bestie, never under another name', async () => {
     const store = setup({ lines: [line('ren', { author: 'ren' })] })
-    expect((await card(store, dubai('07:00', '2026-11-23'))).line).toEqual({ text: 'line ren', by: 'ren' })
+    expect((await card(store, dubai('07:00', '2026-11-23'))).line).toEqual({ text: 'line ren', by: 'bestie' })
   })
 
   it('an empty bank: no line, and the card still has the sky and the Streak', async () => {

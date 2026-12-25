@@ -16,8 +16,8 @@ export const SUGGEST_COPY = {
   hint: 'The place’s own website, not Instagram or a delivery app',
   area: 'Area',
   pillar: 'For',
-  send: 'Send to Ren',
-  done: 'Thanks, Ren will take a look.',
+  send: 'Send to Bestie',
+  done: 'Thanks. We’ll take a look.',
 } as const;
 
 export interface SuggestionForm { name: string; website: string; area: string; pillar: string }

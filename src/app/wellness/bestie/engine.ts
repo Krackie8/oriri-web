@@ -290,7 +290,8 @@ const PRESENT_AS: Record<string, string> = { teafortwoclip: 'teafortwo' };
  * goals; a visitor's plan takes only the tea with a friend and the call to family.
  */
 const watch = (phrase: string): Pick<HomeItem, 'links'> => ({ links: [{ label: 'Watch on YouTube', url: links.youtube(phrase) }] });
-interface HomeItem { venue: string; links?: PlanLink[]; steps?: string[] }
+/** `search`: what to look for on the map near her. A place activity's venue is never shown: its card lists the places. */
+interface HomeItem { venue: string; links?: PlanLink[]; steps?: string[]; search?: string }
 export const HOME_ITEMS: Record<string, HomeItem> = {
   legsup: { venue: 'At home · wall, chair or sofa', steps: ['Rest your legs up a wall or on a chair', 'Breathe in for four, out for six', 'Pregnant, or not comfy flat? Sit propped on cushions, feet up'] },
   dance: { venue: 'At home · your own playlist', steps: ['Pick three songs you love', 'Move however you like, big or small', 'Slow down for the last one'] },
@@ -310,11 +311,26 @@ export const HOME_ITEMS: Record<string, HomeItem> = {
   stretchcall: { venue: 'At home · on a call', steps: ['Ask a friend: "Free for 20 minutes today?"', 'Take turns choosing an easy stretch', 'Camera off is fine. Stop at anything that hurts'] },
   lovedonesdinner: { venue: 'At home · or wherever you gather', steps: ['Ask someone you love: "Dinner tonight?"', 'Phones in another room', 'Far away? Eat together on a call'] },
   callfamily: { venue: 'On your phone', steps: ['Pick someone you miss', 'Call, or leave a voice note', 'Ask about their day before you tell yours'] },
+  // Free Moves and Meets (12-25).
+  waterstroll: { venue: 'By the water', steps: ['Walk slower than you normally would', 'Sit down when you find a good view', 'Turn back whenever you like'] },
+  mallwalk: { venue: 'Any mall near you', search: 'shopping mall', steps: ['Wear comfy shoes', 'Do one slow lap. Window-shopping counts', 'Sit down for a minute before you leave'] },
+  restyoga: { venue: 'At home · follow-along video', ...watch('15 minute restorative yoga for beginners') },
+  taichi: { venue: 'At home · follow-along video', ...watch('10 minute tai chi for beginners') },
+  indoorwalk: { venue: 'At home · hallway, balcony or on the spot', steps: ['Press play on something you like', 'Walk up and down, or on the spot', 'Keep it easy. You should be able to chat'] },
+  bedstretch: { venue: 'At home · in bed', steps: ['Hug one knee in, then the other', 'Let both knees fall to one side, then the other', 'Pregnant, or not comfy flat? Lie on your side. Stop at anything that hurts'] },
+  deskstretch: { venue: 'At your desk · or anywhere you sit', steps: ['Roll your shoulders, then circle your wrists', 'Turn your head slowly to each side', 'Stand up and reach for the ceiling. Stop at anything that hurts'] },
+  sunsetfriend: { venue: 'By the water', steps: ['Ask a friend: "Sunset today?"', 'Get there 20 minutes early, with a blanket and a flask', 'Phones away once it starts'] },
+  galleryfriend: { venue: 'A gallery', steps: ['Most galleries close on Sundays, so check first', 'See one or two, not all of them', 'Each pick a favourite and say why'] },
+  gamesfriend: { venue: 'At home · yours or theirs', steps: ['Ask a friend: "Game tonight?"', 'No board game? Use a pack of cards or a trivia quiz', 'Whoever loses makes the tea'] },
+  sidebyside: { venue: 'At home · or a library', steps: ["Each bring one thing you've been putting off", 'Work quietly for 40 minutes', 'Tell each other what you got done'] },
+  swapfriend: { venue: 'At home · yours or theirs', steps: ['Each pick a few things you no longer use', 'Lay them out and swap what you like', "Take back what's left"] },
+  watchfriend: { venue: 'On a call · or on the same sofa', steps: ['Pick an episode you can both watch', 'Call, count to three and press play', 'Stay on for a chat when it ends'] },
+  onlinegame: { venue: 'On your phone · over a call', links: [{ label: 'Play on skribbl.io', url: 'https://skribbl.io/' }], steps: ['Make a private room', 'Send your friends the link', 'Take turns to draw and guess'] },
 };
 
 export function presentOption(key: string, area: string, date = ''): { venue: string; links: PlanLink[]; steps?: string[]; priceLabel: string } | null {
   const h = HOME_ITEMS[key];
-  if (h) return { venue: h.venue, links: h.links ?? [], steps: h.steps, priceLabel: 'Free' };
+  if (h) return { venue: h.venue, links: h.search ? [{ label: 'Find one nearby', url: links.maps(h.search, area) }] : (h.links ?? []), steps: h.steps, priceLabel: 'Free' };
   const o = OPTIONS.find((x) => x.key === (PRESENT_AS[key] ?? key));
   if (!o || o.visitorOnly) return null;
   const { venue, links: l } = present(o, area);

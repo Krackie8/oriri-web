@@ -26,7 +26,7 @@ import { choiceOfSwap } from './swapView';
 import { ChoiceList } from './ChoiceList';
 import { IdeasToday } from './IdeasToday';
 import { TickButton } from './TickButton';
-import { emptyLine, namesOf, type Focus } from './focus';
+import { emptyLine, namesOf, reasonShown, type Focus } from './focus';
 import { fromServerPlan } from './serverPlan';
 import { PlacesNearYou } from './PlacesNearYou';
 import { nextWent, wentOf, type WentMap } from './wentView';
@@ -470,7 +470,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
 
   return (
     <Screen className={settling ? 'wb-settling' : undefined}>
-      <PlannerHeader isMember={isMember} done={view.doneCount} total={view.slices.length} />
+      <PlannerHeader isMember={isMember} planned={planned.length > 0} done={view.doneCount} total={view.slices.length} />
       <LearnsYou inputs={inputs} isMember={isMember} day={morningCard?.day} />
       {chipRow(false)}
       {isAdmin && !unlockedFor && <p className="mt-3 rounded-[12px] bg-wb-gold-soft/60 px-4 py-2 text-[14px] text-wb-soft">Admin preview: no email needed, nothing is saved.</p>}
@@ -565,7 +565,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
 }
 
 /** The member planner look (greeting, Journal date, today's list), open for today only on the free trial. */
-function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: number; total: number }) {
+function PlannerHeader({ isMember, planned, done, total }: { isMember: boolean; planned: boolean; done: number; total: number }) {
   const today = useMemo(() => new Date(), []);
   const copy = dayCopy(isMember);
   const days = useMemo(() => weekOf(today), [today]);
@@ -608,7 +608,7 @@ function PlannerHeader({ isMember, done, total }: { isMember: boolean; done: num
         <Sparkles className="h-3.5 w-3.5 text-wb-plum" strokeWidth={1.5} /> {copy.badge}
       </span>
       <h1 className="mt-5 text-[36px] leading-[1.08] text-wb-ink">{greeting()}.</h1>
-      <p className="mt-2 text-[16px] text-wb-soft">Here's your day, planned around you.</p>
+      <p className="mt-2 text-[16px] text-wb-soft">{planned ? "Here's your day, planned around you." : 'Nothing planned for today yet.'}</p>
 
       <Card className="mt-6 px-3.5 pb-3.5 pt-4">
         <div
@@ -820,6 +820,7 @@ function PlanRow({
     setTapped(false);
   }, [busy, done, tapped]);
   const waiting = !!busy && tapped;
+  const reason = reasonShown(item.reason);
   return (
     <Card as="li" className={cx('wb-arrive p-4', done && '!border-wb-sage')}>
       <div className="flex gap-3.5">
@@ -864,10 +865,7 @@ function PlanRow({
               <span>{item.timing}</span>
             </p>
           )}
-          <p className="mt-2 text-[14px] leading-snug text-wb-taupe">
-            <span className="font-medium text-wb-soft">Why this for you: </span>
-            {item.reason}
-          </p>
+          {reason && <p className="mt-2 text-[14px] leading-snug text-wb-taupe">{reason}</p>}
           {item.steps && (
             <ol className="mt-3 space-y-1.5 rounded-[14px] bg-wb-paper px-4 py-3">
               {item.steps.map((st, n) => (

@@ -41,7 +41,6 @@ export function MorningCard({ card }: { card: Card }) {
       {card.line && (
         <p className="mt-1 font-wb-serif text-[19px] leading-[1.35] text-wb-ink">
           {card.line.text}
-          {card.line.by === 'ren' && <span className="ml-2 whitespace-nowrap text-[16px] text-wb-soft">· Ren</span>}
         </p>
       )}
       <ul className="mt-3 space-y-1.5 text-[15px] leading-snug text-wb-soft">

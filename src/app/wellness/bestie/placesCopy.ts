@@ -6,7 +6,7 @@ export const WENT_QUESTION = 'Where did you go?';
 export const ELSEWHERE = 'Somewhere else';
 export const HOW_TITLE = 'How Bestie picks places';
 export const HOW_BODY: string[] = [
-  "We check each place on the venue's own website.",
+  "We check each place on its own website or a trusted guide.",
   'We show the nearest ones that fit your time and budget.',
   'They are listed nearest first.',
 ];

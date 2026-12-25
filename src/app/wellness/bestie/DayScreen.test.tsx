@@ -62,6 +62,13 @@ const mealDay = (cards: Suggestion[], done: string[] = [], over: Partial<ServerD
   const seen = cards.map((s) => (done.includes(s.id) ? ticked(s) : s))
   return { ...day(['meal'], seen.filter((s) => s.choiceRank === 1), seen.filter((s) => s.choiceRank !== 1)), ring: done.length ? DONE : { closed: false, grade: null }, ...over }
 }
+it('a card says why only when it adds something, and never under a "Why this for you" label', () => {
+  const html = show(day(['meal'], [meal('s1', 'Poke bowl', { choiceRank: 1, newForYou: true, why: 'New for you. Fits the time you have.' })], [meal('s2', 'Soup', { choiceRank: 2, why: 'You said low energy, so this one is gentle. Fits the time you have.' })]))
+  expect(html).not.toMatch(/Why this for you|Fits the time you have|New for you\./)
+  expect(html).toContain('new for you')
+  expect(html).toContain('You said low energy, so this one is gentle.')
+})
+
 /** What she reads, without the tags. */
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 /** Every card, in the order shown, with whether it is ticked. */
@@ -190,6 +197,8 @@ describe('an empty plan', () => {
       vi.setSystemTime(new Date(at))
       const html = show(day(['move'], [], [], NOTE))
       expect(html).toContain(NOTE)
+      expect(html).toContain('Nothing planned for today yet.')
+      expect(html).not.toContain('planned around you')
       expect(html.match(/Check in again</g)).toHaveLength(1)
       expect(html).not.toMatch(/0 of 0|in total|Today’s plan|ideas for today|Wrap up|wrap-up/)
     }

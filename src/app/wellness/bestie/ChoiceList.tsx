@@ -37,7 +37,7 @@ export function ChoiceList({
                 <span className="shrink-0 text-[14px] font-medium text-wb-plum">Choose</span>
               </span>
               <span className="mt-1 block text-[14px] text-wb-soft">
-                {`${o.meta} · ${o.why}`}
+                {[o.meta, o.why].filter(Boolean).join(' · ')}
               </span>
             </button>
           </li>

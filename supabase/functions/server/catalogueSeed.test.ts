@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE_SEED, CATALOGUE_SEED_10, FOCUS_SEED, focusSeedSql, FREE_SEED, freeSeedSql, ME_TIME_MOVES, QUICK_SEED, REPILLARED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
+import { CATALOGUE_SEED, CATALOGUE_SEED_10, FOCUS_SEED, focusSeedSql, IDEAS_SEED, ideasSeedSql, FREE_SEED, freeSeedSql, ME_TIME_MOVES, QUICK_SEED, REPILLARED, RETIRED_SLUGS, RETITLED, catalogueSeedSql, catalogueShapeSql, quickSeedSql } from './catalogueSeed'
 import { checkIn, createMemoryBestieStore, BESTIE_ENGINE_VERSION, LEGACY_ENGINE_VERSION, PILLARS, type Pillar } from './bestie'
 import { AREA_CENTRES } from './areas'
 import { allowedFor } from './focusPlan'
@@ -59,8 +59,8 @@ describe('the Catalogue seed', () => {
     if (!f) throw new Error('no free sixteen migration')
     expect(readFileSync(`supabase/migrations/${f}`, 'utf8').replace(/\r\n/g, '\n')).toContain(freeSeedSql())
     expect(FREE_SEED).toHaveLength(16)
-    // The sixteen, and the two Meets of the focus work that need no place.
-    expect(Object.keys(HOME_ITEMS).sort()).toEqual([...FREE_SEED.map((i) => i.slug), 'lovedonesdinner', 'callfamily'].sort())
+    // The sixteen, the two Meets of the focus work that need no place, and the fourteen.
+    expect(Object.keys(HOME_ITEMS).sort()).toEqual([...[...FREE_SEED, ...IDEAS_SEED].map((i) => i.slug), 'lovedonesdinner', 'callfamily'].sort())
     for (const i of FREE_SEED) {
       expect([i.slug, i.costAed, i.fallback, i.needsPlace, i.outdoor]).toEqual([i.slug, 0, false, false, false])
       const h = HOME_ITEMS[i.slug]
@@ -121,6 +121,44 @@ describe('focus, Me Time and Meet (bestie-11 Catalogue)', () => {
     for (const i of FOCUS_SEED) expect(CATALOGUE_SEED).toContainEqual(i)
   })
 
+  it('the Catalogue migration inserts exactly the fourteen free Moves and Meets, and the rollback retires each', () => {
+    expect(sql()).toContain(ideasSeedSql())
+    const undo = readFileSync('docs/rollback/2026-12-24-focus-catalogue.sql', 'utf8')
+    for (const i of IDEAS_SEED) expect(undo, i.slug).toContain(`'${i.slug}'`)
+  })
+
+  it('the fourteen: seven Moves and seven Meets, free, for any energy, one Pillar each, 10 minutes or more, with something to follow', () => {
+    expect(IDEAS_SEED.map((i) => [i.slug, i.pillars.join('+'), i.durationMin])).toEqual([
+      ['waterstroll', 'move', 20],
+      ['mallwalk', 'move', 20],
+      ['restyoga', 'move', 15],
+      ['taichi', 'move', 10],
+      ['indoorwalk', 'move', 10],
+      ['bedstretch', 'move', 10],
+      ['deskstretch', 'move', 10],
+      ['sunsetfriend', 'meet_up', 30],
+      ['galleryfriend', 'meet_up', 45],
+      ['gamesfriend', 'meet_up', 45],
+      ['sidebyside', 'meet_up', 45],
+      ['swapfriend', 'meet_up', 45],
+      ['watchfriend', 'meet_up', 30],
+      ['onlinegame', 'meet_up', 20],
+    ])
+    expect(IDEAS_SEED.filter((i) => i.needsPlace).map((i) => i.slug)).toEqual(['waterstroll', 'sunsetfriend', 'galleryfriend'])
+    for (const i of IDEAS_SEED) {
+      expect([i.slug, i.costAed, i.energyFit.length, i.light, i.fallback, i.intensity]).toEqual([i.slug, 0, 3, false, false, 1])
+      const h = HOME_ITEMS[i.slug]
+      expect((h.links?.length ?? 0) + (h.steps?.length ?? 0), i.slug).toBeGreaterThan(0)
+      expect(JSON.stringify([i.title, h]), i.slug).not.toMatch(/AED|\bRen\b|points|relieve|heal|cure|pain/i)
+    }
+  })
+
+  it('a low-energy, free day has 13 Moves of its own, and Meet has 13 that are not also a Move or a Meal', () => {
+    const own = (p: Pillar) => CATALOGUE_SEED.filter((i) => i.pillars.join() === p)
+    expect(own('move').filter((i) => i.costAed === 0 && i.energyFit.includes('low'))).toHaveLength(13)
+    expect(own('meet_up')).toHaveLength(13)
+  })
+
   it('massage, sauna, sound bath and spa day are Me Time, and listening together is Meet', () => {
     expect(ME_TIME_MOVES).toEqual(['massage', 'sauna', 'soundbath', 'spaday'])
     for (const slug of ME_TIME_MOVES) expect([slug, bySlug(slug).pillars]).toEqual([slug, ['mindset']])
@@ -171,7 +209,8 @@ const FOCUS_FINGERPRINTS: Record<string, string> = {
   // Not released yet, so the hash is replaced: the grid now also has a Member with resting and passed-over items, and one
   // Pillar's pick is the best fresh item. For a fresh Member nothing changed.
   // Moved again on 2026-12-25 by the owner's new wording: the why lines and notes are part of the hash. Picks unchanged.
-  'bestie-11': 'd11270747d56b4cd',
+  // And on 2026-12-25 by the fourteen free Moves and Meets: without them the hash is still d11270747d56b4cd.
+  'bestie-11': 'ff28c044761734b3',
 }
 
 /**

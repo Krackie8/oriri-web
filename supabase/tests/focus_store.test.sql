@@ -211,6 +211,14 @@ select pg_temp.check((select count(*) from bestie.catalogue_items where slug in
   ('coffeefriend','colleaguelunch','lovedonesdinner','callfamily','parkfriend','parkwalk','outdoorgym')
   and retired_at is null and status = 'approved') = 7, 'the seven new activities are live');
 select pg_temp.check((select intensity = 2 and needs_place and is_outdoor from bestie.catalogue_items where slug = 'outdoorgym'), 'the outdoor gym is a place activity of intensity 2');
+select pg_temp.check((select count(*) from bestie.catalogue_items where slug in
+  ('waterstroll', 'mallwalk', 'restyoga', 'taichi', 'indoorwalk', 'bedstretch', 'deskstretch', 'sunsetfriend', 'galleryfriend', 'gamesfriend', 'sidebyside', 'swapfriend', 'watchfriend', 'onlinegame')
+  and retired_at is null and status = 'approved' and cost_aed = 0) = 14, 'the fourteen free Moves and Meets are live');
+select pg_temp.check((select array_agg(p.name || ':' || c.slug order by p.name, c.slug) from bestie.place_activities a
+  join bestie.places p on p.id = a.place_id join bestie.catalogue_items c on c.id = a.catalogue_item_id
+  where p.source_id like 'free:%' and p.status = 'approved' and a.status = 'approved' and a.price_max_aed = 0 and a.price_checked_at is not null and a.evidence_url like 'https://%')
+  = array['Alserkal Avenue:galleryfriend','Dubai Marina Walk:sunsetfriend','Dubai Marina Walk:waterstroll','Dubai Water Canal Boardwalk:sunsetfriend','Dubai Water Canal Boardwalk:waterstroll','The Viewing Point:sunsetfriend','The Viewing Point:waterstroll'],
+  'four free places offer the stroll, the sunset and the gallery');
 select pg_temp.check((select pillars::text[] = array['mindset'] from bestie.catalogue_items where slug = 'massage'), 'massage is Me Time');
 select pg_temp.check((select count(*) from bestie.catalogue_items where slug in ('massage','sauna','soundbath','spaday') and pillars::text[] = array['mindset']) = 4,
   'so are the sauna, the sound bath and the spa day');
@@ -218,6 +226,7 @@ select pg_temp.check((select pillars::text[] = array['meet_up'] from bestie.cata
 select pg_temp.check(not exists (select 1 from bestie.daily_lines where goal is not null), 'no daily line is tagged with a goal');
 select pg_temp.check(not exists (select 1 from bestie.daily_lines where is_active and body ilike '%stepsister%'), 'no active daily line mentions a Stepsister');
 select pg_temp.check((select count(*) from bestie.daily_lines where is_active and body = $l$Connection counts. Message a friend, or plan a coffee together. ✨$l$) = 1, 'the Meet line suggests a coffee');
+select pg_temp.check((select count(*) from bestie.daily_lines where is_active and pillar = 'meet_up') = 8, 'eight lines for Meet');
 select pg_temp.check(not exists (select 1 from bestie.daily_lines where body ilike '%join a Meet up%'), 'no line says to join a Meet up');
 rollback;
 

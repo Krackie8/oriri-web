@@ -170,9 +170,9 @@ export interface StreakView {
   restUsedThisWeek: boolean
   restDayYesterday: boolean
 }
-/** Morning with Bestie (#74): a line in Ren's voice, the sky, this week's Meet up and her Streak. */
+/** Morning with Bestie (#74): a line from Bestie, the sky, this week's Meet up and her Streak. */
 export interface MorningCard {
-  /** `by` is 'ren' only for a line Ren wrote or approved; a drafted line shows unsigned. */
+  /** Every line is Bestie's own and shows no name. A server from before 12-25 may still say 'ren'. */
   line: { text: string; by: 'ren' | 'bestie' } | null
   sky: { sunset: string; hot: boolean; hint: string }
   meetUp: { title: string; date: string; time: string | null; location: string | null; url: string | null } | null

@@ -47,7 +47,7 @@ Me Time and Meet are decided.
 | Move | Move | Activity: a walk, a stretch, a class | A walk, a stretch or a class |
 | Meal | Meal | Something to eat or drink | Something good to eat or drink |
 | Mindset | **Me Time** | What she does mostly on her own, for herself: a podcast, a book, a journal, a massage, a spa visit | A podcast, a book or a massage |
-| Meet up | **Meet** | Time with someone, in person or on a call | Coffee with a friend, a call to family |
+| Meet up | **Meet** | Time with someone, in person or on a call | Coffee with a friend or call a loved one |
 
 - Where this document still says Mindset or Meet up, read Me Time and Meet. Stored keys (`mindset`, `meet_up`) stay, so no history changes.
 - Massage, sauna, sound bath and spa afternoon move to Me Time. No Member has completed one, so no points change.
@@ -71,7 +71,7 @@ Me Time and Meet are decided.
 | Move | A walk, a stretch or a class |
 | Meal | Something good to eat or drink |
 | Me Time | A podcast, a book or a massage |
-| Meet | Coffee with a friend, a call to family |
+| Meet | Coffee with a friend or call a loved one |
 
 - Still four steps. Goals are gone from the screen, not moved elsewhere.
 - Copy that contradicts a focus changes:

@@ -13,7 +13,7 @@ export const FOCUS_LINE: Record<Focus, string> = {
   move: 'A walk, a stretch or a class',
   meal: 'Something good to eat or drink',
   mindset: 'A podcast, a book or a massage',
-  meet_up: 'Coffee with a friend, a call to family',
+  meet_up: 'Coffee with a friend or call a loved one',
 };
 
 /**
@@ -52,6 +52,13 @@ export function ideasLine(f: Focus, cards: number, left: number, done: boolean):
 
 /** Why a card is in her plan. */
 export const FITS_TIME = 'Fits the time you have.';
+
+/**
+ * What a card still has to say about why it is there: an empty string when it would only repeat the card ("New for you" is
+ * its label, and everything Bestie suggests fits her time). The last pattern is from plans made before she picked a focus.
+ */
+export const reasonShown = (why: string): string =>
+  why.replace('New for you.', '').replace(FITS_TIME, '').replace(/Fits your \d+ minutes and your budget\./, '').replace(/\s+/g, ' ').trim();
 
 /** What a card for home starts with when she set a budget and no place fits it and her time. */
 export const NONE_NEARBY = "Nothing nearby fits your time and budget, so here's something for home.";

@@ -808,3 +808,33 @@ describe('swapping in a focus plan', () => {
     expect((await optionsFor(alone, q.suggestions[0].id)).map((o) => o.pillars)).toEqual([['meet_up']])
   })
 })
+
+describe('the sunset with a friend, the mall walk and map searches (12-25)', () => {
+  const only = (...slugs: string[]) => fullCatalogue().filter((i) => slugs.includes(i.slug))
+  const at = (utc: string) => new Date(utc)
+  const planFor = async (slugs: string[], now: Date, body: Record<string, unknown> = {}) => {
+    const store = createMemoryBestieStore({ catalogue: only(...slugs), members: [{ id: 'm', home_area: 'Mirdif' }] })
+    const r = await checkIn(store, { id: 'm' }, { energy: 'low', minutes: 60, budgetAed: 0, focus: ['meet_up'], ...body }, now)
+    if (r.outcome !== 'planned') throw new Error(r.outcome)
+    return r.plan
+  }
+  // Sunset in Dubai on 25 December is about 5:36pm, 13:36 UTC.
+  it('is offered until half an hour before the sunset, and not after', async () => {
+    expect((await planFor(['sunsetfriend'], at('2026-12-25T12:55:00Z'))).suggestions.map((s) => s.slug)).toEqual(['sunsetfriend'])
+    for (const late of ['2026-12-25T13:15:00Z', '2026-12-25T17:00:00Z']) expect((await planFor(['sunsetfriend'], at(late))).suggestions).toEqual([])
+  })
+  it('names the sunset in summer too, and never says to go after it', async () => {
+    const [s] = (await planFor(['sunsetfriend'], at('2027-07-10T05:00:00Z'))).suggestions
+    expect(s.why).toMatch(/Sunset is around 7:\d\dpm\./)
+    expect(s.why).not.toContain('Go after')
+  })
+  it('searches the map for something a map knows', async () => {
+    const [s] = (await planFor(['sunsetfriend'], at('2026-12-25T05:00:00Z'))).suggestions
+    expect(decodeURIComponent(s.searchUrl ?? '')).toContain('Waterfront promenade near Mirdif')
+  })
+  it('never calls the mall walk something for home', async () => {
+    const [s] = (await planFor(['mallwalk', 'reformer'], at('2026-12-25T05:00:00Z'), { focus: ['move'], energy: 'steady', budgetAed: 100 })).suggestions
+    expect(s.slug).toBe('mallwalk')
+    expect(s.why).not.toContain('for home')
+  })
+})

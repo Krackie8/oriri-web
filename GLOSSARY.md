@@ -58,7 +58,7 @@ _Avoid_: "Mindset" and "Meet up" as Pillar names. An event people attend is stil
 
 **Met at Oriri**: the badge a Member earns by scanning the QR code at an Oriri or partner meet-up. It is the only trust mark other Members see by default.
 
-**Morning with Bestie**: the daily card (a line from Ren, today's hints, this week's meet-up) with the Check-in underneath. The reason to open Oriri each morning.
+**Morning with Bestie**: the daily card (a line from Bestie, today's hints, this week's meet-up) with the Check-in underneath. The reason to open Oriri each morning.
 
 **Wrap-up**: the evening moment when a Member ticks off her Completions.
 

@@ -153,6 +153,28 @@ export const FOCUS_SEED: SeedItem[] = [
   item('outdoorgym', 'Outdoor gym session', ['move'], 'workout', 0, 30, ACTIVE, ['focus', 'glow'], { ...inPark, intensity: 2 }),
 ]
 
+/**
+ * Fourteen free ones for Move and Meet (spec 2026-12-25-catalogue-ideas-check): gentle Moves for a low-energy day, and Meets
+ * that are only about being with someone. Added by the focus Catalogue migration; a test checks it contains `ideasSeedSql()`.
+ */
+export const SUNSET_SLUG = 'sunsetfriend'
+export const IDEAS_SEED: SeedItem[] = [
+  item('waterstroll', 'Slow stroll by the water', ['move'], 'gentle', 0, 20, ALL, ['unwind', 'recharge'], inPark),
+  item('mallwalk', 'Easy walk around a mall', ['move'], 'gentle', 0, 20, ALL, ['recharge', 'unwind']),
+  item('restyoga', 'Restorative yoga on the floor', ['move'], 'gentle', 0, 15, ALL, ['unwind', 'recharge']),
+  item('taichi', 'Beginner tai chi', ['move'], 'gentle', 0, 10, ALL, ['unwind', 'focus']),
+  item('indoorwalk', 'Walk indoors to a podcast', ['move'], 'gentle', 0, 10, ALL, ['recharge', 'focus']),
+  item('bedstretch', 'Slow stretches in bed', ['move'], 'gentle', 0, 10, ALL, ['unwind', 'recharge']),
+  item('deskstretch', 'Loosen up at your desk', ['move'], 'gentle', 0, 10, ALL, ['focus', 'recharge']),
+  item('sunsetfriend', 'Catch the sunset with a friend', ['meet_up'], 'meetup', 0, 30, ALL, ['connect'], inPark),
+  item('galleryfriend', 'Visit a gallery with a friend', ['meet_up'], 'meetup', 0, 45, ALL, ['connect'], atPlace),
+  item('gamesfriend', 'Board games with a friend', ['meet_up'], 'meetup', 0, 45, ALL, ['connect']),
+  item('sidebyside', 'Get things done side by side with a friend', ['meet_up'], 'meetup', 0, 45, ALL, ['connect']),
+  item('swapfriend', 'Swap books or clothes with a friend', ['meet_up'], 'meetup', 0, 45, ALL, ['connect']),
+  item('watchfriend', 'Watch an episode with a friend, at the same time', ['meet_up'], 'meetup', 0, 30, ALL, ['connect']),
+  item('onlinegame', 'Play a quick online game with friends', ['meet_up'], 'meetup', 0, 20, ALL, ['connect']),
+]
+
 /** These are time for herself rather than exercise: the Pillar stored as mindset is shown as Me Time. */
 export const ME_TIME_MOVES: readonly string[] = ['massage', 'sauna', 'soundbath', 'spaday']
 /** Items whose Pillars changed with focus. A two-Pillar item now always counts for Meet. */
@@ -165,6 +187,7 @@ export const REPILLARED: Readonly<Record<string, Pillar[]>> = {
 export const CATALOGUE_SEED: SeedItem[] = [
   ...CATALOGUE_SEED_10.map((i) => (REPILLARED[i.slug] ? { ...i, pillars: REPILLARED[i.slug] } : i)),
   ...FOCUS_SEED,
+  ...IDEAS_SEED,
 ]
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`
@@ -196,6 +219,11 @@ export const freeSeedSql = (): string =>
 export const focusSeedSql = (): string =>
   `${insertSql(FOCUS_SEED)}update bestie.catalogue_items set needs_place = true where slug in (${FOCUS_SEED.filter((i) => i.needsPlace).map((i) => q(i.slug)).join(', ')});
 update bestie.catalogue_items set intensity = 2 where slug in (${FOCUS_SEED.filter((i) => i.intensity === 2).map((i) => q(i.slug)).join(', ')});
+`
+
+/** The insert the focus Catalogue migration runs for the fourteen, generated from IDEAS_SEED, with the ones done at a place. */
+export const ideasSeedSql = (): string =>
+  `${insertSql(IDEAS_SEED)}update bestie.catalogue_items set needs_place = true where slug in (${IDEAS_SEED.filter((i) => i.needsPlace).map((i) => q(i.slug)).join(', ')});
 `
 
 /**

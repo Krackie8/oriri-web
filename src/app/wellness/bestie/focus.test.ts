@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogueItem } from '../../../../supabase/functions/server/bestie'
 import { FITS_TIME as SERVER_FITS_TIME, focusNote } from '../../../../supabase/functions/server/focusPlan'
-import { FITS_TIME, FOCUSES, FOCUS_LINE, NONE_LEFT, PILLAR_NAME, emptyLine, fitNote, focusOf, ideasHeading, ideasLine, joinNames, namesOf, type Focus } from './focus'
+import { FITS_TIME, FOCUSES, FOCUS_LINE, NONE_LEFT, NONE_NEARBY, PILLAR_NAME, emptyLine, fitNote, focusOf, ideasHeading, ideasLine, joinNames, namesOf, reasonShown, type Focus } from './focus'
+
+describe('reasonShown: a reason only when the card does not say it already', () => {
+  it('drops what the card repeats', () => {
+    for (const w of ['Fits the time you have.', 'New for you. Fits the time you have.', 'New for you. Fits your 60 minutes and your budget.']) expect(reasonShown(w), w).toBe('')
+  })
+  it('keeps what only the reason says', () => {
+    expect(reasonShown('New for you. You said low energy, so this one is gentle. Fits the time you have.')).toBe('You said low energy, so this one is gentle.')
+    expect(reasonShown(`${NONE_NEARBY} New for you. Fits the time you have.`)).toBe(NONE_NEARBY)
+    expect(reasonShown('Fits the time you have. Sunset is around 5:33pm.')).toBe('Sunset is around 5:33pm.')
+  })
+})
 
 describe('focusOf: what she wants to focus on, from today\'s answers or older ones', () => {
   it('keeps her picks in the order she tapped them, whatever goals sit beside them', () => {
@@ -24,7 +35,7 @@ describe('the Pillars as she reads them', () => {
       ['Move', 'A walk, a stretch or a class'],
       ['Meal', 'Something good to eat or drink'],
       ['Me Time', 'A podcast, a book or a massage'],
-      ['Meet', 'Coffee with a friend, a call to family'],
+      ['Meet', 'Coffee with a friend or call a loved one'],
     ])
   })
   it('joins them into words, in that order however she tapped them', () => {

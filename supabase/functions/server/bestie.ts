@@ -35,8 +35,8 @@
  * The Postgres store lives in index.tsx (its SQL is replayed in supabase/tests/day_plan_store.test.sql).
  */
 import { HOME_AREAS } from './join.ts'
-import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
-import { HOT_MONTHS, momentOf, pickLine, skyHint, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
+import { CATALOGUE_SEED, FIRST_BREATH_ITEM, FIRST_BREATH_SLUG, SUNSET_SLUG, type Energy, type Goal, type Pillar, type SeedItem } from './catalogueSeed.ts'
+import { HOT_MONTHS, LINE_FRESH_DAYS, momentOf, pickLine, skyHint, sunsetMinute, thisWeeksMeetUp, type DailyLine, type MeetUpRow, type MeetUpView } from './morning.ts'
 import { cheapestFitting, localise, mapsUrl, shortlistFor, venuesNear, type Localised, type PlaceOffer, type ShortlistEntry } from './placesNearby.ts'
 import { centreOf, distanceKm } from './areas.ts'
 import { FITS_TIME, allowedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
@@ -500,8 +500,8 @@ export interface ProfileView {
 }
 /** Morning with Bestie (#74, DEC-013). */
 export interface MorningCard {
-  /** A line in Ren's voice; `by` is 'ren' only for a line she wrote or approved. */
-  line: { text: string; by: 'ren' | 'bestie' } | null
+  /** A line from Bestie. `by` is always 'bestie', so an older web app stops signing lines "Ren" too (Khairul, 12-25). */
+  line: { text: string; by: 'bestie' } | null
   sky: { sunset: string; hot: boolean; hint: string }
   meetUp: MeetUpView | null
   streak: StreakView
@@ -706,20 +706,28 @@ interface Ctx {
   charged: Map<string, Charge>
 }
 
+/** Half an hour before today's sunset it is too late to plan to go and see it. */
+function sunsetGone(now: Date): boolean {
+  const t = dubai(now)
+  return t.getUTCHours() * 60 + t.getUTCMinutes() > sunsetMinute(dubaiDate(now)) - 30
+}
+
 /** An item's cost, its own minutes and travel there and back, as the plan holds them. */
 interface Charge { cost: number; minutes: number; travel: number }
 const timeOfCharge = (c: Charge) => c.minutes + c.travel
 /** The pick's charge, or for an item never charged (the plan's last-resort light version) its own numbers. */
 const chargeOf = (i: CatalogueItem, ctx: Ctx): Charge => ctx.charged.get(i.id) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
 
-async function context(store: BestieStore, memberId: string, input: Input, today: string) {
+async function context(store: BestieStore, memberId: string, input: Input, today: string, now: Date) {
   const [full, history, ever, consent, offers] = await Promise.all([
     store.catalogue('dubai'), store.history(memberId, addDays(today, -FADE_DAYS)), store.everShown(memberId), store.personalisation(memberId),
     store.placeOffers('dubai'),
   ])
   // The first breath is never picked or offered as a swap; `full` stays for looking Suggestions up (view()).
   // What is picked from is fitted with real numbers: a place activity costs and lasts what its cheapest venue near her does.
-  const local = localise(full.filter((i) => i.slug !== FIRST_BREATH_SLUG), offers, input.area, today)
+  // Nor is a sunset she can no longer catch.
+  const never = [FIRST_BREATH_SLUG, ...(sunsetGone(now) ? [SUNSET_SLUG] : [])]
+  const local = localise(full.filter((i) => !never.includes(i.slug)), offers, input.area, today)
   const catalogue = [...local.values()].map((l) => l.item)
   // Every fresh venue near her, for each place activity that has some.
   const venues = new Map<string, ShortlistEntry[]>()
@@ -1003,7 +1011,7 @@ const lineOf = (lines: string[], i: CatalogueItem, date: string) =>
 
 export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: boolean, fresh = false, quick = false, noneNearby = false): string {
   const parts: string[] = []
-  if (noneNearby && !i.needsPlace && !i.outdoor) parts.push("Nothing nearby fits your time and budget, so here's something for home.")
+  if (noneNearby && !i.needsPlace && !i.outdoor && i.slug !== 'mallwalk') parts.push("Nothing nearby fits your time and budget, so here's something for home.")
   if (fresh) parts.push('New for you.')
   if (quick) parts.push(`A quick pick-me-up for your ${input.minutes} minutes.`)
   else if (i.light) parts.push(shortOnTime ? 'Short on time today, so here is a light version. It still counts.' : lineOf(LIGHT_LINES, i, date))
@@ -1019,7 +1027,7 @@ export function why(i: CatalogueItem, input: Input, date: string, shortOnTime: b
   else if (input.goal && i.goals.includes(input.goal)) parts.push(GOAL_LINE[input.goal])
   else parts.push(`Fits your ${input.minutes} minutes and your budget.`)
   const { hot, sunset } = skyHint(date)
-  if (i.outdoor) parts.push(hot ? `Go after the ${sunset} sunset, when it's cooler.` : `Sunset is around ${sunset}.`)
+  if (i.outdoor) parts.push(hot && i.slug !== SUNSET_SLUG ? `Go after the ${sunset} sunset, when it's cooler.` : `Sunset is around ${sunset}.`)
   else if (hot && i.costAed > 0 && (i.kind === 'workout' || i.kind === 'recovery')) parts.push('Indoors and air-conditioned, so any time works.')
   return parts.join(' ')
 }
@@ -1092,8 +1100,13 @@ async function cardsFor(store: BestieStore, stored: StoredPlan): Promise<Map<str
   return ids.length ? store.placeCards(ids) : new Map()
 }
 
-const searchUrlFor = (title: string, area: string) =>
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${title} near ${centreOf(area) ? area : 'Dubai'}`)}`
+/** What to look for on the map when an activity's title is not something a map knows. */
+const SEARCH_FOR: Record<string, string> = {
+  waterstroll: 'Waterfront promenade', [SUNSET_SLUG]: 'Waterfront promenade', galleryfriend: 'Art gallery', parkwalk: 'Park', parkfriend: 'Park',
+  outdoorgym: 'Outdoor gym', coffeefriend: 'Cafe', colleaguelunch: 'Casual lunch',
+}
+const searchUrlFor = (i: { slug: string; title: string }, area: string) =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${SEARCH_FOR[i.slug] ?? i.title} near ${centreOf(area) ? area : 'Dubai'}`)}`
 
 /**
  * Why a Pillar she picked has no card. Every row of the plan counts, whatever became of it or its item, so skipping,
@@ -1140,7 +1153,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
       done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null, went: doneBy.get(s.id)!.went ?? null } : null,
       // With no checked venue near her, or every one shown since closed, the card still has something to tap.
       places, placeScope, travelMin: s.travel_min ?? 0,
-      searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i.title, c.area) : null,
+      searchUrl: placeScope === 'none' || (placeScope === 'nearby' && places.length === 0) ? searchUrlFor(i, c.area) : null,
     }
   }
   return {
@@ -1165,7 +1178,7 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
 
   const today = dubaiDate(now)
   if (sawFirstBreath(raw)) await store.markFirstBreathOffered(member.id, now)
-  const { catalogue, full, history, learnFrom, ever, ctx, local, offers } = await context(store, member.id, input, today)
+  const { catalogue, full, history, learnFrom, ever, ctx, local, offers } = await context(store, member.id, input, today, now)
   const { focus } = input
   const quick = isQuick(catalogue, input)
   const focused = focus && fitFocus(catalogue, full, focus, ctx, history, today)
@@ -1235,10 +1248,10 @@ async function openSuggestion(store: BestieStore, user: { id: string }, suggesti
   return { outcome: 'open', memberId: member.id, stored, target, today }
 }
 
-async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { outcome: 'open' }>) {
+async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { outcome: 'open' }>, now: Date) {
   const input = inputOf(o.stored.checkIn)
   const today = o.today
-  const { catalogue, full, history, ctx, local, offers } = await context(store, o.memberId, input, o.today)
+  const { catalogue, full, history, ctx, local, offers } = await context(store, o.memberId, input, o.today, now)
   const byId = new Map(full.map((i) => [i.id, i]))
   const old = byId.get(o.target.catalogue_item_id)
   const quick = isQuick(catalogue, input)
@@ -1280,7 +1293,7 @@ async function alternatives(store: BestieStore, o: Extract<OpenSuggestion, { out
 export async function swapOptions(store: BestieStore, user: { id: string }, suggestionId: string, now: Date): Promise<SwapOptionsOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, quick, snapOf, charge } = await alternatives(store, o)
+  const { options, input, quick, snapOf, charge } = await alternatives(store, o, now)
   const today = dubaiDate(now)
   return {
     outcome: 'options',
@@ -1301,7 +1314,7 @@ export async function swapOptions(store: BestieStore, user: { id: string }, sugg
 export async function swapSuggestion(store: BestieStore, user: { id: string }, suggestionId: string, catalogueItemId: string, now: Date): Promise<ChangeOutcome> {
   const o = await openSuggestion(store, user, suggestionId, now)
   if (o.outcome !== 'open') return o
-  const { options, input, byId, quick, snapOf } = await alternatives(store, o)
+  const { options, input, byId, quick, snapOf } = await alternatives(store, o, now)
   const pick = options.find((i) => i.id === catalogueItemId)
   if (!pick) return { outcome: 'notOffered' }
   const today = dubaiDate(now)
@@ -1518,10 +1531,8 @@ export async function profile(store: BestieStore, photos: PhotoStore, user: { id
   }
 }
 
-const LINE_MEMORY_DAYS = 14
-
 /**
- * The morning card: a line in Ren's voice picked for her (only with her personalisation Consent;
+ * The morning card: a line from Bestie picked for her (only with her personalisation Consent;
  * otherwise the day's general line, and nothing recorded), the sunset and heat, this week's Meet up,
  * and her Streak. A failing Meet up source never fails the card.
  */
@@ -1533,7 +1544,7 @@ export async function morning(store: BestieStore, meetUps: MeetUpSource, user: {
   const streak = streakOf(days, today)
   let line: DailyLine | null
   if (signals.personal) {
-    const [recent, inputs] = await Promise.all([store.recentLines(member.id, addDays(today, -LINE_MEMORY_DAYS)), store.progressInputs(member.id, null)])
+    const [recent, inputs] = await Promise.all([store.recentLines(member.id, addDays(today, -LINE_FRESH_DAYS)), store.progressInputs(member.id, null)])
     const already = recent.find((r) => r.shownOn === today)
     const lastHereOn = days.filter((d) => d < today).sort().at(-1) ?? null
     const weakest = [...PILLAR_ORDER].sort((a, b) => (inputs.sums[a] ?? 0) - (inputs.sums[b] ?? 0))[0]
@@ -1555,7 +1566,7 @@ export async function morning(store: BestieStore, meetUps: MeetUpSource, user: {
   }
   return {
     outcome: 'morning',
-    card: { line: line ? { text: line.body, by: line.author } : null, sky: skyHint(today), meetUp, streak, day: Math.max(1, dayNumber(today) - dayNumber(signals.joinedOn) + 1) },
+    card: { line: line ? { text: line.body, by: 'bestie' } : null, sky: skyHint(today), meetUp, streak, day: Math.max(1, dayNumber(today) - dayNumber(signals.joinedOn) + 1) },
   }
 }
 

@@ -139,7 +139,7 @@ curl -sS -X POST "$SWEEP_BASE/intake/<intakeId>/drop" -H "Content-Type: applicat
 
 1. `GET $SWEEP_BASE/due?limit=50` (1 to 100; default 100). The answer is `{ "places": [ { "placeId": "<uuid>", "name": "...", "website": "https://..." | null, "activities": [ { "itemId": "<uuid>", "slug": "yoga", "priceSource": "https://..." | null } ] } ] }`: approved places not read for 7 days, oldest first.
 2. For each place with a `website`, open its own site (the `priceSource` page for each activity is the best place to look; plain fetch first, Firecrawl within the budget). Take the current price and duration for each of its `activities` slugs, and its opening hours if the site lists them. Skip a slug whose price you can't read now. A place with no `website`: never search for one; post it with no prices.
-   **A free public park** is the one exception (every activity it has is `parkwalk`, `parkfriend` or `outdoorgym`, and it has no `website`): open each `priceSource` page, which is a public article or the community's own page. If it still says the park is free to enter, post those slugs with `priceMinAed` 0 and `priceMaxAed` 0. If the page is gone, no longer says so, or says the park is closed or charges, post it with no prices and name the park in your last line. Bestie stops showing a park whose price was last confirmed more than 60 days ago.
+   **A free public place** (a park, a waterfront or a gallery district) is the one exception (every activity it has is `parkwalk`, `parkfriend`, `outdoorgym`, `waterstroll`, `sunsetfriend` or `galleryfriend`, and it has no `website`): open each `priceSource` page, which is a public article, an official guide or the place's own page. If it still says the place is free to enter, post those slugs with `priceMinAed` 0 and `priceMaxAed` 0. If the page is gone, no longer says so, or says the place is closed or charges, post it with no prices and name the place in your last line. Bestie stops showing a free place whose price was last confirmed more than 60 days ago.
 3. `POST $SWEEP_BASE/refresh`:
 
 ```
@@ -263,7 +263,7 @@ Tag each find with the slug of an **existing** activity. These 15 are the ones a
 - `bowl`, `brunch`, `lunch` and `juice` are meals: they need `mealCheapestFitAed` (300 or less).
 - One venue can carry several activities (a studio with `yoga` and `reformer`). Each slug at most once.
 - Price is per person for the activity as the venue sells it. For a class, a single drop-in price (not a package). Use the venue's own price page as `priceSource`.
-- `parkwalk`, `parkfriend` and `outdoorgym` also need a place, but they are for free public parks that Khairul adds. Never put them on a find.
+- `parkwalk`, `parkfriend`, `outdoorgym`, `waterstroll`, `sunsetfriend` and `galleryfriend` also need a place, but they are for free public places that Khairul adds. Never put them on a find.
 - `colleaguelunch` is a meal too: it needs `mealCheapestFitAed`. `coffeefriend` alone does not.
 - If a venue fits none of the 15, drop the row with `no fitting activity`.
 

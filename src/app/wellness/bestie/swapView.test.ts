@@ -19,4 +19,5 @@ describe('itemMeta', () => {
 
 it('a row of the Swap panel gives its reason, and never a price', () => {
   expect(choiceOfSwap(base)).toEqual({ id: 'c1', title: 'Yoga', meta: '1 hr', why: 'Fits your budget.' })
+  expect(choiceOfSwap({ ...base, why: 'Fits the time you have.' }).why).toBe('')
 })

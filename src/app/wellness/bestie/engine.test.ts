@@ -304,6 +304,13 @@ describe('presentOption', () => {
   })
 })
 
+it('the mall walk links to a map search near her', () => {
+  const p = presentOption('mallwalk', 'JLT')!
+  expect(p.venue).toBe('Any mall near you')
+  expect(p.links.map((l) => l.label)).toEqual(['Find one nearby'])
+  expect(decodeURIComponent(p.links[0].url).replace(/\+/g, ' ')).toMatch(/shopping mall.*JLT/)
+})
+
 /** Every distinct name the retired hard-coded venues.ts list carried (53 entries, 38 distinct). */
 const RETIRED_VENUE_NAMES = ['Amara Spa', 'Baker & Spice', 'Bodytree Studio', 'Book Munch Café', 'Bounty Beets', 'Brunch & Cake', 'Comptoir 102', 'DRVN', 'DRYP', 'Dubai Ladies Club', 'Dubai Marina Walk', 'Dubai Water Canal walk', 'Exhale', 'F45 Training', 'Hamdan Sports Complex', 'Jones the Grocer', 'Kcal', 'Kinokuniya', 'Kite Beach', 'Magrudy’s', 'Mushrif Park', 'N.Bar', 'Palm West Beach boardwalk', 'Paus', 'Real Pilates', 'Safa Park', 'Samadhi Wellness', 'Saray Spa', 'SensAsia Urban Spa', 'Seva Experience', 'Seva Table', 'Talise Spa', 'Tips & Toes', 'Tom & Serg', 'Vybe', 'Wild & The Moon', 'Zabeel Park', 'Zen Yoga']
 

@@ -2,8 +2,8 @@
  * The morning nudge (DEC-038), run at 07:30 Dubai.
  * - Who: Members whose latest `push` Consent is a yes, with at least one browser saved, who haven't checked in
  *   today and weren't sent anything today (NUDGE_CANDIDATES_SQL decides those; see nudgeQuery.ts).
- * - What: 1 to 6 days since her last Check-in gets the day's general Ren line ("Your day is ready"). Day 7 gets
- *   one "Ren misses you". After that, nothing until she checks in again.
+ * - What: 1 to 6 days since her last Check-in gets the day's general line ("Your day is ready"). Day 7 gets
+ *   one "Bestie misses you". After that, nothing until she checks in again.
  * - Each Member is claimed once per Dubai day before anything is sent, so a second run that day sends nothing.
  * - A browser the push service calls gone (404/410) is removed; another failure is counted on it.
  * Pure, so vitest drives it; index.tsx wires Postgres and web-push.
@@ -55,7 +55,7 @@ export function dueKind(lastCheckInDay: string | null, today: string): NudgeKind
 }
 
 export function messageFor(kind: NudgeKind, line: string | null): Message {
-  if (kind === 'miss_you') return { title: 'Ren misses you', body: 'Check in when you are ready. Your day is waiting.', url: '/plan' }
+  if (kind === 'miss_you') return { title: 'Bestie misses you', body: 'Check in when you are ready. Your day is waiting.', url: '/plan' }
   return { title: 'Your day is ready', body: line ?? 'Check in and Bestie will plan your day.', url: '/plan' }
 }
 

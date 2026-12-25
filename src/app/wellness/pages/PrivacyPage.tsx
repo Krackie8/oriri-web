@@ -60,7 +60,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           with who sent it. If you suggest a place, we use it only to add places to Oriri.
         </p>
         <p>
-          <strong className="font-medium text-wb-ink">If you have not joined</strong>, your checklist progress is saved only in your own browser. When you
+          <strong className="font-medium text-wb-ink">If you have not joined</strong>, your checklist is saved on your own phone or computer, not with us. Once you
           join, we keep what you tick, how it felt, and any thoughts and photos you add.
         </p>
         <p>

@@ -1,4 +1,5 @@
 import { describeTime } from './engine';
+import { reasonShown } from './focus';
 import type { SwapOption } from '../functionClient';
 
 /** The small line under a swap choice's title: time, and "light" when it is a light version. Never a price (DEC-026). */
@@ -12,4 +13,4 @@ export interface Choice {
   why: string;
 }
 
-export const choiceOfSwap = (o: SwapOption): Choice => ({ id: o.catalogueItemId, title: o.title, meta: itemMeta(o), why: o.why });
+export const choiceOfSwap = (o: SwapOption): Choice => ({ id: o.catalogueItemId, title: o.title, meta: itemMeta(o), why: reasonShown(o.why) });

@@ -46,7 +46,7 @@ insert into bestie.completions (id, member_id, suggestion_id, proof_kind, comple
 
 -- 1. The line checks accept a full row, then refuse what breaks them. The seed is in, signed Ren (2026-11-22).
 set role service_role;
-select pg_temp.check((select count(*) >= 60 and bool_and(author = 'ren') from bestie.daily_lines), 'the seed bank is in: 60 or more lines, all approved by Ren');
+select pg_temp.check((select count(*) filter (where author = 'ren') = 64 and count(*) filter (where author = 'bestie') = 6 from bestie.daily_lines), 'the bank is in: 64 lines Ren approved, and the 6 new Meet lines by Bestie');
 insert into bestie.daily_lines (id, body, author, goal, pillar, energy, moment, show_on) values
   ('00000000-0000-0000-0000-000000000801', 'Small and steady still counts.', 'bestie', null, null, null, 'any', null),
   ('00000000-0000-0000-0000-000000000802', 'Three days in a row. Look at you.', 'ren', 'glow', 'move', 'high', 'streak', null),
@@ -150,5 +150,5 @@ select pg_temp.check(exists (select 1 from bestie.member_lines where member_id =
 
 -- 9. Ren's approval (2026-11-22): the 64 seeded lines are hers; the fixtures above stay as written.
 select pg_temp.check((select count(*) from bestie.daily_lines where author = 'ren' and id::text not like '00000000-%') = 64, 'the 64 approved lines are signed Ren');
-select pg_temp.check(not exists (select 1 from bestie.daily_lines where author = 'bestie' and id::text not like '00000000-%'), 'no seeded line is left unsigned');
+select pg_temp.check((select count(*) = 6 and bool_and(pillar = 'meet_up') from bestie.daily_lines where author = 'bestie' and id::text not like '00000000-%'), 'only the 6 new Meet lines are by Bestie');
 \echo MORNING LINES TESTS PASSED

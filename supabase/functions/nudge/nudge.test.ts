@@ -29,7 +29,7 @@ describe('messageFor', () => {
     expect(messageFor('daily', null).body).toBe('Check in and Bestie will plan your day.')
   })
   it('miss_you', () => {
-    expect(messageFor('miss_you', 'ignored')).toEqual({ title: 'Ren misses you', body: 'Check in when you are ready. Your day is waiting.', url: '/plan' })
+    expect(messageFor('miss_you', 'ignored')).toEqual({ title: 'Bestie misses you', body: 'Check in when you are ready. Your day is waiting.', url: '/plan' })
   })
   it('stays short enough for a lock screen', () => {
     for (const k of ['daily', 'miss_you'] as const) expect(messageFor(k, null).body.length).toBeLessThanOrEqual(90)
@@ -87,11 +87,11 @@ describe('runNudge', () => {
     expect(f.sent[0]).toMatchObject({ title: 'Your day is ready', body: 'Slow mornings count too.' })
     expect(r).toEqual({ day: '2026-12-10', members: 1, sent: 2, gone: 0, failed: 0 })
   })
-  it('sends "Ren misses you" on the 7th quiet day, and nothing after', async () => {
+  it('sends "Bestie misses you" on the 7th quiet day, and nothing after', async () => {
     const f = fakeDeps([cand('m7', 's7', '2026-12-03'), cand('m8', 's8', '2026-12-02')])
     await runNudge(f.deps, NOW)
     expect(f.claimed.map((c) => [c.memberId, c.kind])).toEqual([['m7', 'miss_you']])
-    expect(f.sent.map((s) => s.title)).toEqual(['Ren misses you'])
+    expect(f.sent.map((s) => s.title)).toEqual(['Bestie misses you'])
   })
   it('skips a Member who checked in today, or was already sent today', async () => {
     const f = fakeDeps([cand('m0', 's0', '2026-12-10'), cand('m2', 's2', '2026-12-09')], {}, ['m2'])

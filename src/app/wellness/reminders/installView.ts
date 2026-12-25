@@ -28,7 +28,7 @@ export const installMode = (e: InstallEnv): InstallMode => {
 
 export const INSTALL_CARD = {
   title: 'Get Oriri on your phone',
-  line: 'Your 7:30 am nudge from Ren comes to Oriri on your Home Screen.',
+  line: 'Your 7:30 am nudge from Bestie comes to Oriri on your Home Screen.',
   button: 'Add to Home Screen',
   showMe: 'Show me how',
   androidManual: 'In your browser menu, tap Install app or Add to Home screen.',

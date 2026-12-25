@@ -72,7 +72,7 @@ insert into bestie.catalogue_items (title, pillars, kind, status) values ('Pendi
 insert into bestie.catalogue_items (title, pillars, kind, ends_on) values ('Ended yesterday', '{mindset}', 'class', (now() at time zone 'Asia/Dubai')::date - 1);
 insert into bestie.catalogue_items (title, pillars, kind, ends_on) values ('Ends today', '{mindset}', 'class', (now() at time zone 'Asia/Dubai')::date);
 select pg_temp.check((select count(*) from bestie.catalogue_items where slug is not null and city = 'dubai' and retired_at is null and status = 'approved'
-  and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date)) = 58, 'the store read returns the 58 live seed rows (29 first, 6 quick, 16 free, 7 with focus, less the retired Stepsisters meetup, plus the first-breath minute)');
+  and (ends_on is null or ends_on >= (now() at time zone 'Asia/Dubai')::date)) = 72, 'the store read returns the 72 live seed rows (29 first, 6 quick, 16 free, 7 with focus, 14 free Moves and Meets, less the retired Stepsisters meetup, plus the first-breath minute)');
 -- DEC-052: Bestie never suggests Stepsisters.
 select pg_temp.check((select retired_at is not null from bestie.catalogue_items where slug = 'stepsisters'), 'the Stepsisters meetup is retired (DEC-052)');
 select pg_temp.check((select title from bestie.catalogue_items where slug = 'reachout') = $t$Message a friend you haven't seen in a while$t$, 'the reach-out names a friend (DEC-052)');
@@ -112,6 +112,6 @@ delete from bestie.content_items where id = '00000000-0000-0000-0000-0000000009f
 select pg_temp.check((select content_item_id is null from bestie.suggestions where id = '00000000-0000-0000-0000-0000000009a9'), 'deleting a content item clears the Suggestion link only');
 reset role;
 -- Today's catalogue got its activity fields from the shape migration, and five more with focus.
-select pg_temp.check((select count(*) from bestie.catalogue_items where needs_place) = 18, '18 catalogue items need a place');
+select pg_temp.check((select count(*) from bestie.catalogue_items where needs_place) = 21, '21 catalogue items need a place');
 select pg_temp.check((select intensity = 3 from bestie.catalogue_items where slug = 'hotclass'), 'hotclass has intensity 3');
 \echo PLACES TESTS PASSED
