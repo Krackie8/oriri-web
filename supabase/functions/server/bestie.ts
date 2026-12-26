@@ -42,7 +42,7 @@ import { centreOf, distanceKm } from './areas.ts'
 import { FITS_TIME, allowedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
 import { streakOf, type StreakView } from './streak.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
-import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof.ts'
+import { burstFlags, dubaiDayBounds, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof.ts'
 import {
   emptySums, levelsFrom, nextAt, nextTier, pointsFor, progressChanges, statusName, statusOf, PILLAR_ORDER,
   type Levels, type NextTier, type ProgressChanges, type RecordedRow, type Status, type Sums, type Tier,
@@ -121,7 +121,7 @@ export interface SuggestionRow {
   /** Its Catalogue item's slug and Pillars, retired or not. Read with a plan, never written. */
   item_slug?: string | null
   item_pillars?: Pillar[] | null
-  /** When she was shown it (her Check-in, or the swap): the time gate starts here. */
+  /** When she was shown it (her Check-in, or the swap): the quiet flag counts from here. */
   created_at: string
 }
 
@@ -384,7 +384,7 @@ export interface BestieStore {
    * the first-breath item and she has ever had one (on any plan, any day, undone or not): checked under the
    * same lock, so two finishes at once add one.
    */
-  /** `at` stamps created_at (the Proof time gate counts from it); the live store lets the database say now(), the same instant. */
+  /** `at` stamps created_at (the quiet flag counts from it); the live store lets the database say now(), the same instant. */
   appendSuggestion(memberId: string, planId: string, s: NewSuggestion, at?: string): Promise<{ id: string } | null>
 }
 
@@ -418,8 +418,6 @@ export interface SuggestionView {
   newForYou: boolean
   /** How it felt to her, or null. */
   feel: Feel | null
-  /** When the time gate opens: she can complete it from then on. */
-  readyAt: string
   /** Whether her card offers a thought, for her Journal: Me Time at home. Optional, and it earns nothing. */
   needsReflection: boolean
   /** Her live Completion of it, or null. `reflection` is her thought, when she wrote one. */
@@ -518,6 +516,7 @@ export type CompleteOutcome =
   | { outcome: 'planned'; plan: DayPlan; progress: Progress; game: GameProgress }
   | { outcome: 'notJoined' }
   | { outcome: 'notFound' }
+  /** Only her first breath has a timer. */
   | { outcome: 'tooSoon'; readyAt: string }
   | { outcome: 'reflectionNeeded' }
   | { outcome: 'reflectionTooLong' }
@@ -1149,7 +1148,7 @@ function view(stored: StoredPlan, byId: Map<string, CatalogueItem>, ring: RingSt
     return {
       id: s.id, slug: i.slug, title: i.title, pillars: i.pillars, pillar: s.pillar, choiceRank: s.choice_rank ?? null, minutes, costAed: s.cost_aed != null ? Number(s.cost_aed) : i.costAed,
       light: s.is_light, outdoor: i.outdoor, energyFit: i.energyFit, why: s.reason, newForYou: s.is_new_for_you, feel: s.feel ?? null,
-      readyAt: gateOpensAt(s.created_at, minutes).toISOString(), needsReflection: needsReflection(i),
+      needsReflection: needsReflection(i),
       done: doneBy.has(s.id) ? { completionId: doneBy.get(s.id)!.id, at: doneBy.get(s.id)!.completed_at, reflection: doneBy.get(s.id)!.reflection ?? null, went: doneBy.get(s.id)!.went ?? null } : null,
       // With no checked venue near her, or every one shown since closed, the card still has something to tap.
       places, placeScope, travelMin: s.travel_min ?? 0,
@@ -1421,7 +1420,7 @@ const asLive = (c: CompletionRow): LiveCompletion => ({ id: c.id, completedAt: c
 
 /**
  * She marks one of today's Suggestions done: her own, still open, from today's active plan, or any of the recommendations
- * for her one Pillar; only once its duration could have passed since she was shown it. The tick earns the points,
+ * for her one Pillar. There is no wait: she may have done it before she opened Bestie (DEC-073). The tick earns the points,
  * Me Time included; a Meal or reach-out too many is saved without any (`awardFor`). A thought may come with it, or later the
  * same day (`reflect`). A burst she could not have kept up is flagged quietly: it changes nothing she sees.
  *
@@ -1438,10 +1437,8 @@ export async function complete(
   const item = (await store.catalogue('dubai')).find((i) => i.id === target.suggestion.catalogue_item_id)
   if (!item) return { outcome: 'notFound' }
 
-  // The activity's own minutes (its anchor venue's, when it has one), never travel.
+  // The activity's own minutes (its anchor venue's, when it has one), never travel: the quiet flag counts them.
   const minutes = target.suggestion.activity_min ?? item.durationMin
-  const readyAt = gateOpensAt(target.suggestion.created_at, minutes)
-  if (now < readyAt) return { outcome: 'tooSoon', readyAt: readyAt.toISOString() }
 
   let reflection: string | null = null
   if (takesThought(item)) {

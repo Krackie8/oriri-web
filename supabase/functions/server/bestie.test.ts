@@ -400,13 +400,10 @@ describe('bestie-10: places near her', () => {
     expect(reformerOf(await plan(stale.store, GLOW))?.placeScope).toBe('none')
   })
 
-  it('the time gate uses activity minutes, not travel', async () => {
+  it('a place Suggestion can be ticked straight away too', async () => {
     const { store } = placesStore(REFORMER)
     const s = reformerOf(await plan(store, GLOW))!
-    expect(s.readyAt).toBe(new Date(NOV.getTime() + 45 * 60_000).toISOString())
-    const early = await complete(store, MEMBER, s.id, {}, new Date(NOV.getTime() + 44 * 60_000))
-    expect(early).toEqual({ outcome: 'tooSoon', readyAt: s.readyAt })
-    expect((await complete(store, MEMBER, s.id, {}, new Date(NOV.getTime() + 45 * 60_000), () => 0.99)).outcome).toBe('planned')
+    expect((await complete(store, MEMBER, s.id, {}, NOV, () => 0.99)).outcome).toBe('planned')
   })
 
   it('a completed place Suggestion adds its activity minutes to the ring, never the catalogue minutes or travel', async () => {
@@ -463,7 +460,6 @@ describe('bestie-10: places near her', () => {
     })
     const s = (await todayPlan(store, MEMBER, NOV))!.suggestions[0]
     expect([s.minutes, s.costAed, s.places, s.placeScope, s.travelMin, s.searchUrl]).toEqual([50, 200, [], null, 0, null])
-    expect(s.readyAt).toBe(new Date(NOV.getTime() + 50 * 60_000).toISOString())
   })
 
   it('swap picks carry their own shortlist', async () => {

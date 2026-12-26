@@ -202,7 +202,7 @@ describe('appendSuggestion', () => {
     expect(stored!.suggestions.find((x) => x.id === r!.id)!.outcome).toBe('shown')
   })
 
-  it('stamps created_at from the caller\'s clock, not the real one (the Proof time gate counts from it)', async () => {
+  it('stamps created_at from the caller\'s clock, not the real one (the quiet flag counts from it)', async () => {
     const s = setup()
     const { plan } = await planWith(s, ['walk'])
     const at = '2026-12-20T05:00:00.000Z'

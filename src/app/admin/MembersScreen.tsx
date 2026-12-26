@@ -86,7 +86,7 @@ function Detail({ d }: { d: MemberDetail }) {
             {b.lastCheckIn ? `Last check-in ${dayWord(b.lastCheckIn)}` : 'No check-ins yet'} · {countWord(b.checkIns, 'check-in', 'check-ins')} · {b.done} done
           </p>
           <p>
-            Streak {countWord(b.streak, 'day', 'days')} · Status {b.status} · {b.photosReported} {b.photosReported === 1 ? 'photo' : 'photos'} reported
+            Streak {countWord(b.streak, 'day', 'days')} · Status {b.status} · {countWord(b.photosReported, 'fast tick', 'fast ticks')}
           </p>
         </Section>
         <Section label="Membership">

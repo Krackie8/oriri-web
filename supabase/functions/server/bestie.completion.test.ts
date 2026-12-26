@@ -68,22 +68,20 @@ describe('only her own Suggestions from today can be completed', () => {
   })
 })
 
-describe('the time gate', () => {
-  it('opens once the item could have been done since the Check-in, and says when', async () => {
+describe('no wait before a tick (DEC-073)', () => {
+  it('she can tick a Suggestion the moment she is shown it', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const p = await plan(store, GOOD, t)
     const move = of(p, 'move')
-    expect(move.readyAt).toBe(plus(t, move.minutes).toISOString())
-    const early = await complete(store, MEMBER, move.id, {}, plus(t, move.minutes - 1))
-    expect(early).toEqual({ outcome: 'tooSoon', readyAt: plus(t, move.minutes).toISOString() })
-    expect(store.completions).toHaveLength(0)
-    const p2 = await done(store, move.id, plus(t, move.minutes))
-    expect(p2.suggestions.find((s) => s.id === move.id)!.done).toMatchObject({ at: plus(t, move.minutes).toISOString() })
+    expect(move.minutes).toBeGreaterThan(0)
+    expect(move).not.toHaveProperty('readyAt')
+    const p2 = await done(store, move.id, t)
+    expect(p2.suggestions.find((s) => s.id === move.id)!.done).toMatchObject({ at: t.toISOString() })
     expect(store.suggestions.find((s) => s.id === move.id)!.outcome).toBe('completed')
   })
 
-  it('starts a swapped-in pick at the swap', async () => {
+  it('and a swapped-in pick the moment she swaps to it', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const p = await plan(store, GOOD, t)
@@ -95,8 +93,8 @@ describe('the time gate', () => {
     const s = await swapSuggestion(store, MEMBER, move.id, pick.catalogueItemId, swapAt)
     if (s.outcome !== 'planned') throw new Error(s.outcome)
     const fresh = s.plan.suggestions.find((x) => x.slug === pick.slug)!
-    expect((await complete(store, MEMBER, fresh.id, {}, plus(swapAt, pick.minutes - 1))).outcome).toBe('tooSoon')
-    await done(store, fresh.id, plus(swapAt, pick.minutes))
+    await done(store, fresh.id, swapAt)
+    expect(store.suggestions.find((x) => x.id === fresh.id)!.outcome).toBe('completed')
   })
 })
 
@@ -286,15 +284,13 @@ describe('same-day undo', () => {
 })
 
 describe('the prototype scenario "Trying to game it"', () => {
-  it('blocks the instant tick, quietly flags the burst, and a second reach-out earns nothing', async () => {
+  it('takes instant ticks, quietly flags the burst, and a second reach-out earns nothing', async () => {
     const { store } = setup()
     const t = dubai('09:00')
     const p = await plan(store, LOW60, t)
-    // She checks in and immediately ticks the Move: the time gate blocks it.
-    expect((await complete(store, MEMBER, of(p, 'move').id, {}, t)).outcome).toBe('tooSoon')
-    // She waits 30 minutes and ticks them all within a minute or two.
+    // She checks in and ticks them all within a minute or two.
     let last: DayPlan | undefined
-    for (const [k, s] of p.suggestions.entries()) last = await done(store, s.id, plus(t, 30 + k * 0.5), 'ok')
+    for (const [k, s] of p.suggestions.entries()) last = await done(store, s.id, plus(t, k * 0.5), 'ok')
     expect(store.completions).toHaveLength(p.suggestions.length)
     expect(store.completions.every((c) => c.flagged && c.flag_reason === 'too_fast')).toBe(true)
     // She is never told: what she sees carries no flag.

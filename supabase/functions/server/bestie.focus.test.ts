@@ -579,11 +579,9 @@ describe('she may do any or all of them', () => {
     expect(await reload(store)).toEqual(p)
   })
 
-  it('each waits for its own minutes since the Check-in, and a retired one cannot be ticked', async () => {
+  it('any of them can be ticked straight away, and a retired one cannot be ticked', async () => {
     const { store, b, c } = await three()
-    expect(c.readyAt).toBe(day(0, 50).toISOString())
-    expect(await complete(store, MEMBER, c.id, {}, day(0, 49))).toEqual({ outcome: 'tooSoon', readyAt: c.readyAt })
-    await tick(store, c.id, day(0, 50))
+    await tick(store, c.id, day(0, 0))
     retire(store, 'b')
     expect((await complete(store, MEMBER, b.id, {}, day(0, 90))).outcome).toBe('notFound')
   })

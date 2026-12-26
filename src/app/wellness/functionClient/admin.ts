@@ -48,6 +48,7 @@ export interface MemberDetail {
   account: { joined: string; emailConfirmed: boolean; lastSignIn: string | null; signsInWith: string[]; blocked: boolean }
   profile: { area: string | null; instagram: string | null; adultConfirmed: boolean }
   consents: Record<(typeof CONSENT_PURPOSES)[number], boolean | null>
+  /** `photosReported` is really her quietly flagged Completions: 3 or more ticked too fast to have done them all. */
   bestie: { checkIns: number; lastCheckIn: string | null; done: number; streak: number; status: string; photosReported: number }
   membership: string
 }

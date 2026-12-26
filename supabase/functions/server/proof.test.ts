@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { burstFlags, dubaiDayBounds, gateOpensAt, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof'
+import { burstFlags, dubaiDayBounds, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof'
 
 // Dubai is UTC+4: 11:00 in Dubai is 07:00Z.
 const dubaiAt = (hhmm: string) => new Date(`2026-11-20T${hhmm}:00+04:00`)
@@ -22,13 +22,6 @@ describe('mealtimeOf (Dubai clock time)', () => {
 describe('dubaiDayBounds', () => {
   it('gives the Dubai calendar day as UTC instants', () => {
     expect(dubaiDayBounds(dubaiAt('23:30'))).toEqual({ from: '2026-11-19T20:00:00.000Z', to: '2026-11-20T20:00:00.000Z' })
-  })
-})
-
-describe('gateOpensAt', () => {
-  it('opens once the item could have been done since she was shown it', () => {
-    expect(gateOpensAt('2026-11-20T05:00:00.000Z', 45).toISOString()).toBe('2026-11-20T05:45:00.000Z')
-    expect(gateOpensAt('2026-11-20T05:00:00.000Z', 0).toISOString()).toBe('2026-11-20T05:00:00.000Z')
   })
 })
 

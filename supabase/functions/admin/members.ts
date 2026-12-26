@@ -160,6 +160,7 @@ export function toDetail(row: Row, id: string, adminIds: Set<string>, testEmails
       done: count(row.completions),
       streak: streakOf(days, today).count,
       status,
+      // Misnamed: these are fast ticks, not photos. Kept, so the live Admin page and this function can ship apart.
       photosReported: count(row.flagged),
     },
     membership: membershipStatus ? (MEMBERSHIP_WORDS[membershipStatus] ?? membershipStatus) : 'Free',
