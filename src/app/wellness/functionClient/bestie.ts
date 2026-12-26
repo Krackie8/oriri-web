@@ -56,8 +56,6 @@ export interface Suggestion {
   travelMin?: number
   /** A map search to use when no venue is shown. */
   searchUrl?: string | null
-  /** When she can tick it off: once its duration could have passed since she was shown it (#72). */
-  readyAt?: string
   /** Her card offers an optional thought, for her Journal. Optional, like `pillar`. */
   needsReflection?: boolean
   /** Her Completion of it, or null. */

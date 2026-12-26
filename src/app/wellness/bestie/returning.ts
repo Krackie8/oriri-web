@@ -1,6 +1,6 @@
 /**
  * Who is looking at the planner, and where a returning Member goes (#72 follow-up).
- * Checking in again replaces what she hasn't done yet and restarts each Suggestion's time gate,
+ * Checking in again replaces what she hasn't done yet,
  * so a Member who already has a Day plan today is taken back to it. She checks in again only
  * when she chooses to, from her day ("Check in again").
  */

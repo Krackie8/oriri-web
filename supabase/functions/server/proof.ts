@@ -1,6 +1,6 @@
 /**
- * The Proof rules (DEC-003, #72 grilling 2026-11-20) that need no storage: Dubai mealtimes, the time
- * gate, the quiet flag for a pace she could not have kept, and stripping a photo's metadata.
+ * The Proof rules (DEC-003, #72 grilling 2026-11-20) that need no storage: Dubai mealtimes, the
+ * quiet flag for a pace she could not have kept, and stripping a photo's metadata.
  * Pure functions, so vitest drives them directly.
  */
 
@@ -21,9 +21,6 @@ export function dubaiDayBounds(at: Date): { from: string; to: string } {
   const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - DUBAI_OFFSET_MS
   return { from: new Date(midnight).toISOString(), to: new Date(midnight + 86_400_000).toISOString() }
 }
-
-/** The time gate: a Suggestion can be completed once its duration could have passed since she was shown it. */
-export const gateOpensAt = (shownAt: string, minutes: number) => new Date(Date.parse(shownAt) + minutes * MIN_MS)
 
 /** One of today's live Completions, as the flag rule sees it. */
 export interface LiveCompletion {

@@ -32,7 +32,6 @@ import { PlacesNearYou } from './PlacesNearYou';
 import { nextWent, wentOf, type WentMap } from './wentView';
 import { ELSEWHERE, WENT_QUESTION, travelLine } from './placesCopy';
 import { toCleanJpeg } from './photo';
-import { readyLabel } from './proofView';
 import { MorningCard, WrapUpHeader, useMorning } from './MorningCard';
 import { MarketingAsk } from '../profile/Choices';
 import { ReminderAsk } from '../reminders/Reminders';
@@ -160,7 +159,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
     track('plan_item_skip', { item: id });
   };
   // A Member completes with light Proof (#72): a tick. Me Time takes an optional thought, for her Journal.
-  // Bestie checks the time gate and the caps on the server; refusals come back gentle, and a quiet flag never shows.
+  // Bestie checks each tick on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
   // Moments (#73 and the daily game): the ring closing, a Level, a Status, a badge. Played one at a time, from every server reply.
   const [moments, setMoments] = useState<{ id: number; queue: Moment[] } | null>(null);
@@ -207,10 +206,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       if (d.progress.moment) track('status_moment', { tier: d.progress.moment.tier, shape: d.progress.moment.shape });
       return;
     }
-    if (d.outcome === 'refused') {
-      const ready = d.reason === 'tooSoon' ? readyLabel(d.readyAt, new Date()) : null;
-      return setSwapNote({ id: item.id, text: ready ? `${ready}. Give it the time it takes, then tick it off.` : d.message });
-    }
+    if (d.outcome === 'refused') return setSwapNote({ id: item.id, text: d.message });
     changed(item.id);
   };
   const undoItem = async (item: PlanItem) => {
@@ -429,7 +425,6 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
       item={item}
       done={!!doneMap[item.id]}
       onToggle={() => (isMember ? memberTick(item) : toggle(item.id))}
-      ready={isMember && !item.proof?.done ? readyLabel(item.proof?.readyAt, new Date()) : null}
       proof={
         isMember && item.proof?.done ? (
           <>
@@ -789,13 +784,11 @@ function PlanRow({
   busy,
   choices,
   note,
-  ready,
   proof,
 }: {
   item: PlanItem;
   done: boolean;
   onToggle: () => void;
-  ready?: string | null;
   proof?: React.ReactNode;
   feel?: Feel;
   /** What Bestie says back after a tap on the heart or a face. */
@@ -858,7 +851,6 @@ function PlanRow({
           </p>
           {item.placeScope != null && <PlacesNearYou item={item} onTap={onPlaceTap} />}
           {item.placeScope == null && item.venueNote && <p className="mt-1.5 text-[14px] text-wb-taupe">{item.venueNote}</p>}
-          {ready && <p className="mt-1.5 text-[14px] text-wb-taupe">{ready}</p>}
           {item.timing && (
             <p className="mt-1.5 flex items-start gap-1 text-[14px] text-wb-soft">
               <Sun className="mt-[3px] h-3.5 w-3.5 shrink-0 text-wb-plum" strokeWidth={1.6} />

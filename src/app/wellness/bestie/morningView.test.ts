@@ -22,9 +22,9 @@ describe('isWrapUpTime: from 18:00 to midnight, Dubai time', () => {
   })
 })
 
-const s = (id: string, done: boolean, readyAt = '2026-11-24T05:00:00.000Z'): Suggestion => ({
+const s = (id: string, done: boolean): Suggestion => ({
   id, slug: id, title: id, pillars: ['move'], minutes: 30, costAed: 0, light: false, outdoor: false, energyFit: ['low'],
-  why: '', newForYou: false, readyAt, done: done ? { completionId: `c-${id}`, at: '2026-11-24T10:00:00Z' } : null,
+  why: '', newForYou: false, done: done ? { completionId: `c-${id}`, at: '2026-11-24T10:00:00Z' } : null,
 })
 const plan = (suggestions: Suggestion[]): DayPlan => ({
   id: 'p', date: '2026-11-24', engineVersion: 'bestie-3', checkIn: { energy: 'low', minutes: 120, budgetAed: 0, goal: null, area: 'Deira' }, suggestions,

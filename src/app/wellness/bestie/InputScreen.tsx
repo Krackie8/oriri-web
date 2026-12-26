@@ -55,7 +55,7 @@ const STEPS: CheckinStep[] = [0, 1, 2, 3];
 export default function InputScreen({ withTabs = false }: { withTabs?: boolean }) {
   const navigate = useNavigate();
   // A Member who already has a plan today goes back to it: checking in again would replace what she
-  // hasn't done yet and restart its timers. She checks in again only from her day ("Check in again").
+  // hasn't done yet. She checks in again only from her day ("Check in again").
   const again = wantsAgain(useLocation().search);
   const gate = checkInGate(seen(useViewer(again)), again);
   const morningCard = useMorning('session'); // #74: Members only; a visitor never calls

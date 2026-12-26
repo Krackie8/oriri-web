@@ -58,7 +58,7 @@ export function fromServerPlan(p: ServerDayPlan): Plan {
       ...(s.done ? { completionId: s.done.completionId } : {}),
       steps: shown?.steps,
       feel: s.feel ?? null,
-      proof: { readyAt: s.readyAt, needsReflection: s.needsReflection ?? (s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID), done: s.done ?? null },
+      proof: { needsReflection: s.needsReflection ?? (s.pillars.includes('mindset') && s.slug !== FIRST_BREATH_ID), done: s.done ?? null },
     };
   };
   const own = p.suggestions.map(toItem);
