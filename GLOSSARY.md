@@ -48,13 +48,16 @@ _Avoid_: "Mindset" and "Meet up" as Pillar names. An event people attend is stil
 
 **Suggestion**: one thing Bestie offers for one Pillar after a Check-in. A Member accepts, swaps or skips it.
 
-**Completion**: a Member marking a Suggestion as done, with Proof. Only Completions grow her Profile.
+**Completion**: a Member marking a Suggestion as done, with Proof. Completions and Own activities grow her Profile.
+
+**Own activity**: something a Member did that Bestie did not suggest. She types it and picks one Pillar. It goes in her Journal and counts towards her Profile and Status, usually half as much as a Completion. It never touches her Day plan, its ring, her badges or her Streak. Bestie takes only the activity and area from her words; nobody reads them.
+_Avoid_: calling it a Completion, which always answers a Suggestion.
 
 **Proof**: what backs up a Completion. How strict it must be depends on what the Completion unlocks: a light check (tick, optional photo, sanity limits) for Levels; strong evidence (venue location, QR code at a meet-up, health data) where a real reward is at stake.
 
 **Reflection**: the one line a Member may write on a Me Time Suggestion done on her own, such as a podcast, a book or a journal. It is optional and for her Journal. The tick marks it done and earns the points, as for any Me Time.
 
-**Journal**: a Member's private record of her Completions, photos and Reflections.
+**Journal**: a Member's private record of her Completions, Own activities, photos and Reflections.
 
 **Met at Oriri**: the badge a Member earns by scanning the QR code at an Oriri or partner meet-up. It is the only trust mark other Members see by default.
 
@@ -66,7 +69,7 @@ _Avoid_: "Mindset" and "Meet up" as Pillar names. An event people attend is stil
 
 **Profile**: a Member's growth across the four Pillars, shown as a spider chart.
 
-**Level**: a Member's standing in one Pillar (1–10), earned through Completions. Levels never go down.
+**Level**: a Member's standing in one Pillar (1–10), earned through Completions and Own activities. Levels never go down.
 
 **Status**: the title a Member's Levels give her, made of a Shape and a Tier (e.g. "Radiant Social Mover"). Names to be decided.
 

@@ -84,7 +84,7 @@ describe('what she may pick', () => {
 
 describe('without focus, nothing changes', () => {
   it('the old label, no choices, no note', async () => {
-    expect([BESTIE_ENGINE_VERSION, LEGACY_ENGINE_VERSION]).toEqual(['bestie-11', 'bestie-10'])
+    expect([BESTIE_ENGINE_VERSION, LEGACY_ENGINE_VERSION]).toEqual(['bestie-12', 'bestie-10'])
     for (const input of [{ goal: 'connect' }, { goal: 'connect', focus: null }]) {
       const store = setup()
       const p = await plan(store, { ...input, minutes: 120 })
@@ -95,7 +95,7 @@ describe('without focus, nothing changes', () => {
   })
 
   it('its swap and its first breath keep the old label too, and a focus plan has the new one', async () => {
-    for (const [focus, label] of [[null, 'bestie-10'], [['move', 'meal'], 'bestie-11']] as const) {
+    for (const [focus, label] of [[null, 'bestie-10'], [['move', 'meal'], 'bestie-12']] as const) {
       const store = setup()
       const p = await plan(store, { focus, minutes: 120 })
       const target = p.suggestions.find((s) => s.pillars.includes('move'))!
@@ -121,7 +121,7 @@ describe('one Pillar: a pick and up to two others', () => {
     expect(p.choices).toHaveLength(2)
     expect([...p.suggestions, ...p.choices].map((s) => [rowOf(store, s).choice_rank, rowOf(store, s).outcome])).toEqual([[1, 'shown'], [2, 'not_picked'], [3, 'not_picked']])
     expect([...new Set(store.suggestions.map((s) => s.created_at))]).toEqual([NOW.toISOString()])
-    expect(p.engineVersion).toBe('bestie-11')
+    expect(p.engineVersion).toBe('bestie-12')
     expect(await reload(store)).toEqual(p)
   })
 
@@ -145,7 +145,7 @@ describe('one Pillar: a pick and up to two others', () => {
     const store = setup()
     const p = await plan(store, { focus: ['meal'] })
     retire(store, p.suggestions[0].slug)
-    expect(await reload(store)).toMatchObject({ suggestions: [], note: null, engineVersion: 'bestie-11' })
+    expect(await reload(store)).toMatchObject({ suggestions: [], note: null, engineVersion: 'bestie-12' })
     expect(slugs((await reload(store)).choices)).toEqual(slugs(p.choices))
     retire(store, p.choices[0].slug)
     expect(slugs((await reload(store)).choices)).toEqual([p.choices[1].slug])
@@ -188,7 +188,7 @@ describe('the note', () => {
     const store = setup()
     const p = await plan(store, { focus: ['move'], minutes: 5 })
     expect(p).toMatchObject({
-      engineVersion: 'bestie-11', suggestions: [], choices: [], ring: { closed: false, grade: null },
+      engineVersion: 'bestie-12', suggestions: [], choices: [], ring: { closed: false, grade: null },
       note: 'Move needs at least 10 minutes. Add a little time, or pick something else.',
     })
     expect(await reload(store)).toEqual(p)

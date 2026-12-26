@@ -51,6 +51,27 @@ describe('two writes of hers cannot cross', () => {
   })
 })
 
+describe('own activities', () => {
+  const body = (name: string) => src.slice(src.indexOf(`  async ${name}(`)).split('\n  },')[0]
+  it('adding decides under her row lock, and undo reverses under it', () => {
+    for (const [name, then] of [['addOwn', 'decide(await ownRows('], ['undoOwn', 'update bestie.own_activities']]) {
+      const lock = body(name).indexOf('from bestie.members where id =')
+      expect(lock, name).toBeGreaterThan(0)
+      expect(body(name).slice(lock)).toMatch(/^.* for update`/)
+      expect(body(name).indexOf(then), name).toBeGreaterThan(lock)
+    }
+  })
+  it('reads its day as text and binds its points as JSON', () => {
+    expect(src).toContain("to_char(o.day, 'YYYY-MM-DD') as day")
+    expect(body('addOwn')).toContain('jsonb_to_recordset(${tx.json(award)}::jsonb)')
+  })
+  it('never logs an error whole: a refused row would carry her words', () => {
+    const routes = src.slice(src.indexOf("app.get('/make-server-a278ea32/bestie/own'"), src.indexOf('// Her thought on a Me Time'))
+    expect(routes.match(/ownFailed\(c, /g)).toHaveLength(5)
+    expect(routes).not.toContain('console.log')
+  })
+})
+
 describe('the morning store reads dates as text (#74)', () => {
   // postgres.js turns a date column into a JS Date; the module compares YYYY-MM-DD strings.
   it('every date it reads comes through to_char', () => {

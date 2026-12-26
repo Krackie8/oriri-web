@@ -16,6 +16,7 @@ import {
   checkIn as bestieCheckIn, todayPlan, swapOptions, swapSuggestion, skipSuggestion, feelSuggestion, tapPlace, wentTo, complete as bestieComplete, firstBreathStart, firstBreathDone, reflect as bestieReflect, undoCompletion, attachPhoto, setProfilePhoto, deleteProfilePhoto, profilePhotoUrl, setFirstName,
   deletePhoto, journal as bestieJournal, profile as bestieProfile, morning as bestieMorning, MAX_PHOTO_BYTES, FLAG_REASON, type BestieStore, type DayBounds, type PlaceCard, type MeetUpSource, type PhotoStore, type StoredPlan, type ChangeOutcome, type CompleteOutcome,
 } from './bestie.ts'
+import { addOwn as bestieAddOwn, addOwnPhoto, deleteOwnPhoto, ownToday, undoOwn as bestieUndoOwn } from './ownActivities.ts';
 
 const app = new Hono()
 
@@ -8249,6 +8250,15 @@ const completionRows = (tx: any, where: any) => tx`
 const dayCompletions = (tx: any, memberId: string, day: DayBounds, at: string) => completionRows(tx, tx`
   c.member_id = ${memberId} and c.completed_at >= ${day.from} and c.completed_at < ${day.to} and (c.undone_at is null or c.undone_at > ${at})`);
 
+/** Own activities as the rules read them (replayed in own_activities.test.sql). The day is text, never a postgres.js Date. */
+const ownRows = (tx: any, where: any) => tx`
+  select o.id, o.member_id, to_char(o.day, 'YYYY-MM-DD') as day, o.body, o.pillar::text as pillar, o.activity, o.area, o.with_someone, o.photo_path,
+         to_json(o.created_at) #>> '{}' as created_at, to_json(o.undone_at) #>> '{}' as undone_at,
+         exists (select 1 from bestie.points p where p.own_activity_id = o.id and p.reason = 'completion') as earned
+  from bestie.own_activities o
+  where ${where}
+  order by o.created_at desc`;
+
 /** Her per-Pillar ledger sums and member_levels rows before `before` (all when null); replayed in points_levels.test.sql. */
 const progressRows = async (tx: any, memberId: string, before: string | null) => {
   const sums = await tx`
@@ -8584,6 +8594,70 @@ const postgresBestieStore: BestieStore = {
       return tx`
         update bestie.completions set photo_path = ${path}
         where id = ${completionId} and member_id = ${memberId} and undone_at is null
+        returning id`;
+    });
+    return rows.length === 1;
+  },
+  async addOwn(o, day, decide) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${o.member_id} for update`;
+      const [had] = await ownRows(tx, tx`o.id = ${o.id}`);
+      if (had) return had.member_id === o.member_id && !had.undone_at ? had : 'taken';
+      const award = decide(await ownRows(tx, tx`o.member_id = ${o.member_id} and o.day = ${o.day}::date and o.undone_at is null`),
+        await dayCompletions(tx, o.member_id, day, o.created_at));
+      if (!award) return 'tooMany';
+      // Two Members can never race for one id: the primary key refuses the second, and she tries again.
+      await tx`
+        insert into bestie.own_activities (id, member_id, day, body, pillar, activity, area, with_someone, created_at)
+        values (${o.id}, ${o.member_id}, ${o.day}::date, ${o.body}, ${o.pillar}::bestie.pillar, ${o.activity}, ${o.area}, ${o.with_someone}, ${o.created_at})`;
+      if (award.length) {
+        await tx`
+          insert into bestie.points (member_id, pillar, amount, reason, own_activity_id, created_at)
+          select ${o.member_id}, p.pillar::bestie.pillar, p.amount, 'completion', ${o.id}, ${o.created_at}
+          from jsonb_to_recordset(${tx.json(award)}::jsonb) as p(pillar text, amount int)`;
+      }
+      const [row] = await ownRows(tx, tx`o.id = ${o.id}`);
+      return row;
+    });
+  },
+  async ownActivity(memberId, id) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return ownRows(tx, tx`o.id = ${id} and o.member_id = ${memberId}`);
+    });
+    return (rows[0] as any) ?? null;
+  },
+  async ownActivities(memberId, q) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      const since = q.since ?? null, before = q.before ?? null;
+      return ownRows(tx, tx`o.member_id = ${memberId} and o.undone_at is null and (${since}::date is null or o.day >= ${since}::date)
+        and (${before}::timestamptz is null or o.created_at < ${before}::timestamptz)`);
+    });
+  },
+  async undoOwn(memberId, id, at) {
+    return await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      await tx`select 1 from bestie.members where id = ${memberId} for update`;
+      const [o] = await tx`
+        update bestie.own_activities set undone_at = ${at}
+        where id = ${id} and member_id = ${memberId} and undone_at is null
+        returning id`;
+      if (!o) return false;
+      await tx`
+        insert into bestie.points (member_id, pillar, amount, reason, own_activity_id, created_at)
+        select member_id, pillar, -amount, 'undo', own_activity_id, ${at} from bestie.points
+        where own_activity_id = ${id} and member_id = ${memberId} and reason = 'completion'`;
+      return true;
+    });
+  },
+  async setOwnPhoto(memberId, id, path) {
+    const rows = await bestieDb().begin(async (tx: any) => {
+      await tx`set local role service_role`;
+      return tx`
+        update bestie.own_activities set photo_path = ${path}
+        where id = ${id} and member_id = ${memberId} and undone_at is null
         returning id`;
     });
     return rows.length === 1;
@@ -9009,6 +9083,85 @@ app.post('/make-server-a278ea32/bestie/first-breath/done', async (c) => {
   } catch (e) {
     console.log(`bestie/first-breath/done failed: ${e}`);
     return c.json({ success: false, error: 'Could not save that right now. Please try again.' }, 500);
+  }
+});
+
+// Own activities (spec 2026-12-26): what she did that Bestie did not suggest. A driver error can quote the row it refused,
+// and her words with it, so only the error's code is logged.
+const ownFailed = (c: any, what: string, e: any, error: string) => {
+  console.log(`bestie/own ${what} failed: ${e?.code ?? e?.name ?? 'unknown'}`);
+  return c.json({ success: false, error }, 500);
+};
+const OWN_GONE = { success: false, error: 'That one was not found.' };
+const JOIN_FIRST = { success: false, error: 'Join Oriri to get your Day plan.' };
+
+app.get('/make-server-a278ea32/bestie/own', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    return c.json({ success: true, entries: await ownToday(postgresBestieStore, supabasePhotoStore, { id: user.id }, new Date()) });
+  } catch (e) {
+    return ownFailed(c, 'list', e, 'Could not load that right now.');
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/own', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const r = await bestieAddOwn(postgresBestieStore, { id: user.id }, await c.req.json().catch(() => null), new Date());
+    if (r.outcome === 'saved') return c.json({ success: true, entry: r.entry, progress: r.progress });
+    if (r.outcome === 'notJoined') return c.json(JOIN_FIRST, 409);
+    if (r.outcome === 'noCheckIn') return c.json({ success: false, reason: 'noCheckIn', error: 'It’s a new day. Check in first, then add it.' }, 400);
+    if (r.outcome === 'tooMany') return c.json({ success: false, reason: 'tooMany', error: 'That’s ten today. Add more tomorrow.' }, 429);
+    return c.json({ success: false, reason: 'invalid', error: 'Write a few words, then tap a Pillar.' }, 400);
+  } catch (e) {
+    return ownFailed(c, 'add', e, 'Could not save that right now. Please try again.');
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/own/:id/undo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const r = UUID.test(id) ? await bestieUndoOwn(postgresBestieStore, supabasePhotoStore, { id: user.id }, id, new Date()) : { outcome: 'notFound' as const };
+    if (r.outcome === 'undone') return c.json({ success: true, progress: r.progress });
+    if (r.outcome === 'notJoined') return c.json(JOIN_FIRST, 409);
+    return c.json({ success: false, error: 'That can only be undone on the day you added it.' }, 404);
+  } catch (e) {
+    return ownFailed(c, 'undo', e, 'Could not undo right now. Please try again.');
+  }
+});
+
+app.post('/make-server-a278ea32/bestie/own/:id/photo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    if (!UUID.test(id)) return c.json(OWN_GONE, 404);
+    const tooLarge = { success: false, reason: 'tooLarge', error: 'That photo is too big (5 MB at most).' };
+    if (Number(c.req.header('content-length') || 0) > MAX_PHOTO_BYTES) return c.json(tooLarge, 413);
+    const r = await addOwnPhoto(postgresBestieStore, supabasePhotoStore, { id: user.id }, id, new Uint8Array(await c.req.arrayBuffer()));
+    if (r.outcome === 'saved') return c.json({ success: true });
+    if (r.outcome === 'tooLarge') return c.json(tooLarge, 413);
+    if (r.outcome === 'notJpeg') return c.json({ success: false, reason: 'notJpeg', error: 'Please choose a photo.' }, 415);
+    return r.outcome === 'notJoined' ? c.json(JOIN_FIRST, 409) : c.json(OWN_GONE, 404);
+  } catch (e) {
+    return ownFailed(c, 'photo', e, 'Could not save the photo right now. Please try again.');
+  }
+});
+
+app.delete('/make-server-a278ea32/bestie/own/:id/photo', async (c) => {
+  try {
+    const user = await socialUser(c);
+    if (!user) return c.json({ success: false, error: 'Unauthorized' }, 401);
+    const id = c.req.param('id');
+    const r = UUID.test(id) ? await deleteOwnPhoto(postgresBestieStore, supabasePhotoStore, { id: user.id }, id) : { outcome: 'notFound' as const };
+    if (r.outcome === 'deleted') return c.json({ success: true });
+    return r.outcome === 'notJoined' ? c.json(JOIN_FIRST, 409) : c.json(OWN_GONE, 404);
+  } catch (e) {
+    return ownFailed(c, 'photo delete', e, 'Could not remove the photo right now.');
   }
 });
 

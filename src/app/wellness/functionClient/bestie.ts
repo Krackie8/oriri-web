@@ -189,8 +189,18 @@ export interface JournalEntry {
   completedAt: string
   /** A short-lived private link, or null. */
   photoUrl: string | null
+  /** She added it herself: `completionId` is the own activity's id. Optional: a function from before own activities does not send it. */
+  own?: boolean
 }
 export type JournalOutcome = { outcome: 'entries'; entries: JournalEntry[]; /** There is more before these. */ earlier: boolean } | { outcome: 'signedOut' }
+
+/** What she did that Bestie did not suggest: her words and one Pillar. `id` is made here, so a save sent twice is stored once. */
+export interface OwnInput { id: string; text: string; pillar: Pillar }
+export type AddOwnOutcome =
+  | { outcome: 'saved'; entry: JournalEntry; progress: Progress }
+  | { outcome: 'refused'; message: string }
+  | { outcome: 'signedOut' } | { outcome: 'notJoined' } | { outcome: 'gone' }
+export type UndoOwnOutcome = { outcome: 'undone' } | { outcome: 'signedOut' } | { outcome: 'notJoined' } | { outcome: 'gone' }
 
 export type FeelOutcome = { outcome: 'saved'; learns: boolean } | { outcome: 'gone' } | { outcome: 'notJoined' } | { outcome: 'signedOut' }
 
@@ -334,6 +344,36 @@ export function createBestie(core: Core) {
       const r = await core.request('DELETE', `/bestie/completions/${encodeURIComponent(completionId)}/photo`)
       if (r.ok) return { ok: true, data: { outcome: 'deleted' } }
       return changeError(r)
+    },
+
+    /** What she has added herself today, oldest first. */
+    async own(): Promise<Result<JournalEntry[]>> {
+      const r = await core.request<{ entries: JournalEntry[] }>('GET', '/bestie/own')
+      return r.ok ? { ok: true, data: r.data.entries } : r
+    },
+
+    async addOwn(input: OwnInput): Promise<Result<AddOwnOutcome>> {
+      const r = await core.request<{ entry: JournalEntry; progress?: Progress }>('POST', '/bestie/own', { body: input })
+      if (r.ok) return { ok: true, data: { outcome: 'saved', entry: r.data.entry, progress: r.data.progress ?? NO_PROGRESS } }
+      if (r.error.status === 400 || r.error.status === 429) return { ok: true, data: { outcome: 'refused', message: r.error.message } }
+      return changeError(r)
+    },
+
+    async undoOwn(id: string): Promise<Result<UndoOwnOutcome>> {
+      const r = await core.request('POST', `/bestie/own/${encodeURIComponent(id)}/undo`)
+      return r.ok ? { ok: true, data: { outcome: 'undone' } } : changeError(r)
+    },
+
+    async addOwnPhoto(id: string, jpeg: Blob): Promise<Result<PhotoOutcome>> {
+      const r = await core.request('POST', `/bestie/own/${encodeURIComponent(id)}/photo`, { blob: jpeg })
+      if (r.ok) return { ok: true, data: { outcome: 'saved' } }
+      if (r.error.status === 413 || r.error.status === 415) return { ok: true, data: { outcome: 'refused', message: r.error.message } }
+      return changeError(r)
+    },
+
+    async deleteOwnPhoto(id: string): Promise<Result<PhotoOutcome>> {
+      const r = await core.request('DELETE', `/bestie/own/${encodeURIComponent(id)}/photo`)
+      return r.ok ? { ok: true, data: { outcome: 'deleted' } } : changeError(r)
     },
 
     /** Her profile picture, already redrawn as a JPEG in the browser; the server strips its metadata too. */

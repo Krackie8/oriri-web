@@ -32,6 +32,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>learn from what you accept, skip and complete, to suggest things you’ll love.</li>
+          <li>learn from what you add, without your name, to make Bestie better for everyone.</li>
         </ul>
         <p>You can switch it off any time in your Profile.</p>
         <p>

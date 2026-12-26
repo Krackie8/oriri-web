@@ -25,6 +25,8 @@
  * - Focus (bestie-11): when she picks her Pillars, only those are planned, by focusPlan.ts. One Pillar gives a pick
  *   and up to two others she may do as well, two or more a card each, and the plan may be empty, with a note. A Check-in
  *   without focus (the old app) is planned by the rules above and keeps the bestie-10 label.
+ * - Own activities (bestie-12, focus only): what she did that Bestie did not suggest is not suggested again that day, and
+ *   with her Consent it lifts the same thing from the next day and counts for its Pillar.
  * - Swap: she picks from up to three that still fit with the rest of today's plan. The old one is
  *   recorded swapped; her pick and the ones she passed on point back to it. In a focus plan the new one covers every
  *   Pillar she picked that the old one filled, and none that another card fills.
@@ -41,6 +43,7 @@ import { cheapestFitting, localise, mapsUrl, shortlistFor, venuesNear, type Loca
 import { centreOf, distanceKm } from './areas.ts'
 import { FITS_TIME, allowedFor, filedUnder, focusNote, hardMoveOnEach, keepsPromises, passedOverSince, pickFocus } from './focusPlan.ts'
 import { streakOf, type StreakView } from './streak.ts'
+import { slugsOf } from './activityWords.ts'
 import { badgeViews, ringFrom, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 import { burstFlags, dubaiDayBounds, mealtimeOf, stripJpegMetadata, type LiveCompletion } from './proof.ts'
 import {
@@ -52,7 +55,7 @@ export type { Energy, Goal, Pillar }
 export { ringOf, settleGame, type BadgeView, type GameProgress, type RingState } from './gameSettle.ts'
 
 /** Names the plan-fitting rules. Bump it whenever they change (a fingerprint test enforces this). */
-export const BESTIE_ENGINE_VERSION = 'bestie-11'
+export const BESTIE_ENGINE_VERSION = 'bestie-12'
 /** The rules for a Check-in without focus (the old app). They no longer change. */
 export const LEGACY_ENGINE_VERSION = 'bestie-10'
 const engineFor = (focus: Pillar[] | null) => (focus ? BESTIE_ENGINE_VERSION : LEGACY_ENGINE_VERSION)
@@ -199,6 +202,26 @@ export interface CompletionRow {
   earned: boolean
 }
 
+/** Something she did that Bestie did not suggest (ownActivities.ts). `body` is hers alone: never log it. */
+export interface OwnActivityRow {
+  id: string
+  member_id: string
+  /** The Dubai date she added it. */
+  day: string
+  body: string
+  pillar: Pillar
+  /** What the word list picked out: a key from activityWords.ts and a Home area, or null. */
+  activity: string | null
+  area: string | null
+  with_someone: boolean
+  photo_path: string | null
+  created_at: string
+  undone_at: string | null
+  /** Whether it was ever paid, reversed since or not. */
+  earned: boolean
+}
+export type NewOwnActivity = Omit<OwnActivityRow, 'photo_path' | 'undone_at' | 'earned'>
+
 /** A Suggestion she wants to complete, with its plan. */
 export interface CompletionTarget {
   suggestion: SuggestionRow
@@ -337,6 +360,20 @@ export interface BestieStore {
   settleProgress(memberId: string, at: string, decide: (i: ProgressInputs) => ProgressChanges): Promise<ProgressChanges>
   /** Sets or clears the photo path of her live Completion. */
   setPhoto(memberId: string, completionId: string, path: string | null): Promise<boolean>
+  /**
+   * In one transaction under her member-row lock: store the entry and the ledger rows `decide` returns, from her live own
+   * activities and Completions of that day. An id already stored as hers is returned as it is, unpaid again. 'refused' when
+   * `decide` says null (too many today) or the id is not hers; nothing is written then.
+   */
+  addOwn(o: NewOwnActivity, day: DayBounds, decide: (own: OwnActivityRow[], completions: CompletionRow[]) => Award[] | null): Promise<OwnActivityRow | 'tooMany' | 'taken'>
+  /** Her own activity, live or undone; null when it is not hers. */
+  ownActivity(memberId: string, id: string): Promise<OwnActivityRow | null>
+  /** Her live own activities, newest first: from the Dubai date `since` on, or added before the instant `before`. */
+  ownActivities(memberId: string, q: { since?: string; before?: string }): Promise<OwnActivityRow[]>
+  /** In one transaction under her member-row lock: set undone_at (only if live) and reverse its award. False if it was not live. */
+  undoOwn(memberId: string, id: string, at: string): Promise<boolean>
+  /** Sets or clears the photo path of her live own activity. */
+  setOwnPhoto(memberId: string, id: string, path: string | null): Promise<boolean>
   /** Her live Completions since `since`, newest first. */
   journal(memberId: string, before: string | null): Promise<CompletionRow[]>
   /** The Dubai dates (YYYY-MM-DD) she checked in on: every one that has a Day plan, replaced or not. */
@@ -535,13 +572,15 @@ export interface JournalEntry {
   reflection: string | null
   completedAt: string
   photoUrl: string | null
+  /** Something she added herself: `completionId` is then the own activity's id. */
+  own: boolean
 }
 
 /* ── Dubai time ─────────────────────────────────────────────────────────── */
 const DUBAI_OFFSET_MS = 4 * 3600_000 // UTC+4, no daylight saving
 const DAY_MS = 86_400_000
 const dubai = (now: Date) => new Date(now.getTime() + DUBAI_OFFSET_MS)
-const dubaiDate = (now: Date) => dubai(now).toISOString().slice(0, 10)
+export const dubaiDate = (now: Date) => dubai(now).toISOString().slice(0, 10)
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS)
 const addDays = (date: string, n: number) => new Date((dayNumber(date) + n) * DAY_MS).toISOString().slice(0, 10)
 /**
@@ -717,10 +756,16 @@ const timeOfCharge = (c: Charge) => c.minutes + c.travel
 /** The pick's charge, or for an item never charged (the plan's last-resort light version) its own numbers. */
 const chargeOf = (i: CatalogueItem, ctx: Ctx): Charge => ctx.charged.get(i.id) ?? { cost: i.costAed, minutes: i.durationMin, travel: 0 }
 
+/** An own activity lifts what it equals as a tick does, from the next day, fading over 30 days. */
+const ownWeight = (own: OwnActivityRow[], slug: string, today: string): number => own.reduce((w, o) =>
+  o.day < today && slugsOf(o.activity).includes(slug) ? w + POINTS.completed! * Math.max(0, 1 - (dayNumber(today) - dayNumber(o.day)) / FADE_DAYS) : w, 0)
+
 async function context(store: BestieStore, memberId: string, input: Input, today: string, now: Date) {
-  const [full, history, ever, consent, offers] = await Promise.all([
+  const [full, history, ever, consent, offers, own] = await Promise.all([
     store.catalogue('dubai'), store.history(memberId, addDays(today, -FADE_DAYS)), store.everShown(memberId), store.personalisation(memberId),
     store.placeOffers('dubai'),
+    // The old rules (no focus) never read them.
+    input.focus ? store.ownActivities(memberId, { since: addDays(today, -FADE_DAYS) }) : Promise.resolve([]),
   ])
   // The first breath is never picked or offered as a swap; `full` stays for looking Suggestions up (view()).
   // What is picked from is fitted with real numbers: a place activity costs and lasts what its cheapest venue near her does.
@@ -734,8 +779,12 @@ async function context(store: BestieStore, memberId: string, input: Input, today
   const yesterday = addDays(today, -1)
   // What Bestie may learn from: nothing without her yes, and only from the day she gave it (DEC-019).
   const learnFrom = consent ? history.filter((r) => r.plan_date >= consent.since) : null
-  const weights = new Map(catalogue.map((i) => [i.id, personalWeight(learnFrom ?? [], i.id, today)]))
+  const learnOwn = consent ? own.filter((o) => o.day >= consent.since) : []
+  const weights = new Map(catalogue.map((i) => [i.id, personalWeight(learnFrom ?? [], i.id, today) + ownWeight(learnOwn, i.slug, today)]))
   const doneToday = new Set(history.filter((r) => r.plan_date === today && r.outcome === 'completed').map((r) => r.catalogue_item_id))
+  // What she did on her own today is done too. Like rest, this is not learning.
+  const ownToday = new Set(own.filter((o) => o.day === today).flatMap((o) => slugsOf(o.activity)))
+  for (const i of catalogue) if (ownToday.has(i.slug)) doneToday.add(i.id)
   // One reach-out a day (a second earns nothing), so after one no other is offered.
   if (history.some((r) => r.plan_date === today && r.outcome === 'completed' && r.item_kind === 'reach_out'))
     for (const i of catalogue) if (i.kind === 'reach_out') doneToday.add(i.id)
@@ -760,7 +809,9 @@ async function context(store: BestieStore, memberId: string, input: Input, today
     },
     charged: new Map(),
   }
-  return { catalogue, full, history, learnFrom, ever: new Set(ever), ctx, local, offers }
+  // For her least-used Pillar, an own activity counts as one done in the Pillar she picked.
+  const leanFrom = learnFrom && [...learnFrom, ...learnOwn.map((o): HistoryRow => ({ catalogue_item_id: o.id, pillar: o.pillar, outcome: 'completed', plan_date: o.day, choice_rank: null }))]
+  return { catalogue, full, history, leanFrom, ever: new Set(ever), ctx, local, offers }
 }
 
 /* ── Fitting ────────────────────────────────────────────────────────────── */
@@ -1177,7 +1228,7 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
 
   const today = dubaiDate(now)
   if (sawFirstBreath(raw)) await store.markFirstBreathOffered(member.id, now)
-  const { catalogue, full, history, learnFrom, ever, ctx, local, offers } = await context(store, member.id, input, today, now)
+  const { catalogue, full, history, leanFrom, ever, ctx, local, offers } = await context(store, member.id, input, today, now)
   const { focus } = input
   const quick = isQuick(catalogue, input)
   const focused = focus && fitFocus(catalogue, full, focus, ctx, history, today)
@@ -1185,7 +1236,7 @@ export async function checkIn(store: BestieStore, user: { id: string }, raw: unk
     : quick ? { items: quickFit(catalogue, ctx), shortOnTime: new Set<string>() } : fit(catalogue, ctx)
   const pillarsOf = new Map(full.map((i) => [i.id, i.pillars]))
   const among = focus ? PILLARS.filter((p) => focus.includes(p)) : PILLARS
-  const lean = leaningPillar(learnFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar], among)
+  const lean = leaningPillar(leanFrom, today, (r) => pillarsOf.get(r.catalogue_item_id) ?? [r.pillar], among)
   const { items, fresh } = newForYou(catalogue, fitted.items, ctx, ever, lean, among, focused?.maySwapIn)
   const byId = new Map(full.map((i) => [i.id, i]))
   const cut = (of: CatalogueItem[]) => cutShortlists(of, input, today, local, offers, byId, (i) => chargeOf(i, ctx))
@@ -1479,7 +1530,7 @@ export async function complete(
  * no change instead of an error; the next settle writes whatever is missing, and her Profile reads Levels
  * from the ledger either way.
  */
-async function settle(store: BestieStore, memberId: string, now: Date): Promise<Progress> {
+export async function settle(store: BestieStore, memberId: string, now: Date): Promise<Progress> {
   const dayStart = dubaiDayBounds(now).from
   try {
     const ch = await store.settleProgress(memberId, now.toISOString(), (i) => progressChanges({ ...i, dayStart }))
@@ -1777,20 +1828,30 @@ export async function deleteProfilePhoto(store: BestieStore, photos: PhotoStore,
   return { outcome: 'deleted' }
 }
 
+/** An own activity as her Journal shows it. */
+export const ownEntry = async (o: OwnActivityRow, photos: PhotoStore): Promise<JournalEntry> => ({
+  completionId: o.id, title: o.body, pillars: [o.pillar], reflection: null, completedAt: o.created_at,
+  photoUrl: o.photo_path ? await photos.signedUrl(o.photo_path, PHOTO_URL_SECONDS) : null, own: true,
+})
+
 /**
  * Her Journal, newest first, with short-lived photo links: the last 30 days, or with `before` the next
  * page of what she did before that moment. `earlier` says there is more.
  */
 export async function journal(store: BestieStore, photos: PhotoStore, user: { id: string }, now: Date, before: string | null = null): Promise<{ entries: JournalEntry[]; earlier: boolean }> {
   const since = new Date(now.getTime() - JOURNAL_DAYS * DAY_MS).toISOString()
-  const [all, catalogue] = await Promise.all([store.journal(user.id, before), store.catalogue('dubai')])
-  const rows = before ? all.slice(0, JOURNAL_PAGE) : all.filter((c) => Date.parse(c.completed_at) >= Date.parse(since))
+  const [ticks, own, catalogue] = await Promise.all([store.journal(user.id, before), store.ownActivities(user.id, before ? { before } : {}), store.catalogue('dubai')])
+  // Both kinds in one list before it is cut into pages, so a page never skips or repeats one.
+  const all = [...ticks.map((tick) => ({ at: Date.parse(tick.completed_at), tick, own: null })), ...own.map((o) => ({ at: Date.parse(o.created_at), tick: null, own: o }))]
+    .sort((a, b) => b.at - a.at)
+  const rows = before ? all.slice(0, JOURNAL_PAGE) : all.filter((r) => r.at >= Date.parse(since))
   const byId = new Map(catalogue.map((i) => [i.id, i]))
-  const entries = await Promise.all(rows.map(async (c) => {
-    const i = byId.get(c.catalogue_item_id)
+  const entries = await Promise.all(rows.map(async ({ tick: c, own: o }): Promise<JournalEntry> => {
+    if (o) return ownEntry(o, photos)
+    const i = byId.get(c!.catalogue_item_id)
     return {
-      completionId: c.id, title: i?.title ?? 'Something from Bestie', pillars: i?.pillars ?? [], reflection: c.reflection,
-      completedAt: c.completed_at, photoUrl: c.photo_path ? await photos.signedUrl(c.photo_path, PHOTO_URL_SECONDS) : null,
+      completionId: c!.id, title: i?.title ?? 'Something from Bestie', pillars: i?.pillars ?? [], reflection: c!.reflection,
+      completedAt: c!.completed_at, photoUrl: c!.photo_path ? await photos.signedUrl(c!.photo_path, PHOTO_URL_SECONDS) : null, own: false,
     }
   }))
   return { entries, earlier: rows.length < all.length }
@@ -1828,7 +1889,9 @@ export function createMemoryBestieStore(opts: {
   const plans: (DayPlanRow & { status: 'active' | 'replaced' })[] = []
   const suggestions: (SuggestionRow & { day_plan_id: string; member_id: string })[] = []
   const completions: (Omit<CompletionRow, 'catalogue_item_id' | 'shown_at' | 'item_pillars' | 'item_kind' | 'item_minutes' | 'earned'>)[] = []
-  const points: { id: number; member_id: string; pillar: Pillar; amount: number; reason: 'completion' | 'undo'; completion_id: string | null; created_at: string }[] = []
+  const points: { id: number; member_id: string; pillar: Pillar; amount: number; reason: 'completion' | 'undo'; completion_id: string | null; own_activity_id?: string; created_at: string }[] = []
+  const own: Omit<OwnActivityRow, 'earned'>[] = []
+  const withEarned = (o: (typeof own)[number]): OwnActivityRow => ({ ...o, earned: points.some((x) => x.own_activity_id === o.id && x.reason === 'completion') })
   const levelRows: { id: number; member_id: string; kind: 'level' | 'status'; pillar: Pillar | null; level: number | null; status_shape: string | null; status_tier: string | null; reached_at: string }[] = []
   const closed: { member_id: string; day: string; grade: Grade; closed_at: string }[] = []
   const badgeRows: { member_id: string; badge_key: string; completion_id: string | null; earned_at: string; undone_at: string | null }[] = []
@@ -1888,7 +1951,7 @@ export function createMemoryBestieStore(opts: {
   })
   const store: BestieStore & {
     checkIns: typeof checkIns; plans: typeof plans; suggestions: typeof suggestions; completions: typeof completions
-    points: typeof points; levelRows: typeof levelRows; consents: typeof consents; placeTaps: typeof placeTaps
+    points: typeof points; own: typeof own; levelRows: typeof levelRows; consents: typeof consents; placeTaps: typeof placeTaps
     /** Test helper: ledger points from an earlier Completion, at a time. */
     seedPoints(memberId: string, pillar: Pillar, amount: number, at: string): void
   } = {
@@ -1897,6 +1960,7 @@ export function createMemoryBestieStore(opts: {
     suggestions,
     completions,
     points,
+    own,
     levelRows,
     consents, placeTaps,
     seedPoints(memberId, pillar, amount, at) {
@@ -2045,6 +2109,40 @@ export function createMemoryBestieStore(opts: {
       const c = completions.find((x) => x.id === completionId && x.member_id === memberId && !x.undone_at)
       if (!c) return false
       c.photo_path = path
+      return true
+    },
+    async addOwn(o, day, decide) {
+      const had = own.find((x) => x.id === o.id)
+      if (had) return had.member_id === o.member_id && !had.undone_at ? withEarned(had) : 'taken'
+      const award = decide(own.filter((x) => x.member_id === o.member_id && x.day === o.day && !x.undone_at).map(withEarned),
+        dayCompletions(o.member_id, day, o.created_at))
+      if (!award) return 'tooMany'
+      own.push({ ...o, photo_path: null, undone_at: null })
+      for (const x of award) points.push({ id: ++rowId, member_id: o.member_id, pillar: x.pillar, amount: x.amount, reason: 'completion', completion_id: null, own_activity_id: o.id, created_at: o.created_at })
+      return withEarned(own.at(-1)!)
+    },
+    async ownActivity(memberId, ownId) {
+      const o = own.find((x) => x.id === ownId && x.member_id === memberId)
+      return o ? withEarned(o) : null
+    },
+    async ownActivities(memberId, q) {
+      return own
+        .filter((o) => o.member_id === memberId && !o.undone_at && (!q.since || o.day >= q.since) && (!q.before || o.created_at < q.before))
+        .map(withEarned)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+    },
+    async undoOwn(memberId, ownId, at) {
+      const o = own.find((x) => x.id === ownId && x.member_id === memberId && !x.undone_at)
+      if (!o) return false
+      o.undone_at = at
+      for (const x of points.filter((r) => r.own_activity_id === o.id && r.reason === 'completion'))
+        points.push({ ...x, id: ++rowId, amount: -x.amount, reason: 'undo', created_at: at })
+      return true
+    },
+    async setOwnPhoto(memberId, ownId, path) {
+      const o = own.find((x) => x.id === ownId && x.member_id === memberId && !x.undone_at)
+      if (!o) return false
+      o.photo_path = path
       return true
     },
     async journal(memberId, before) {

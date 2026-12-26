@@ -211,6 +211,7 @@ const FOCUS_FINGERPRINTS: Record<string, string> = {
   // Moved again on 2026-12-25 by the owner's new wording: the why lines and notes are part of the hash. Picks unchanged.
   // And on 2026-12-25 by the fourteen free Moves and Meets: without them the hash is still d11270747d56b4cd.
   'bestie-11': 'ff28c044761734b3',
+  'bestie-12': 'ff28c044761734b3', // own activities: a Member who has added none gets the same plans
 }
 
 /**

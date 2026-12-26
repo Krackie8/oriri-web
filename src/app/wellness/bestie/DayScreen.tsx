@@ -2,7 +2,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, CalendarHeart, Camera, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
+import { ArrowUpRight, CalendarHeart, Check, ChevronDown, Clock, Heart, Lock, MapPin, Shuffle, SkipForward, Sparkles, Sun } from 'lucide-react';
 import { FeelFaces, type Feel } from './FeelFaces';
 import { feelNote } from './feelNote';
 import { dayCopy, learnsIntro, learnsStepOn, learnsSteps } from './dayCopy';
@@ -45,6 +45,8 @@ import { withUtm } from '../analytics/utm';
 import { MEETUPS_PATH } from './meetupLinks';
 import { useAdmin } from '../../hooks/useAdmin';
 import { SuggestSpot } from './SuggestSheet';
+import { PhotoAdd } from './PhotoAdd';
+import { OwnActivities } from './OwnActivities';
 
 export default function DayScreen() {
   const viewer = useViewer();
@@ -161,6 +163,8 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
   // A Member completes with light Proof (#72): a tick. Me Time takes an optional thought, for her Journal.
   // Bestie checks each tick on the server; refusals come back gentle, and a quiet flag never shows.
   const [journalKey, setJournalKey] = useState(0);
+  // Goes up when her Journal removes the photo of something she added herself.
+  const [ownKey, setOwnKey] = useState(0);
   // Moments (#73 and the daily game): the ring closing, a Level, a Status, a badge. Played one at a time, from every server reply.
   const [moments, setMoments] = useState<{ id: number; queue: Moment[] } | null>(null);
   const momentId = useRef(0);
@@ -512,6 +516,18 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
         </>
       )}
 
+      {/* What she did that Bestie did not suggest. It never changes the plan or its ring. */}
+      {isMember && (
+        <OwnActivities
+          reloadKey={ownKey}
+          onSaved={(p) => {
+            showProgress(p, undefined);
+            if (p.moment) track('status_moment', { tier: p.moment.tier, shape: p.moment.shape });
+          }}
+          onChanged={() => setJournalKey((k) => k + 1)}
+        />
+      )}
+
       {/* "Know a good spot?": only for signed-in Members, quiet, under the plan. */}
       {isMember && <SuggestSpot />}
 
@@ -532,7 +548,7 @@ function DayView({ server, photoUrl }: { server?: ServerDayPlan; photoUrl?: stri
         </div>
       )}
 
-      {isMember && <MemberJournal refreshKey={journalKey} />}
+      {isMember && <MemberJournal refreshKey={journalKey} onOwnPhotoGone={() => setOwnKey((k) => k + 1)} />}
 
       {event && <TodayEvent event={event} />}
 
@@ -1003,31 +1019,11 @@ function Thought({ saved, busy, onSave }: { saved: string | null; busy?: boolean
   );
 }
 
-/** An optional photo for something she has done: private, location removed, no points (DEC-003). */
-function PhotoAdd({ busy, onFile }: { busy?: boolean; onFile: (f: File) => void }) {
-  return (
-    <label className={cx('mt-3 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-1 text-[14px] text-wb-plum underline-offset-4 hover:underline', busy && 'pointer-events-none opacity-50')}>
-      <Camera className="h-4 w-4" strokeWidth={1.6} /> Add a photo
-      <span className="text-wb-taupe">(optional · private · location removed)</span>
-      <input
-        type="file"
-        accept="image/*"
-        className="sr-only"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) onFile(f);
-        }}
-      />
-    </label>
-  );
-}
-
 /**
  * Her Journal (#72). Closed, it is a short summary; "View all" opens the last 30 days with her Reflections
  * and photos, and "Show earlier" adds older ones. Only she sees it.
  */
-function MemberJournal({ refreshKey }: { refreshKey: number }) {
+function MemberJournal({ refreshKey, onOwnPhotoGone }: { refreshKey: number; onOwnPhotoGone: () => void }) {
   const [recent, setRecent] = useState<JournalEntry[] | null>(null);
   const [older, setOlder] = useState<JournalEntry[]>([]);
   const [more, setMore] = useState(false);
@@ -1063,14 +1059,15 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
     setOlder((o) => [...o, ...page.entries]);
     setMore(page.earlier);
   };
-  const removePhoto = async (id: string) => {
-    const r = await functionClient.bestie.deletePhoto(id);
+  const removePhoto = async ({ completionId: id, own }: JournalEntry) => {
+    const r = await (own ? functionClient.bestie.deleteOwnPhoto(id) : functionClient.bestie.deletePhoto(id));
     const gone = r.ok && r.data.outcome === 'deleted';
     setNote(gone ? 'Photo removed.' : 'Bestie could not remove that photo right now.');
     if (!gone) return;
     const without = (list: JournalEntry[]) => list.map((e) => (e.completionId === id ? { ...e, photoUrl: null } : e));
     setRecent((l) => l && without(l));
     setOlder(without);
+    if (own) onOwnPhotoGone();
   };
   const summary = journalSummary(recent, new Date());
   return (
@@ -1080,7 +1077,7 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
       </h2>
       <Card className="mt-3 p-4">
         <p className="text-[16px] text-wb-ink">{summary.counts}</p>
-        {summary.latest && <p className="mt-1 text-[15px] text-wb-soft">{summary.latest}</p>}
+        {summary.latest && <p data-clarity-mask="true" className="mt-1 break-words text-[15px] text-wb-soft">{summary.latest}</p>}
         <p className="mt-1 text-[14px] text-wb-taupe">Only you can see this.</p>
         <button
           type="button"
@@ -1098,12 +1095,12 @@ function MemberJournal({ refreshKey }: { refreshKey: number }) {
           {entries.map((e) => (
             <Card as="li" key={e.completionId} className="p-4">
               <Eyebrow>{journalDate(e.completedAt)}</Eyebrow>
-              <p className="mt-1 font-wb-serif text-[18px] leading-snug text-wb-ink">{e.title}</p>
+              <p data-clarity-mask={e.own ? 'true' : undefined} className="mt-1 break-words font-wb-serif text-[18px] leading-snug text-wb-ink">{e.title}</p>
               {e.reflection && <p className="mt-1.5 text-[15px] leading-snug text-wb-soft">“{e.reflection}”</p>}
               {e.photoUrl && (
                 <div className="mt-3">
                   <img src={e.photoUrl} alt={`Your photo for ${e.title}`} className="max-h-64 rounded-[12px] object-cover" loading="lazy" />
-                  <button type="button" onClick={() => removePhoto(e.completionId)} className="mt-1 h-9 px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline">
+                  <button type="button" onClick={() => void removePhoto(e)} className="mt-1 h-9 px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline">
                     Remove photo
                   </button>
                 </div>
