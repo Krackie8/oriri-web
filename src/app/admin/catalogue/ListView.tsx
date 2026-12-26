@@ -18,9 +18,9 @@ const tileWord = (f: Find): string => (f.kind === 'place' ? 'Place' : f.kind ===
 const lineOf = (f: Find): string =>
   f.kind === 'place' ? placeRowLine(f.row) : f.kind === 'activity' ? activityRowLine(f.row) : f.kind === 'event' ? eventRowLine(f.row) : contentRowLine(f.row)
 
-interface Props { list: ReviewList; showRun: boolean; onOpen: (f: Find) => void; onRun: () => void; onAdd: () => void; onTrusted: () => void; onDemand: () => void }
+interface Props { list: ReviewList; showRun: boolean; onOpen: (f: Find) => void; onRun: () => void; onAdd: () => void; onTrusted: () => void; onDemand: () => void; onIdeas: () => void }
 
-export default function ListView({ list, showRun, onOpen, onRun, onAdd, onTrusted, onDemand }: Props) {
+export default function ListView({ list, showRun, onOpen, onRun, onAdd, onTrusted, onDemand, onIdeas }: Props) {
   const finds = findsOf(list)
   // The date line names the runs behind the waiting finds; with only held content waiting, it's left out.
   const found = finds.some((f) => f.kind !== 'content') ? foundLine(list.runs) : null
@@ -73,6 +73,9 @@ export default function ListView({ list, showRun, onOpen, onRun, onAdd, onTruste
         })}
 
       <div className="mt-10 flex flex-wrap gap-3">
+        <button type="button" onClick={onIdeas} className={QUIET}>
+          Ideas from Members
+        </button>
         <button type="button" onClick={onAdd} className={QUIET}>
           Add a place
         </button>

@@ -135,6 +135,20 @@ describe('bestie.complete, undo, photos and the Journal (#72)', () => {
     expect(await client({ 'POST /bestie/completions/c1/photo': reply(415, { success: false, error: 'Please choose a photo.' }) }).fc.bestie.addPhoto('c1', jpeg))
       .toEqual({ ok: true, data: { outcome: 'refused', message: 'Please choose a photo.' } })
   })
+  it('own activities: add, list, undo and photo, each at its own path', async () => {
+    const entry = { completionId: 'o1', title: 'padel', pillars: ['move'], reflection: null, completedAt: '2026-12-26T05:00:00Z', photoUrl: null, own: true }
+    const input = { id: 'o1', text: 'padel', pillar: 'move' as const }
+    const { fc, fake } = client({ 'POST /bestie/own': reply(200, { success: true, entry, progress: { levelUps: [], moment: null } }) })
+    expect(await fc.bestie.addOwn(input)).toEqual({ ok: true, data: { outcome: 'saved', entry, progress: { levelUps: [], moment: null } } })
+    expect(fake.calls[0]).toMatchObject({ path: '/bestie/own', body: input })
+    for (const status of [400, 429])
+      expect(await client({ 'POST /bestie/own': reply(status, { success: false, error: 'Not today.' }) }).fc.bestie.addOwn(input)).toEqual({ ok: true, data: { outcome: 'refused', message: 'Not today.' } })
+    expect((await client({ 'POST /bestie/own': reply(500, {}) }).fc.bestie.addOwn(input)).ok).toBe(false)
+    expect(await client({ 'GET /bestie/own': reply(200, { success: true, entries: [entry] }) }).fc.bestie.own()).toEqual({ ok: true, data: [entry] })
+    expect(await client({ 'POST /bestie/own/o1/undo': reply(200, { success: true }) }).fc.bestie.undoOwn('o1')).toEqual({ ok: true, data: { outcome: 'undone' } })
+    expect(await client({ 'POST /bestie/own/o1/undo': reply(404, {}) }).fc.bestie.undoOwn('o1')).toEqual({ ok: true, data: { outcome: 'gone' } })
+    expect(await client({ 'DELETE /bestie/own/o1/photo': reply(200, { success: true }) }).fc.bestie.deleteOwnPhoto('o1')).toEqual({ ok: true, data: { outcome: 'deleted' } })
+  })
   it('deletePhoto and journal', async () => {
     expect(await client({ 'DELETE /bestie/completions/c1/photo': reply(200, { success: true }) }).fc.bestie.deletePhoto('c1'))
       .toEqual({ ok: true, data: { outcome: 'deleted' } })

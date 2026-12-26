@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const FILES = [
   'src/app/wellness/bestie/MorningCard.tsx',
+  'src/app/wellness/bestie/OwnActivities.tsx',
   'src/app/wellness/bestie/suggestForm.ts',
   'src/app/wellness/bestie/SuggestSheet.tsx',
   'src/app/wellness/reminders/installView.ts',

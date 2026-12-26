@@ -11,7 +11,7 @@ const SERVER = new URL('../../../supabase/functions/server/', import.meta.url);
 const NUDGE = new URL('../../../supabase/functions/nudge/', import.meta.url);
 /** Where the words she reads are written: why lines, notes, titles, daily lines, messages and pushes. */
 const HER_WORDS: [URL, string][] = [
-  ...['bestie.ts', 'focusPlan.ts', 'catalogueSeed.ts', 'linesSeed.ts', 'morning.ts', 'join.ts', 'progress.ts', 'reminders.ts', 'game.ts'].map((f): [URL, string] => [SERVER, f]),
+  ...['bestie.ts', 'focusPlan.ts', 'catalogueSeed.ts', 'linesSeed.ts', 'morning.ts', 'join.ts', 'progress.ts', 'reminders.ts', 'game.ts', 'ownActivities.ts', 'activityWords.ts'].map((f): [URL, string] => [SERVER, f]),
   [NUDGE, 'nudge.ts'], [NUDGE, 'index.tsx'],
 ];
 /** The parks' credit on the Privacy page: map points, not hers. */

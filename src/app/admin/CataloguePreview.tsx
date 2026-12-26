@@ -31,7 +31,20 @@ function fakeClient() {
   let trusted = [
     { placeId: 't1', name: 'Palm Flow', area: 'Jumeirah', slug: 'yoga', priceMinAed: 80, priceMaxAed: 100, approvedAt: '2026-12-04T06:00:00Z' },
   ]
+  const idea = (activity: string, phrase: string, pillar: string, times: number, withSomeone: number, areas: { area: string; times: number }[]) =>
+    ({ activity, phrase, pillar, times, withSomeone, areas, decision: null as 'use' | 'no' | null })
+  const ideas = [
+    idea('padel', 'Play padel', 'move', 6, 5, [{ area: 'JLT', times: 3 }, { area: 'Al Quoz', times: 2 }]),
+    idea('pottery', 'Make pottery', 'mindset', 2, 0, [{ area: 'Al Quoz', times: 1 }]),
+    idea('beach', 'Spend time at the beach', 'meet_up', 1, 1, []),
+  ]
+  const decide = (n: number): FakeHandler => (req) => {
+    ideas[n].decision = (req.body as { decision: 'use' | 'no' | null }).decision
+    return { status: 200, json: { ok: true } }
+  }
   const fake = createFakeTransport({
+    'GET /catalogue/ideas': () => ({ status: 200, json: { data: { ideas, missed: 3, entries: 14 } } }),
+    ...Object.fromEntries(ideas.map((i, n) => [`POST /catalogue/ideas/${i.activity}/${i.pillar}`, decide(n)])),
     'GET /catalogue/review': ok({ data: { total: 2, places, activities: [], events: [], content: [], runs: [] } }),
     'GET /catalogue/runs/latest': ok({ data: null }),
     'GET /catalogue/places/p-member': ok(card('p-member', 'Quiet Studio', 'manual', 'https://quietstudio.example/')),

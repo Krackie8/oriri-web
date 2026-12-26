@@ -22,7 +22,7 @@ vi.mock('../profile/Choices', () => ({
     return null
   },
 }))
-vi.mock('./SuggestSheet', () => ({ SuggestSpot: () => null }))
+vi.mock('./SuggestSheet', () => ({ SuggestSpot: () => <p>good spot</p> }))
 vi.mock('../analytics/utm', () => ({ withUtm: (to: string) => to }))
 vi.mock('../analytics/track', () => ({ track: vi.fn(), ctaClick: vi.fn() }))
 
@@ -333,5 +333,17 @@ describe('a visitor', () => {
     expect(html).toContain('Today’s plan')
     expect(cards(html)).toHaveLength(4)
     expect(html).toContain('with Move, Meal, Me Time and Meet as your focus.')
+  })
+})
+
+describe('Done something else today?', () => {
+  it('sits right under the recommendations, for a Member, on an empty day too', () => {
+    const html = show(day(['meal'], [BOWL], [JUICE]))
+    expect(html.indexOf('Done something else today?')).toBeGreaterThan(html.indexOf('Fresh juice'))
+    expect(html.indexOf('good spot')).toBeGreaterThan(html.indexOf('Done something else today?'))
+    expect(show(day(['meal'], []))).toContain('Done something else today?')
+  })
+  it('is not shown to a visitor', () => {
+    expect(show(null)).not.toContain('Done something else today?')
   })
 })
