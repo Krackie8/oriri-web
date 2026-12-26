@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { JournalEntry } from '../functionClient'
 
 vi.mock('../functionClient', () => ({ functionClient: { bestie: {} } }))
-import { OwnActivities, OwnBox, OwnCard, newId } from './OwnActivities'
+import { OwnActivities, OwnBox, OwnCard, mergeEntries, newId } from './OwnActivities'
 
 const noop = () => {}
 const box = (text: string, over = {}) => renderToStaticMarkup(<OwnBox text={text} busy={false} note={null} onText={noop} onPick={noop} {...over} />)
@@ -44,6 +44,13 @@ describe('the section', () => {
     const html = renderToStaticMarkup(<OwnActivities reloadKey={0} onSaved={noop} onChanged={noop} />)
     expect(html).toContain('Done something else today?')
     expect(html).not.toMatch(/only you|points/i)
+  })
+})
+
+describe('a list that arrives late', () => {
+  const e = (id: string, photoUrl: string | null = null): JournalEntry => ({ ...entry, completionId: id, photoUrl })
+  it('never drops what she just saved, nor brings back what she undid, and its photos win', () => {
+    expect(mergeEntries([e('new'), e('old', 'blob:x')], [e('old'), e('gone')], new Set(['new']), new Set(['gone']))).toEqual([e('old'), e('new')])
   })
 })
 

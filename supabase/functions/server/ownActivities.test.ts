@@ -115,7 +115,9 @@ describe('undo', () => {
     expect(sums(store).move).toBe(0)
     expect(photos.files.size).toBe(0)
     expect(await ownToday(store, photos, ME, at('09:11'))).toEqual([])
-    expect((await undoOwn(store, photos, ME, entry.completionId, at('09:12'))).outcome).toBe('notFound')
+    expect((await undoOwn(store, photos, ME, entry.completionId, at('09:12'))).outcome).toBe('undone') // sent twice: still true, still once
+    expect(sums(store).move).toBe(0)
+    expect((await undoOwn(store, photos, ME, entry.completionId, at('09:12', '2026-12-27'))).outcome).toBe('notFound')
     await add(store, 'yoga again', 'move', at('09:15'))
     expect(sums(store).move).toBe(5)
   })

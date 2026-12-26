@@ -65,11 +65,11 @@ Bestie's light activities and reach-outs also earn 5, so for those the two are e
 ## What Bestie picks out
 
 A list in our own code, matched on whole words, ignoring case. It takes at most: one activity (the first she mentions), one Dubai area
-from the app's existing list, and whether she was with someone ("with" or "met"). Names, venues, health words and everything else are
+from the app's existing list, and whether she was with someone ("with" or "met"). Names, venues, anything about health or religion, and everything else are
 ignored. Each activity has its words, a phrase ("Play padel") and, where an honest match exists, the Catalogue items it equals. Padel is
 never linked to a gym class. Traps such as "ran errands" get their own tests. No match is fine: only the Pillar counts.
 
-The first list has about 200 activities, drafted by Claude and approved by Khairul and Ren before release.
+The first list (`2026-12-26-own-activities-word-list.md`) has about 180 activities, drafted by Claude and approved by Khairul and Ren before release.
 
 ## What Bestie learns
 

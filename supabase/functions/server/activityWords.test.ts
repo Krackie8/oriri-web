@@ -34,6 +34,28 @@ describe('pickOut: the parts of her words Bestie may use', () => {
   it.each(['ran errands', 'running errands all day', 'running late', 'ran out of milk', 'work call', 'booked a dentist', 'walked out of a meeting'])('is not fooled by "%s"', (t) => {
     expect(act(t)).toBeNull()
   })
+  it.each(['tracked my cycle', 'trouble breathing, went to clinic', 'depressive episode, rested', 'course of antibiotics', 'drew blood', 'a series of tests',
+    'froze my eggs', 'teeth cleaning', 'full body scan', 'worked on my mobility after surgery', 'prayed', 'read Quran'])('takes nothing from "%s"', (t) => {
+    expect(['cycle', 'breathwork', 'series', 'onlinecourse', 'draw', 'eggs', 'clean', 'bodyscan', 'stretch', 'pray', 'quran']).not.toContain(act(t))
+  })
+  it('missing or watching something is not doing it', () => {
+    for (const t of ['missed the gym', 'cancelled yoga', 'skipped lunch', 'watched tennis on tv']) expect(act(t), t).toBeNull()
+    expect(act('watched the sunset')).toBe('sunset')
+    expect(act('watched a movie')).toBe('film')
+  })
+  it('a place counts only when she names nothing she did there', () => {
+    expect(act('Safa Park run')).toBe('run')
+    expect(act('beach yoga')).toBe('yoga')
+    expect(act('mall lunch')).toBe('lunch')
+    expect(act('afternoon at the beach')).toBe('beach')
+  })
+  it('is not fooled by days and names', () => {
+    expect(act('Boxing Day brunch')).toBe('brunch')
+    expect(act('ran a bath')).toBe('bath')
+    expect(act('ran a meeting')).toBeNull()
+    expect(pickOut('Met Marina for coffee').area).toBeNull()
+    expect(pickOut('Enjoyed the views on my walk').area).toBeNull()
+  })
   it('knows the areas by their short and everyday names', () => {
     const area = (t: string) => pickOut(t).area
     expect(area('walk on JBR beach')).toBe('Jumeirah Beach Residence (JBR)')
@@ -47,7 +69,7 @@ describe('pickOut: the parts of her words Bestie may use', () => {
 
 describe('the list itself', () => {
   it('has about 200 activities, each with its own key, phrase and words', () => {
-    expect(ACTIVITIES.length).toBeGreaterThanOrEqual(180)
+    expect(ACTIVITIES.length).toBeGreaterThanOrEqual(170)
     expect(new Set(ACTIVITIES.map((a) => a.key)).size).toBe(ACTIVITIES.length)
     expect(new Set(ACTIVITIES.map((a) => a.phrase)).size).toBe(ACTIVITIES.length)
     const words = ACTIVITIES.flatMap((a) => a.words)

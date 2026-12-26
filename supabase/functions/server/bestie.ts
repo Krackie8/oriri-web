@@ -370,8 +370,8 @@ export interface BestieStore {
   ownActivity(memberId: string, id: string): Promise<OwnActivityRow | null>
   /** Her live own activities, newest first: from the Dubai date `since` on, or added before the instant `before`. */
   ownActivities(memberId: string, q: { since?: string; before?: string }): Promise<OwnActivityRow[]>
-  /** In one transaction under her member-row lock: set undone_at (only if live) and reverse its award. False if it was not live. */
-  undoOwn(memberId: string, id: string, at: string): Promise<boolean>
+  /** In one transaction under her member-row lock: set undone_at (only if live) and reverse its award. Null if it was not live. */
+  undoOwn(memberId: string, id: string, at: string): Promise<{ photoPath: string | null } | null>
   /** Sets or clears the photo path of her live own activity. */
   setOwnPhoto(memberId: string, id: string, path: string | null): Promise<boolean>
   /** Her live Completions since `since`, newest first. */
@@ -2133,11 +2133,11 @@ export function createMemoryBestieStore(opts: {
     },
     async undoOwn(memberId, ownId, at) {
       const o = own.find((x) => x.id === ownId && x.member_id === memberId && !x.undone_at)
-      if (!o) return false
+      if (!o) return null
       o.undone_at = at
       for (const x of points.filter((r) => r.own_activity_id === o.id && r.reason === 'completion'))
         points.push({ ...x, id: ++rowId, amount: -x.amount, reason: 'undo', created_at: at })
-      return true
+      return { photoPath: o.photo_path }
     },
     async setOwnPhoto(memberId, ownId, path) {
       const o = own.find((x) => x.id === ownId && x.member_id === memberId && !x.undone_at)

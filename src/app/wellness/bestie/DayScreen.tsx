@@ -1099,7 +1099,7 @@ function MemberJournal({ refreshKey, onOwnPhotoGone }: { refreshKey: number; onO
               {e.reflection && <p className="mt-1.5 text-[15px] leading-snug text-wb-soft">“{e.reflection}”</p>}
               {e.photoUrl && (
                 <div className="mt-3">
-                  <img src={e.photoUrl} alt={`Your photo for ${e.title}`} className="max-h-64 rounded-[12px] object-cover" loading="lazy" />
+                  <img data-clarity-mask="true" src={e.photoUrl} alt={`Your photo for ${e.title}`} className="max-h-64 rounded-[12px] object-cover" loading="lazy" />
                   <button type="button" onClick={() => void removePhoto(e)} className="mt-1 h-9 px-1 text-[14px] text-wb-taupe underline-offset-4 hover:underline">
                     Remove photo
                   </button>

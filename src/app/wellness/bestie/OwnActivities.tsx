@@ -25,6 +25,12 @@ export function newId(): string {
   return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join('');
 }
 
+/** The server's list, with what she saved since it was asked for, and without what she undid. */
+export const mergeEntries = (here: JournalEntry[], list: JournalEntry[], added: ReadonlySet<string>, undone: ReadonlySet<string>): JournalEntry[] => [
+  ...list.filter((e) => !undone.has(e.completionId)),
+  ...here.filter((e) => added.has(e.completionId) && !list.some((x) => x.completionId === e.completionId)),
+];
+
 export function OwnActivities({ reloadKey, onSaved, onChanged }: {
   /** Goes up when her Journal changed one of these. */
   reloadKey: number;
@@ -36,7 +42,10 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [text, setText] = useState('');
   const [open, setOpen] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
+  // What is being saved now: 'new', or an entry's id. One never holds up another.
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const start = (id: string) => setBusy((b) => new Set(b).add(id));
+  const stop = (id: string) => setBusy((b) => new Set([...b].filter((x) => x !== id)));
   const [note, setNote] = useState<{ id: string | null; text: string } | null>(null);
   const [said, setSaid] = useState('');
   // One id for one draft, however often it is sent: if a reply is lost, trying again cannot save it twice.
@@ -50,12 +59,17 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
     if (focus?.to === 'more') more.current?.querySelector('button')?.focus({ preventScroll: true });
   }, [focus]);
 
+  // What she added or undid here. A list asked for before that must not take it back.
+  const added = useRef(new Set<string>()), undone = useRef(new Set<string>());
+  const pictures = useRef<string[]>([]);
+  useEffect(() => () => pictures.current.forEach((u) => URL.revokeObjectURL(u)), []);
   useEffect(() => {
     let live = true;
     functionClient.bestie.own().then((r) => {
       if (!live || !r.ok) return;
-      setEntries(r.data);
-      if (r.data.length && reloadKey === 0) setOpen(false);
+      setEntries((l) => mergeEntries(l, r.data, added.current, undone.current));
+      // The first look shows what she has, unless she has already started on another.
+      if (r.data.length && reloadKey === 0 && !box.current?.value && document.activeElement !== box.current) setOpen(false);
     });
     return () => {
       live = false;
@@ -63,12 +77,13 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
   }, [reloadKey]);
 
   const save = async (pillar: Pillar) => {
-    if (busy || !text.trim()) return;
-    setBusy('new');
+    const sent = text.trim().replace(/\s+/g, ' ');
+    if (busy.has('new') || !sent) return;
+    start('new');
     setNote(null);
     draft.current ??= newId();
-    const r = await functionClient.bestie.addOwn({ id: draft.current, text: text.trim(), pillar });
-    setBusy(null);
+    const r = await functionClient.bestie.addOwn({ id: draft.current, text: sent, pillar });
+    stop('new');
     if (!r.ok) return setNote({ id: null, text: 'That didn’t save. Tap a Pillar to try again.' });
     const d = r.data;
     if (d.outcome !== 'saved') {
@@ -76,23 +91,27 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
       return setNote({ id: null, text: d.outcome === 'refused' ? d.message : 'That didn’t save. Reload the page and try again.' });
     }
     draft.current = null;
+    added.current.add(d.entry.completionId);
     setEntries((l) => [...l.filter((e) => e.completionId !== d.entry.completionId), d.entry]);
+    onSaved(d.progress);
+    onChanged();
+    // An earlier try was saved after all, and she has changed her words or Pillar since: keep what she has now.
+    if (d.entry.title !== sent || d.entry.pillars[0] !== pillar) return setNote({ id: null, text: 'Your first one was saved after all. Tap a Pillar to add this one too.' });
     setText('');
     setOpen(false);
     setSaid('Saved to your Journal.');
     setFocus({ to: 'more' });
     track('own_activity_add', { pillar });
-    onSaved(d.progress);
-    onChanged();
   };
   const undo = async (e: JournalEntry) => {
-    if (busy) return;
-    setBusy(e.completionId);
+    if (busy.has(e.completionId)) return;
+    start(e.completionId);
     setNote(null);
     const r = await functionClient.bestie.undoOwn(e.completionId);
-    setBusy(null);
+    stop(e.completionId);
     if (!r.ok) return setNote({ id: e.completionId, text: 'Bestie could not undo that right now. Please try again.' });
     if (r.data.outcome !== 'undone') return setNote({ id: e.completionId, text: 'That can only be undone on the day you added it.' });
+    undone.current.add(e.completionId);
     setEntries((l) => l.filter((x) => x.completionId !== e.completionId));
     // Her words go back in the box, unless she is already writing something else.
     setText((t) => t || e.title);
@@ -103,18 +122,19 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
     onChanged();
   };
   const addPhoto = async (e: JournalEntry, file: File) => {
-    if (busy) return;
+    if (busy.has(e.completionId)) return;
     const say = (t: string) => setNote({ id: e.completionId, text: t });
-    setBusy(e.completionId);
+    start(e.completionId);
     setNote(null);
     const jpeg = await toCleanJpeg(file);
     const r = jpeg ? await functionClient.bestie.addOwnPhoto(e.completionId, jpeg) : null;
-    setBusy(null);
+    stop(e.completionId);
     if (!jpeg) return say('Bestie could not read that photo. Try another one.');
     if (!r?.ok) return say('Bestie could not save the photo right now. Please try again.');
     if (r.data.outcome === 'refused') return say(r.data.message);
     if (r.data.outcome !== 'saved') return say('This one has changed. Reload the page to see your latest day.');
     const photoUrl = URL.createObjectURL(jpeg);
+    pictures.current.push(photoUrl);
     setEntries((l) => l.map((x) => (x.completionId === e.completionId ? { ...x, photoUrl } : x)));
     setSaid('Photo saved to your Journal.');
     onChanged();
@@ -131,7 +151,7 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
             <OwnCard
               key={e.completionId}
               entry={e}
-              busy={busy === e.completionId}
+              busy={busy.has(e.completionId)}
               note={note?.id === e.completionId ? note.text : null}
               onUndo={() => void undo(e)}
               onPhoto={(f) => void addPhoto(e, f)}
@@ -140,7 +160,7 @@ export function OwnActivities({ reloadKey, onSaved, onChanged }: {
         </ul>
       )}
       {open ? (
-        <OwnBox ref={box} text={text} busy={busy === 'new'} note={note && note.id === null ? note.text : null} onText={setText} onPick={(p) => void save(p)} />
+        <OwnBox ref={box} text={text} busy={busy.has('new')} note={note && note.id === null ? note.text : null} onText={setText} onPick={(p) => void save(p)} />
       ) : (
         <div ref={more} className="mt-3">
           <PillButton
@@ -182,7 +202,7 @@ export function OwnCard({ entry, busy, note, onUndo, onPhoto }: { entry: Journal
           </p>
           {entry.photoUrl && <img data-clarity-mask="true" src={entry.photoUrl} alt={`Your photo for ${entry.title}`} className="mt-3 max-h-44 rounded-[12px] object-cover" />}
           <div className="mt-1 flex flex-wrap items-center gap-x-5">
-            <PhotoAdd busy={busy} onFile={onPhoto} label={entry.photoUrl ? 'Change photo' : 'Add a photo'} className="h-11" />
+            <PhotoAdd busy={busy} onFile={onPhoto} label={entry.photoUrl ? 'Change photo' : 'Add a photo'} of={entry.title} className="h-11" />
             <button type="button" aria-label={`Undo ${entry.title}`} aria-disabled={busy} onClick={onUndo} className={LINK}>
               Undo
             </button>

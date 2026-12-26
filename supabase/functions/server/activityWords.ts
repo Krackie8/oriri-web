@@ -4,7 +4,8 @@
  * Plain word matching against the lists below. No AI, and nothing is sent anywhere. Pure: no I/O.
  *
  * To add an activity: a key (stored, so never rename it), the phrase for "Ideas from Members", its words, and the
- * Catalogue slugs it honestly equals, if any. Padel is not a gym class. No health or treatment words.
+ * Catalogue slugs it honestly equals, if any. Padel is not a gym class. Nothing about health, treatment or religion, and no word
+ * that often means one of those (a cycle, an episode, a course, breathing).
  */
 import { AREA_CENTRES, AREA_SHORT } from './areas.ts'
 
@@ -27,18 +28,18 @@ cricket | Play cricket | cricket
 golf | Play golf | golf, driving range
 minigolf | Play mini golf | mini golf
 bowling | Go bowling | bowling
-run | Go for a run | run, ran, running, jog, jogged, jogging, 5k, 10k
+run | Go for a run | run, ran, running, jog, jogged, jogging
 runclub | Join a run club | run club, running club | runclub
 walk | Go for a walk | walk, walked, walking, stroll, strolled, steps | walk,quickwalk,parkwalk,waterstroll
 mallwalk | Walk around a mall | mall walk, walked the mall, walk around the mall | mallwalk
 beachwalk | Walk on the beach | beach walk, walk on the beach | waterstroll
 hike | Go for a hike | hike, hiked, hiking
 climb | Go climbing | climbing, bouldering, climbing wall
-cycle | Go cycling | cycling, cycle, cycled, bike ride, biking
+cycle | Go cycling | cycling, cycled, bike ride, biking
 spin | Do a spin class | spin class, spinning, spin
 swim | Go for a swim | swim, swam, swimming, laps | swim
 aquaaerobics | Do an aqua class | aqua aerobics, aqua class, aquafit
-paddleboard | Go paddleboarding | paddleboarding, paddleboard, paddle boarding, paddle board, sup
+paddleboard | Go paddleboarding | paddleboarding, paddleboard, paddle boarding, paddle board
 kayak | Go kayaking | kayaking, kayak, kayaked
 surf | Go surfing | surfing, surfed, surf
 kitesurf | Go kitesurfing | kitesurfing, kite surfing
@@ -47,7 +48,7 @@ dive | Go diving | scuba diving, scuba, diving
 sail | Go sailing | sailing
 rowing | Do a rowing session | rowing
 gym | Go to the gym | gym, workout, worked out, work out
-strength | Do strength training | strength training, strength class, weights, weight training, lifting, lifted weights | strength,homestrength
+strength | Do strength training | strength training, strength class, weights, weight training, weight lifting, lifted weights | strength,homestrength
 outdoorgym | Use an outdoor gym | outdoor gym | outdoorgym
 hiit | Do a HIIT class | hiit, circuit training, circuits, bootcamp, boot camp
 crossfit | Do CrossFit | crossfit
@@ -59,7 +60,7 @@ yinyoga | Do a yin yoga class | yin yoga, restorative yoga | restyoga
 aerialyoga | Try aerial yoga | aerial yoga
 pilates | Do a Pilates class | pilates, mat pilates | matpilates
 reformer | Do reformer Pilates | reformer, reformer pilates | reformer
-stretch | Have a good stretch | stretch, stretched, stretching, mobility | stretch,bedstretch,deskstretch
+stretch | Have a good stretch | stretch, stretched, stretching | stretch,bedstretch,deskstretch
 taichi | Do tai chi | tai chi, qigong | taichi
 dance | Dance | dance, danced, dancing | dance
 danceclass | Take a dance class | dance class, zumba, salsa, bachata, ballet, hip hop class
@@ -86,8 +87,6 @@ breakfast | Have a good breakfast | breakfast
 brunch | Have a slow brunch | brunch | brunch
 lunch | Have a good lunch | lunch | lunch
 dinner | Have a good dinner | dinner, supper
-iftar | Share an iftar | iftar
-suhoor | Share a suhoor | suhoor
 coffee | Have a coffee | coffee, latte, cappuccino, flat white, espresso, karak, cafe | coffeebreak
 tea | Have a cup of tea | tea, chai, high tea, afternoon tea | coffeebreak
 matcha | Have a matcha | matcha | smoothiehome,juice
@@ -103,13 +102,13 @@ fruit | Eat some fruit | fruit, watermelon, mango | waterfruit
 salad | Have a salad | salad
 soup | Have a warm soup | soup
 lentilsoup | Make lentil soup | lentil soup, dal, daal | lentilsoup
-pokebowl | Have a poke or grain bowl | poke, poke bowl, grain bowl, buddha bowl | bowl
+pokebowl | Have a poke or grain bowl | poke bowl, grain bowl, buddha bowl | bowl
 salmon | Have salmon | salmon, glow bowl | glowbowl
 mezze | Share a mezze plate | mezze, hummus | mezze
 sushi | Have sushi | sushi
 seafood | Have seafood | seafood, grilled fish
 barbecue | Have a barbecue | barbecue, bbq
-sandwich | Have a sandwich | sandwich, wrap
+sandwich | Have a sandwich | sandwich
 pasta | Have pasta | pasta
 curry | Have a curry | curry, biryani
 dessert | Enjoy a dessert | dessert, ice cream, gelato, cake
@@ -129,18 +128,16 @@ teafortwo | Listen to Tea for Two | tea for two | teafortwo,teafortwoclip
 music | Listen to music | listened to music, music, playlist
 journal | Write in a journal | journal, journalled, journaled, journaling, journalling | journal
 gratitude | Write down what you are grateful for | gratitude, gratitude list
-letter | Write a letter | wrote a letter, letter | letter
+letter | Write a letter | wrote a letter | letter
 creativewriting | Write something creative | creative writing, poetry, wrote a poem
 meditate | Meditate | meditate, meditated, meditation
-bodyscan | Do a body scan | body scan | bodyscan
-breathwork | Do some breathwork | breathwork, breathing exercises, breathing | legsup
+bodyscan | Do a body scan | guided body scan, body scan meditation | bodyscan
+breathwork | Do some breathwork | breathwork, breathing exercises | legsup
 soundbath | Go to a sound bath | sound bath, sound healing | soundbath
-pray | Take time to pray | prayed, prayer, prayers
-quran | Read Quran | quran
 nap | Take a nap | nap, napped
 earlynight | Have an early night | early night, slept early
 sleepin | Sleep in | slept in, lie in
-bath | Take a long bath | bath, bubble bath
+bath | Take a long bath | bath, bubble bath, ran a bath
 skincare | Do a skincare routine | skincare, face mask, sheet mask
 facial | Have a facial | facial
 nails | Do your nails | nails, manicure, pedicure, mani pedi
@@ -158,20 +155,20 @@ clean | Clean your space | cleaned, cleaning
 plants | Care for your plants | plants, gardening, watered my plants, repotted my plants
 flowers | Buy yourself flowers | flowers, flower arranging
 paint | Paint something | painted, painting, watercolour, watercolor
-draw | Draw or sketch | drew, drawing, sketched, sketching, colouring, coloring
+draw | Draw or sketch | drawing, sketched, sketching, colouring, coloring
 pottery | Make pottery | pottery, ceramics
 knit | Knit or crochet | knitted, knitting, crochet, crocheted, crocheting
 sew | Sew something | sewing, sewed, embroidery
 craft | Make something by hand | crafts, craft, scrapbook, scrapbooking
 photography | Take photos | photography, took photos
-instrument | Play an instrument | piano, guitar, violin, oud
+instrument | Play an instrument | piano, guitar, violin
 sing | Sing | sang, singing, choir
 language | Practise a language | duolingo, arabic class, language class, french class, spanish class
-onlinecourse | Take an online course | online course, course
+onlinecourse | Take an online course | online course
 puzzle | Do a puzzle | puzzle, jigsaw, crossword, sudoku, wordle
 videogames | Play a video game | video game, video games, nintendo, playstation
 film | Watch a film | film, movie, netflix
-series | Watch an episode | episode, series
+series | Watch an episode | watched an episode, tv show, tv series
 cinema | Go to the cinema | cinema, movies
 theatre | Go to the theatre | theatre, theater, opera, musical
 concert | Go to a concert | concert, gig, live music
@@ -220,6 +217,7 @@ export const ACTIVITIES: readonly Activity[] = LIST.trim().split('\n').map((line
 const NOT_THESE = [
   'ran errands', 'run errands', 'running errands', 'ran an errand', 'ran late', 'running late', 'ran out', 'run out', 'running out',
   'ran into', 'run into', 'walked out', 'walk out', 'walk in clinic', 'walk in wardrobe', 'worked late', 'crash course', 'main course', 'of course', 'car park', 'parking',
+  'boxing day', 'ran a meeting', 'ran the meeting', 'ran a workshop', 'teeth cleaning', 'dental cleaning', 'froze my eggs', 'eggs frozen', 'freezing my eggs', 'drawing blood', 'stretch marks',
   'stock market', 'supermarket', 'super market', 'cover letter', 'wrap up', 'cleaning lady',
 ]
 
@@ -243,23 +241,30 @@ const WORDS = ACTIVITIES.flatMap((a) => a.words.map((w) => [flat(w).trim(), a.ke
 const NICKNAMES: Partial<Record<keyof typeof AREA_CENTRES, string[]>> = {
   'Al Wasl / City Walk': ['al wasl', 'city walk'],
   'Downtown Dubai': ['downtown'],
-  'Dubai Marina': ['marina'],
+  'Dubai Marina': ['the marina', 'in marina', 'at marina'], // Marina is a name too
   'Dubai Hills Estate': ['dubai hills'],
   'Dubai Creek Harbour': ['creek harbour'],
   'Dubai Silicon Oasis': ['silicon oasis'],
   'Palm Jumeirah': ['the palm'],
-  'The Greens & The Views': ['the greens', 'the views'],
+  'The Greens & The Views': ['the greens', 'in the views', 'at the views'],
   'The Springs / Meadows / Lakes': ['the springs', 'the meadows', 'the lakes'],
 }
 const AREAS = (Object.keys(AREA_CENTRES) as (keyof typeof AREA_CENTRES)[]).flatMap((area) =>
   [...new Set([area.replace(/\s*\([^)]*\)/, ''), AREA_SHORT[area], ...(NICKNAMES[area] ?? [])].map((n) => flat(n).trim()))].map((n) => [n, area as string] as const))
+
+/** Where, not what: these count only when she names nothing she did there. */
+const PLACES = new Set(['park', 'beach', 'pool', 'desert', 'garden', 'gym', 'shopping', 'market'])
+const WATCHED = new Set(['film', 'series', 'cinema', 'theatre', 'concert', 'comedy', 'sunset', 'sunrise', 'stargaze'])
 
 export function pickOut(words: string): PickedOut {
   let text = flat(words)
   const withSomeone = / (with|met) /.test(text)
   const area = firstOf(text, AREAS)
   for (const phrase of NOT_THESE) text = text.split(` ${phrase} `).join(' . ')
-  return { activity: firstOf(text, WORDS), area, withSomeone }
+  // What she missed is not what she did, and of what she watched only what is there to be watched counts.
+  if (/ (missed|skipped|cancelled|canceled) /.test(text)) return { activity: null, area, withSomeone }
+  const from = / (watched|watching) /.test(text) ? WORDS.filter(([, key]) => WATCHED.has(key)) : WORDS
+  return { activity: firstOf(text, from.filter(([, key]) => !PLACES.has(key))) ?? firstOf(text, from), area, withSomeone }
 }
 
 const BY_KEY = new Map(ACTIVITIES.map((a) => [a.key, a]))

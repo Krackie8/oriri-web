@@ -8643,13 +8643,13 @@ const postgresBestieStore: BestieStore = {
       const [o] = await tx`
         update bestie.own_activities set undone_at = ${at}
         where id = ${id} and member_id = ${memberId} and undone_at is null
-        returning id`;
-      if (!o) return false;
+        returning photo_path`;
+      if (!o) return null;
       await tx`
         insert into bestie.points (member_id, pillar, amount, reason, own_activity_id, created_at)
         select member_id, pillar, -amount, 'undo', own_activity_id, ${at} from bestie.points
         where own_activity_id = ${id} and member_id = ${memberId} and reason = 'completion'`;
-      return true;
+      return { photoPath: o.photo_path };
     });
   },
   async setOwnPhoto(memberId, id, path) {

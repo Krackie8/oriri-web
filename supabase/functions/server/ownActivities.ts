@@ -66,8 +66,10 @@ export async function undoOwn(store: BestieStore, photos: PhotoStore, user: { id
   const member = await store.getMember(user.id)
   if (!member) return { outcome: 'notJoined' }
   const o = await store.ownActivity(member.id, id)
-  if (!o || o.undone_at || o.day !== dubaiDate(now) || !(await store.undoOwn(member.id, id, now.toISOString()))) return { outcome: 'notFound' }
-  if (o.photo_path) await photos.remove(o.photo_path)
+  if (!o || o.day !== dubaiDate(now)) return { outcome: 'notFound' }
+  // Already undone means the first reply was lost: it is as she wants it. The photo is the one on the row as it was undone.
+  const gone = await store.undoOwn(member.id, id, now.toISOString())
+  if (gone?.photoPath) await photos.remove(gone.photoPath)
   return { outcome: 'undone', progress: await settle(store, member.id, now) }
 }
 

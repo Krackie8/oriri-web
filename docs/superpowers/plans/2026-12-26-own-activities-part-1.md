@@ -29,16 +29,16 @@ second kind of source. A pure word list picks out the activity and area.
 
 ## Tasks
 
-- [ ] **1. Database.** `supabase/migrations/20261226000100_bestie_own_activities.sql`: table `bestie.own_activities`; `points.own_activity_id`;
+- [x] **1. Database.** `supabase/migrations/20261226000100_bestie_own_activities.sql`: table `bestie.own_activities`; `points.own_activity_id`;
   `points_has_completion` replaced by `points_one_source`. Test: `supabase/tests/own_activities.test.sql`, run by `supabase/twin/run.sh`.
-- [ ] **2. Word list.** `supabase/functions/server/activityWords.ts`: `ACTIVITIES`, `pickOut(text): { activity: string | null; area: string | null; withSomeone: boolean }`, `slugsOf(activity)`.
-- [ ] **3. Server.** `ownActivities.ts`: `addOwn`, `undoOwn`, `ownToday`, `addOwnPhoto`, `deleteOwnPhoto`. `bestie.ts`: store methods `addOwn`,
+- [x] **2. Word list.** `supabase/functions/server/activityWords.ts`: `ACTIVITIES`, `pickOut(text): { activity: string | null; area: string | null; withSomeone: boolean }`, `slugsOf(activity)`.
+- [x] **3. Server.** `ownActivities.ts`: `addOwn`, `undoOwn`, `ownToday`, `addOwnPhoto`, `deleteOwnPhoto`. `bestie.ts`: store methods `addOwn`,
   `ownActivity`, `ownActivities`, `undoOwn`, `setOwnPhoto`; Journal merge (`own: true`); learning in `context()` for focus plans only. Routes in `index.tsx`:
   `GET|POST /bestie/own`, `POST /bestie/own/:id/undo`, `POST|DELETE /bestie/own/:id/photo`.
-- [ ] **4. App.** `functionClient/bestie.ts`: `own`, `addOwn`, `undoOwn`, `addOwnPhoto`, `deleteOwnPhoto`. `bestie/OwnActivities.tsx` under the
+- [x] **4. App.** `functionClient/bestie.ts`: `own`, `addOwn`, `undoOwn`, `addOwnPhoto`, `deleteOwnPhoto`. `bestie/OwnActivities.tsx` under the
   recommendations in `DayScreen.tsx`. Journal: own photos removed through their own route; her words masked from recordings.
-- [ ] **5. Words.** Privacy line, GLOSSARY.
-- [ ] **6. Checks.** All tests, build, Deno check, twin, one independent review, then a look at the real screen.
+- [x] **5. Words.** Privacy line, GLOSSARY.
+- [x] **6. Checks.** All tests, build, Deno check, twin, one independent review, then a look at the real screen.
 
 ## Release (only on Khairul's yes)
 
