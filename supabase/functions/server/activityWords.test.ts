@@ -49,6 +49,11 @@ describe('pickOut: the parts of her words Bestie may use', () => {
     expect(act('mall lunch')).toBe('lunch')
     expect(act('afternoon at the beach')).toBe('beach')
   })
+  it('the first thing she did wins, whatever came after', () => {
+    for (const [t, key] of [['Workout, then lunch', 'gym'], ['Gym then coffee with Sara', 'gym'], ['Shopping then dinner', 'shopping'], ['Played padel, watched the sunset', 'padel'],
+      ['Padel, skipped lunch', 'padel'], ['missed the gym but went for a walk', 'walk'], ['watched tennis and played padel', 'padel'], ['beach, then yoga', 'yoga']]) expect(act(t), t).toBe(key)
+  })
+  it.each(['ran a fever', 'ran a temperature', 'got my teeth cleaned', 'laser hair removal'])('health again: nothing from "%s"', (t) => expect(act(t)).toBeNull())
   it('is not fooled by days and names', () => {
     expect(act('Boxing Day brunch')).toBe('brunch')
     expect(act('ran a bath')).toBe('bath')

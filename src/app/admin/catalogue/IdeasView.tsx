@@ -1,7 +1,7 @@
 /** "Ideas from Members": Khairul or Ren says "Use it" or "Not for Bestie". A decision can always be taken back. */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { catalogueProblem, type Idea, type IdeaDecision, type Ideas } from '../../wellness/functionClient/admin'
-import { IDEAS_COPY, ideaLine, missedLine } from './ideas'
+import { IDEAS_COPY, ideaLine, ideaName, missedLine } from './ideas'
 import { BLUSH, BackLink, LINK, PILL, QUIET, TRY_AGAIN, type CardContext } from './shared'
 
 interface Props { ctx: CardContext; onBack: () => void }
@@ -33,13 +33,14 @@ export default function IdeasView({ ctx, onBack }: Props) {
     setBusy(null)
     if (!a.value.ok) return setProblem(catalogueProblem(a.value.error) ?? TRY_AGAIN)
     setLoad((l) => (l.kind === 'ready' ? { kind: 'ready', data: { ...l.data, ideas: l.data.ideas.map((x) => (keyOf(x) === keyOf(i) ? { ...x, decision } : x)) } } : l))
-    setSaid(`${i.phrase}: ${decision === 'use' ? 'chosen' : decision === 'no' ? 'not for Bestie' : 'back on the list'}.`)
+    setSaid(`${ideaName(i)}: ${decision === 'use' ? 'chosen' : decision === 'no' ? 'not for Bestie' : 'back on the list'}.`)
     top.current?.focus()
   }
 
   return (
     <div>
-      <BackLink label="Catalogue" onClick={onBack} />
+      {/* Not while a decision is on its way: if it failed, nobody would see. */}
+      <BackLink label="Catalogue" onClick={() => !busy && onBack()} />
       <h1 ref={top} tabIndex={-1} className="mt-4 text-2xl sm:text-3xl text-wb-ink focus:outline-none">
         {IDEAS_COPY.title}
       </h1>
@@ -82,10 +83,10 @@ export function IdeasBody({ data, busy, onDecide }: { data: Ideas; busy: string 
               <p className="text-lg text-wb-ink break-words">{i.phrase}</p>
               <p className="text-sm text-wb-soft break-words">{ideaLine(i)}</p>
               <div className="mt-3 flex flex-wrap gap-3">
-                <button type="button" disabled={busy !== null} aria-label={`${IDEAS_COPY.use}: ${i.phrase}`} onClick={() => onDecide(i, 'use')} className={PILL} style={BLUSH}>
+                <button type="button" disabled={busy !== null} aria-label={`${IDEAS_COPY.use}: ${ideaName(i)}`} onClick={() => onDecide(i, 'use')} className={PILL} style={BLUSH}>
                   {IDEAS_COPY.use}
                 </button>
-                <button type="button" disabled={busy !== null} aria-label={`${IDEAS_COPY.no}: ${i.phrase}`} onClick={() => onDecide(i, 'no')} className={QUIET}>
+                <button type="button" disabled={busy !== null} aria-label={`${IDEAS_COPY.no}: ${ideaName(i)}`} onClick={() => onDecide(i, 'no')} className={QUIET}>
                   {IDEAS_COPY.no}
                 </button>
               </div>
@@ -107,7 +108,7 @@ export function IdeasBody({ data, busy, onDecide }: { data: Ideas; busy: string 
                     <span className="block text-base text-wb-ink break-words">{i.phrase}</span>
                     <span className="block text-sm text-wb-soft break-words">{ideaLine(i)}</span>
                   </span>
-                  <button type="button" disabled={busy !== null} aria-label={`Undo: ${i.phrase}`} onClick={() => onDecide(i, null)} className={`shrink-0 px-2 py-2.5 ${LINK}`}>
+                  <button type="button" disabled={busy !== null} aria-label={`Undo: ${ideaName(i)}`} onClick={() => onDecide(i, null)} className={`shrink-0 px-2 py-2.5 ${LINK}`}>
                     Undo
                   </button>
                 </li>

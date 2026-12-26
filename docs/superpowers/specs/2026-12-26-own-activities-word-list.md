@@ -168,7 +168,7 @@ She can still add those herself: they go in her Journal and count for the Pillar
 | Go to a comedy show | comedy show, stand up comedy |  |
 | Visit a museum | museum |  |
 | Visit a gallery | gallery, art gallery, exhibition | Yes |
-| Take an art class | art class, paint and sip |  |
+| Take an art class | art class |  |
 | Join a workshop | workshop |  |
 | Browse the shops | shopping, went shopping, mall |  |
 | Wander through a souk | souk |  |

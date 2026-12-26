@@ -175,7 +175,7 @@ concert | Go to a concert | concert, gig, live music
 comedy | Go to a comedy show | comedy show, stand up comedy
 museum | Visit a museum | museum
 gallery | Visit a gallery | gallery, art gallery, exhibition | galleryfriend
-artclass | Take an art class | art class, paint and sip
+artclass | Take an art class | art class
 workshop | Join a workshop | workshop
 shopping | Browse the shops | shopping, went shopping, mall
 souk | Wander through a souk | souk
@@ -217,6 +217,7 @@ export const ACTIVITIES: readonly Activity[] = LIST.trim().split('\n').map((line
 const NOT_THESE = [
   'ran errands', 'run errands', 'running errands', 'ran an errand', 'ran late', 'running late', 'ran out', 'run out', 'running out',
   'ran into', 'run into', 'walked out', 'walk out', 'walk in clinic', 'walk in wardrobe', 'worked late', 'crash course', 'main course', 'of course', 'car park', 'parking',
+  'ran a fever', 'ran a temperature', 'running a fever', 'running a temperature', 'teeth cleaned', 'hair removal', 'hair loss',
   'boxing day', 'ran a meeting', 'ran the meeting', 'ran a workshop', 'teeth cleaning', 'dental cleaning', 'froze my eggs', 'eggs frozen', 'freezing my eggs', 'drawing blood', 'stretch marks',
   'stock market', 'supermarket', 'super market', 'cover letter', 'wrap up', 'cleaning lady',
 ]
@@ -252,19 +253,25 @@ const NICKNAMES: Partial<Record<keyof typeof AREA_CENTRES, string[]>> = {
 const AREAS = (Object.keys(AREA_CENTRES) as (keyof typeof AREA_CENTRES)[]).flatMap((area) =>
   [...new Set([area.replace(/\s*\([^)]*\)/, ''), AREA_SHORT[area], ...(NICKNAMES[area] ?? [])].map((n) => flat(n).trim()))].map((n) => [n, area as string] as const))
 
-/** Where, not what: these count only when she names nothing she did there. */
-const PLACES = new Set(['park', 'beach', 'pool', 'desert', 'garden', 'gym', 'shopping', 'market'])
+/** Where, not what: these count only when she names nothing she did. */
+const PLACES = new Set([...['park', 'beach', 'pool', 'desert', 'garden', 'market'].flatMap((k) => ACTIVITIES.find((a) => a.key === k)!.words), 'mall'].map((w) => flat(w).trim()))
+const DONE = WORDS.filter(([w]) => !PLACES.has(w))
+/** What is there to be watched. "Watched tennis" is not tennis. */
 const WATCHED = new Set(['film', 'series', 'cinema', 'theatre', 'concert', 'comedy', 'sunset', 'sunrise', 'stargaze'])
 
 export function pickOut(words: string): PickedOut {
-  let text = flat(words)
-  const withSomeone = / (with|met) /.test(text)
-  const area = firstOf(text, AREAS)
-  for (const phrase of NOT_THESE) text = text.split(` ${phrase} `).join(' . ')
-  // What she missed is not what she did, and of what she watched only what is there to be watched counts.
-  if (/ (missed|skipped|cancelled|canceled) /.test(text)) return { activity: null, area, withSomeone }
-  const from = / (watched|watching) /.test(text) ? WORDS.filter(([, key]) => WATCHED.has(key)) : WORDS
-  return { activity: firstOf(text, from.filter(([, key]) => !PLACES.has(key))) ?? firstOf(text, from), area, withSomeone }
+  const whole = flat(words)
+  let activity: string | null = null, place: string | null = null
+  // One thing at a time, so "padel, skipped lunch" is still padel. The first she did wins.
+  for (const part of words.split(/[,;.!?\n]+|\b(?:then|and|but)\b/i)) {
+    let text = flat(part)
+    for (const phrase of NOT_THESE) text = text.split(` ${phrase} `).join(' . ')
+    if (/ (missed|skipped|cancelled|canceled) /.test(text)) continue
+    const seen = (from: typeof WORDS) => firstOf(text, / (watched|watching) /.test(text) ? from.filter(([, key]) => WATCHED.has(key)) : from)
+    activity ??= seen(DONE)
+    place ??= seen(WORDS)
+  }
+  return { activity: activity ?? place, area: firstOf(whole, AREAS), withSomeone: / (with|met) /.test(whole) }
 }
 
 const BY_KEY = new Map(ACTIVITIES.map((a) => [a.key, a]))

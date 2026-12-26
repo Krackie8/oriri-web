@@ -11,6 +11,9 @@ export const IDEAS_COPY = {
   no: 'Not for Bestie',
 } as const
 
+/** "Play padel (Move)": one activity can be in two Pillars. */
+export const ideaName = (i: Idea): string => `${i.phrase} (${PILLAR_NAME[i.pillar as Focus] ?? i.pillar})`
+
 const times = (n: number) => (n === 1 ? 'Once' : n === 2 ? 'Twice' : `${n} times`)
 
 /** "Move · 4 times · 3 with someone · JLT 2, Al Quoz 1" */

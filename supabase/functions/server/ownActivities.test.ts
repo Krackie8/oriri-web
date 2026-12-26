@@ -121,6 +121,16 @@ describe('undo', () => {
     await add(store, 'yoga again', 'move', at('09:15'))
     expect(sums(store).move).toBe(5)
   })
+  it('a photo that could not be removed is removed when she tries again', async () => {
+    const store = setup(), photos = createMemoryPhotoStore()
+    await plan(store, at('09:00'))
+    const { entry } = await add(store, 'yoga', 'move', at('09:05'))
+    await addOwnPhoto(store, photos, ME, entry.completionId, JPEG)
+    const down = { ...photos, remove: async () => { throw new Error('storage is down') } }
+    await expect(undoOwn(store, down, ME, entry.completionId, at('09:10'))).rejects.toThrow()
+    expect((await undoOwn(store, photos, ME, entry.completionId, at('09:11'))).outcome).toBe('undone')
+    expect(photos.files.size).toBe(0)
+  })
   it('works only on the same Dubai day', async () => {
     const store = setup(), photos = createMemoryPhotoStore()
     await plan(store, at('23:50'))

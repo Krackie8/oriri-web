@@ -44,9 +44,7 @@ function fakeClient() {
   }
   const fake = createFakeTransport({
     'GET /catalogue/ideas': () => ({ status: 200, json: { data: { ideas, missed: 3, entries: 14 } } }),
-    'POST /catalogue/ideas/padel/move': decide(0),
-    'POST /catalogue/ideas/pottery/mindset': decide(1),
-    'POST /catalogue/ideas/beach/meet_up': decide(2),
+    ...Object.fromEntries(ideas.map((i, n) => [`POST /catalogue/ideas/${i.activity}/${i.pillar}`, decide(n)])),
     'GET /catalogue/review': ok({ data: { total: 2, places, activities: [], events: [], content: [], runs: [] } }),
     'GET /catalogue/runs/latest': ok({ data: null }),
     'GET /catalogue/places/p-member': ok(card('p-member', 'Quiet Studio', 'manual', 'https://quietstudio.example/')),
