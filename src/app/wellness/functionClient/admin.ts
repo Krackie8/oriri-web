@@ -158,6 +158,11 @@ export type IntakeRecent = { intakeId: string; route: string; name: string | nul
 export type IntakeQueue = { counts: IntakeCount[]; recent: IntakeRecent[] }
 export type SlugSwitch = { slug: string; title: string | null; on: boolean; removed30d: number; trusted30d: number }
 
+/* -- Ideas from Members: mirrors of supabase/functions/admin activityIdeas.ts. Totals only. -- */
+export type IdeaDecision = 'use' | 'no'
+export type Idea = { activity: string; pillar: string; phrase: string; times: number; withSomeone: number; areas: { area: string; times: number }[]; decision: IdeaDecision | null }
+export type Ideas = { ideas: Idea[]; missed: number; entries: number }
+
 /** The server's own words for a failed catalogue call ({ problem }); null when there were none. */
 export function catalogueProblem(e: FunctionError): string | null {
   const p = (e.details as { problem?: unknown } | null | undefined)?.problem
@@ -306,6 +311,18 @@ export function createAdmin(core: Core) {
         : target === 'event' ? `/catalogue/events/${e(ids.itemId ?? '')}/undo`
         : `/catalogue/content/${e(ids.contentId ?? '')}/undo`
       const r = await core.request('POST', path)
+      return r.ok ? { ok: true, data: undefined } : r
+    },
+
+    /** What Members add themselves that Bestie does not suggest yet. */
+    async activityIdeas(): Promise<Result<Ideas>> {
+      const r = await core.request<{ data: Ideas }>('GET', '/catalogue/ideas')
+      return r.ok ? { ok: true, data: r.data.data } : r
+    },
+
+    /** "Use it", "Not for Bestie", or null to take the decision back. */
+    async decideIdea(activity: string, pillar: string, decision: IdeaDecision | null): Promise<Result<void>> {
+      const r = await core.request('POST', `/catalogue/ideas/${encodeURIComponent(activity)}/${encodeURIComponent(pillar)}`, { body: { decision } })
       return r.ok ? { ok: true, data: undefined } : r
     },
 

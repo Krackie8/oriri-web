@@ -15,6 +15,7 @@ import ActivityCardView from './catalogue/ActivityCardView'
 import ContentCardView from './catalogue/ContentCardView'
 import EventCardView from './catalogue/EventCardView'
 import DemandView from './catalogue/DemandView'
+import IdeasView from './catalogue/IdeasView'
 import IntakeView from './catalogue/IntakeView'
 import ListView from './catalogue/ListView'
 import PlaceCardView from './catalogue/PlaceCardView'
@@ -34,7 +35,7 @@ interface Props {
 }
 
 type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; list: ReviewList }
-type View = { kind: 'list' } | { kind: 'find'; find: Find; opened: number } | { kind: 'run'; run: LatestRun } | { kind: 'intake' } | { kind: 'trusted' } | { kind: 'demand' }
+type View = { kind: 'list' } | { kind: 'find'; find: Find; opened: number } | { kind: 'run'; run: LatestRun } | { kind: 'intake' } | { kind: 'trusted' } | { kind: 'demand' } | { kind: 'ideas' }
 type Message = { text: string; undo: { of: UndoOf; find: Find } | null; id: number }
 
 function undoArgs(u: UndoOf): [UndoTarget, UndoIds] {
@@ -242,6 +243,8 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
     body = <TrustedView ctx={ctx} onBack={() => open(null)} />
   } else if (view.kind === 'demand') {
     body = <DemandView ctx={ctx} onBack={() => open(null)} />
+  } else if (view.kind === 'ideas') {
+    body = <IdeasView ctx={ctx} onBack={() => open(null)} />
   } else if (view.kind === 'run') {
     body = (
       <RunView
@@ -265,7 +268,7 @@ export default function CatalogueScreen({ currentGen, client = adminClient }: Pr
       : f.kind === 'event' ? <EventCardView key={key} row={f.row} {...props} />
       : <ContentCardView key={key} row={f.row} {...props} />
   } else {
-    body = <ListView list={load.list} showRun={run !== null} onOpen={open} onRun={() => run && setView({ kind: 'run', run })} onAdd={() => setView({ kind: 'intake' })} onTrusted={() => setView({ kind: 'trusted' })} onDemand={() => setView({ kind: 'demand' })} />
+    body = <ListView list={load.list} showRun={run !== null} onOpen={open} onRun={() => run && setView({ kind: 'run', run })} onAdd={() => setView({ kind: 'intake' })} onTrusted={() => setView({ kind: 'trusted' })} onDemand={() => setView({ kind: 'demand' })} onIdeas={() => setView({ kind: 'ideas' })} />
   }
 
   return (

@@ -15,6 +15,7 @@ import { decidePlaceHandler, decideActivityHandler, decideEventHandler, decideCo
   undoPlaceHandler, undoActivityHandler, undoEventHandler, undoContentHandler, type CatalogueDeps } from './catalogue.ts'
 import { getReview, getPlaceCard, getLatestRun, type CatalogueReadDeps } from './catalogueRead.ts'
 import { getDemand, getStalePrices, type PlaceDemandDeps } from './placeDemand.ts'
+import { decideIdea, getIdeas, type ActivityIdeasDeps } from './activityIdeas.ts'
 import { getPlaceLive, type LiveDeps } from './placesLive.ts'
 import { postIntakeAdd, getTrusted, postRemove, getIntake, getSlugs, postSlug, type CatalogueIntakeDeps } from './catalogueIntake.ts'
 import { sweepAuth } from './sweepAuth.ts'
@@ -68,6 +69,7 @@ export interface AdminDeps {
   catalogueRead: CatalogueReadDeps
   catalogueIntake: CatalogueIntakeDeps
   placeDemand: PlaceDemandDeps
+  activityIdeas: ActivityIdeasDeps
   placesLive: LiveDeps
   sweep: SweepDeps
 }
@@ -227,6 +229,9 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.post('/admin/catalogue/events/:itemId/undo', admin((c, user) => undoEventHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/content/:contentId/undo', admin((c, user) => undoContentHandler(c, deps.catalogue, user)))
   app.post('/admin/catalogue/runs/:runId/undo', admin((c, user) => undoRunHandler(c, deps.catalogue, user)))
+  // Ideas from Members: totals of what they add themselves, and what Khairul or Ren decided (activityIdeas.ts).
+  app.get('/admin/catalogue/ideas', admin((c) => getIdeas(c, deps.activityIdeas)))
+  app.post('/admin/catalogue/ideas/:activity/:pillar', admin((c, user) => decideIdea(c, deps.activityIdeas, user)))
   // Ren's intake: her links, what went in without her, taking one out, the queue, and the trusted-slug switches (catalogueIntake.ts).
   app.post('/admin/catalogue/intake', admin((c, user) => postIntakeAdd(c, deps.catalogueIntake, user)))
   app.get('/admin/catalogue/intake', admin((c) => getIntake(c, deps.catalogueIntake)))

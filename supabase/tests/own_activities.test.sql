@@ -55,6 +55,59 @@ set role anon;
 select pg_temp.raises($q$select * from bestie.own_activities$q$, 'anon reads nothing');
 reset role;
 
+-- 4b. Decisions about ideas: the edge function only, one per activity and Pillar.
+set role authenticated;
+select pg_temp.raises($q$select * from bestie.activity_ideas$q$, 'a signed-in Member cannot read decisions');
+reset role;
+set role service_role;
+insert into bestie.activity_ideas (activity, pillar, decision) values ('padel', 'move', 'use');
+insert into bestie.activity_ideas (activity, pillar, decision) values ('padel', 'move', 'no')
+  on conflict (activity, pillar) do update set decision = excluded.decision;
+select pg_temp.check((select count(*) = 1 and min(decision) = 'no' from bestie.activity_ideas), 'changing her mind keeps one row');
+select pg_temp.raises($q$insert into bestie.activity_ideas (activity, pillar, decision) values ('golf', 'move', 'maybe')$q$, 'only use or no');
+delete from bestie.activity_ideas;
+reset role;
+
+-- 4c. What Admin counts: live entries of Members whose latest answer is yes. IDEAS_SQL word for word (a vitest keeps it so).
+set role service_role;
+insert into bestie.own_activities (id, member_id, day, body, pillar, activity, area, with_someone, undone_at) values
+  ('00000000-0000-0000-0000-000000000ec1', '00000000-0000-0000-0000-000000000ea1', '2026-12-26', 'padel again', 'move', 'padel', null, false, null),
+  ('00000000-0000-0000-0000-000000000ec2', '00000000-0000-0000-0000-000000000ea1', '2026-12-26', 'golf', 'move', 'golf', null, false, now()),
+  ('00000000-0000-0000-0000-000000000ec3', '00000000-0000-0000-0000-000000000ea1', '2026-12-26', 'something of mine', 'mindset', null, null, false, null),
+  ('00000000-0000-0000-0000-000000000ec4', '00000000-0000-0000-0000-000000000ea2', '2026-12-26', 'pottery', 'mindset', 'pottery', null, false, null);
+insert into bestie.consents (member_id, purpose, granted, version, recorded_at) values
+  ('00000000-0000-0000-0000-000000000ea1', 'personalisation', false, 'v', now() - interval '2 days'),
+  ('00000000-0000-0000-0000-000000000ea1', 'personalisation', true, 'v', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-000000000ea2', 'personalisation', true, 'v', now() - interval '2 days'),
+  ('00000000-0000-0000-0000-000000000ea2', 'personalisation', false, 'v', now() - interval '1 day');
+create temp table ideas_seen as
+with counted as (
+  select o.activity, o.pillar, o.area, o.with_someone
+  from bestie.own_activities o
+  where o.undone_at is null
+    and (select c.granted from bestie.consents c where c.member_id = o.member_id and c.purpose = 'personalisation'
+         order by c.recorded_at desc limit 1)
+), areas as (
+  select activity, pillar, jsonb_agg(jsonb_build_object('area', area, 'times', n) order by n desc, area) as list
+  from (select activity, pillar, area, count(*)::int as n from counted where activity is not null and area is not null group by activity, pillar, area) a
+  group by activity, pillar
+)
+select jsonb_build_object(
+  'entries', (select count(*)::int from counted),
+  'missed', (select count(*)::int from counted where activity is null),
+  'live', (select coalesce(jsonb_agg(slug), '[]') from bestie.catalogue_items where slug is not null and retired_at is null and status = 'approved'),
+  'ideas', (select coalesce(jsonb_agg(jsonb_build_object('activity', i.activity, 'pillar', i.pillar, 'times', i.times, 'withSomeone', i.company,
+      'areas', coalesce(areas.list, '[]'), 'decision', d.decision) order by i.times desc, i.activity, i.pillar), '[]')
+    from (select activity, pillar, count(*)::int as times, count(*) filter (where with_someone)::int as company
+          from counted where activity is not null group by activity, pillar) i
+    left join areas on areas.activity = i.activity and areas.pillar = i.pillar
+    left join bestie.activity_ideas d on d.activity = i.activity and d.pillar = i.pillar)
+) as result;
+select pg_temp.check((select result - 'live' = '{"entries": 3, "missed": 1, "ideas": [{"activity": "padel", "pillar": "move", "times": 2, "withSomeone": 1, "decision": null,
+  "areas": [{"area": "Jumeirah Lake Towers (JLT)", "times": 1}]}]}'::jsonb from ideas_seen), 'the ideas: only live entries, only Members who said yes');
+select pg_temp.check((select result->'live' ? 'yoga' and not result->'live' ? 'stepsisters' from ideas_seen), 'what Bestie suggests today, without the retired');
+reset role;
+
 -- 5. Her account goes, and takes the entries and their points with it.
 delete from auth.users where id = '00000000-0000-0000-0000-000000000ea1';
 select pg_temp.check((select count(*) = 0 from bestie.own_activities where member_id = '00000000-0000-0000-0000-000000000ea1')

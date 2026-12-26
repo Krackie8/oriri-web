@@ -1,6 +1,6 @@
 # Own activities: "Done something else today?"
 
-Status: waiting for Khairul's approval (and Ren's). Nothing is built.
+Status: approved by Khairul and Ren, 2026-12-26. Both parts are built on `feat/own-activities`, not released.
 Mock: https://claude.ai/artifact/KcL7iiWB4sDDayRG5rGB1z
 
 ## Why
@@ -83,8 +83,8 @@ This applies only to plans made from the Pillars she picks, so `bestie-11` becom
 
 ## Ideas for the Catalogue (part 2)
 
-Admin gets a list, "Ideas from Members", with one row for each activity and Pillar: the phrase, how many times it came up, and the areas
-mentioned ("Play padel: 4 times, JLT 2"). It never shows who, when, her words or her photo. It is counted live from the entries, so an undone
+Admin gets a list, "Ideas from Members", with one row for each activity and Pillar: the phrase, how many times it came up, how often with someone,
+and the areas mentioned ("Play padel: 4 times, 3 with someone, JLT 2"). It never shows who, when, her words or her photo. It is counted live from the entries, so an undone
 entry or a deleted account leaves it by itself. Activities the Catalogue already has are left out.
 
 Only entries from Members whose "Make Bestie mine" is on are counted. Switching it off takes hers out. This keeps the privacy page true.
@@ -94,6 +94,7 @@ New words come from Khairul, Ren and Claude.
 
 Khairul or Ren taps "Use it" or "Not for Bestie". A used idea is a lead, not an activity: Claude then checks that it is real, open and
 priced right, and writes the title, time, cost and energy. It goes live the way activities do today, after a second yes.
+Its word in `activityWords.ts` is linked to the new activity in the same change, which takes it off this list.
 
 With about 15 Members, a rare idea could still hint at who did it. Showing no date is the protection for now.
 
